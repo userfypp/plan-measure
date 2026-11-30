@@ -232,6 +232,66 @@ describe("the V13 to V16 validation branches", () => {
       cloud: 1,
     });
   });
+
+  const cloud = (overrides: Record<string, unknown>) => ({
+    id: "cloud-1",
+    name: "Cloud 1",
+    type: "cloud",
+    points: [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 0, y: 10 },
+    ],
+    calibrationId: null,
+    classificationValueIds: [],
+    visible: true,
+    ...overrides,
+  });
+
+  it("accepts an uncalibrated cloud with a note", () => {
+    const decoded = deserializeSession(
+      corrupted((raw) => raw.pages["1"].measurements.push(cloud({ note: "Rev A" }))),
+    );
+    expect(decoded.pages[1]!.measurements).toContainEqual(
+      expect.objectContaining({ id: "cloud-1", note: "Rev A" }),
+    );
+  });
+
+  it("rejects an uncalibrated cloud whose note is not text", () => {
+    const json = corrupted((raw) => raw.pages["1"].measurements.push(cloud({ note: 5 })));
+    expect(() => deserializeSession(json)).toThrow("The saved state for page 1 is invalid.");
+  });
+});
+
+describe("the saved classification catalog", () => {
+  const CATALOG_ERROR = "The saved classification catalog is invalid.";
+
+  it.each<[string, (raw: Json) => void]>([
+    ["absent", (raw) => delete raw.classificationCatalog],
+    ["a list", (raw) => (raw.classificationCatalog = [])],
+    ["without a dimensions list", (raw) => (raw.classificationCatalog = { dimensions: "trade" })],
+    [
+      "with a dimension without a name",
+      (raw) => (raw.classificationCatalog.dimensions[0].name = 1),
+    ],
+    [
+      "with a value without a name",
+      (raw) => (raw.classificationCatalog.dimensions[0].values[0].name = 1),
+    ],
+  ])("rejects a catalog that is %s", (_name, edit) => {
+    expect(() => deserializeSession(corrupted(edit))).toThrow(CATALOG_ERROR);
+  });
+
+  it("accepts an empty catalog when no measurement names a value", () => {
+    const decoded = deserializeSession(
+      corrupted((raw) => {
+        raw.classificationCatalog.dimensions = [];
+        raw.pages["1"].measurements[0].classificationValueIds = [];
+      }),
+    );
+    expect(decoded.classificationCatalog).toStrictEqual({ dimensions: [] });
+    expect(decoded.pages[1]!.measurements[0]!.classificationValueIds).toStrictEqual([]);
+  });
 });
 
 describe("the oldest saved schemas", () => {
@@ -766,5 +826,59 @@ describe("the V5 to V10 validation branches", () => {
     expect(() => deserializeSession(json)).toThrow(
       "The saved session contains historical measurements that require repair.",
     );
+  });
+
+  it("rejects a V5 record whose measurement has no classification list", () => {
+    expect(() =>
+      deserializeSession(
+        corrupted((raw) => {
+          raw.schemaVersion = 5;
+          raw.pages["1"].measurements[0].classificationValueIds = "electrical";
+        }),
+      ),
+    ).toThrow("The saved session has an invalid measurement classification.");
+  });
+
+  it("rejects a V5 record with a measurement naming a missing classification value", () => {
+    expect(() =>
+      deserializeSession(
+        corrupted((raw) => {
+          raw.schemaVersion = 5;
+          raw.pages["1"].measurements[0].classificationValueIds = ["plumbing"];
+        }),
+      ),
+    ).toThrow("The saved session has a measurement with a missing classification value.");
+  });
+
+  it("opens a V5 record as the current schema", () => {
+    const decoded = deserializeSession(corrupted((raw) => (raw.schemaVersion = 5)));
+    expect(decoded).toEqual(session());
+  });
+
+  it("rejects a V6 record whose measurement is not marked visible", () => {
+    expect(() =>
+      deserializeSession(
+        corrupted((raw) => {
+          raw.schemaVersion = 6;
+          raw.pages["1"].measurements[0].visible = "yes";
+        }),
+      ),
+    ).toThrow("The saved session has an invalid measurement classification or visibility.");
+  });
+
+  it("rejects a V6 record with a measurement naming a missing classification value", () => {
+    expect(() =>
+      deserializeSession(
+        corrupted((raw) => {
+          raw.schemaVersion = 6;
+          raw.pages["1"].measurements[0].classificationValueIds = ["plumbing"];
+        }),
+      ),
+    ).toThrow("The saved session has a measurement with a missing classification value.");
+  });
+
+  it("opens a V6 record as the current schema", () => {
+    const decoded = deserializeSession(corrupted((raw) => (raw.schemaVersion = 6)));
+    expect(decoded).toEqual(session());
   });
 });
