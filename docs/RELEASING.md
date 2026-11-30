@@ -58,7 +58,7 @@ If a workflow fix was merged after the failed run, its rerun still uses the orig
 
 1. Open **Actions → Recover Release → Run workflow** and select `main`.
 2. Enter the original CI run ID from its URL.
-3. Recovery verifies successful `verify` and `pages / deploy` jobs for the original SHA across that run's attempts, reads its version metadata, completes publication or repairs labels, and refreshes the next release PR.
+3. Recovery verifies successful `verify`, `smoke` and `pages / deploy` jobs for the original SHA across that run's attempts, reads its version metadata, completes publication or repairs labels, and refreshes the next release PR.
 
 Recovery uses current code and permissions. It never redeploys Pages or changes existing tags or published notes. It rejects runs from another branch, unvalidated or undeployed commits, and commits that are not merged release PRs.
 
@@ -86,7 +86,7 @@ Only when automation cannot, for example because the release commit never deploy
 ## Repository configuration
 
 - Allow only **Squash merging**. In **Settings → General → Pull Requests**, select **Pull request title and description** for the squash message (`PR_TITLE` / `PR_BODY`). Check the final title before merging.
-- Protect `main` with a ruleset: squash merging only, linear history, up-to-date branches, resolved review threads, the `verify`, `dependency-review` and `size` checks, and CodeQL results. Add the repository admin role to its bypass list for pull requests only, as an emergency exit when a required check cannot run. Deployment and publication run on `main`, not PRs.
+- Protect `main` with a ruleset: squash merging only, linear history, up-to-date branches, resolved review threads, the `verify`, `smoke`, `dependency-review` and `size` checks, and CodeQL results. Add the repository admin role to its bypass list for pull requests only, as an emergency exit when a required check cannot run. Deployment and publication run on `main`, not PRs.
 - Protect release tags with a tag ruleset on `v*` that blocks deleting, moving and force-pushing, and leave creation open so the release workflows can tag.
 - Run CodeQL with the advanced setup in `.github/workflows/codeql.yml`. The default setup does not analyze pull requests from forks, which left every external pull request blocked by the code scanning rule.
 - In **Settings → Actions → General**, allow only GitHub-created actions plus the ones listed in the workflows, require actions to be pinned to a full commit SHA, keep the workflow token read-only by default, and require approval for first-time contributors' pull requests.

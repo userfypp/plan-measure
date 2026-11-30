@@ -28,8 +28,9 @@ export async function recoverRelease(api, { repository, runId }, readMetadata) {
     throw new Error("Recovery requires a completed main CI run from this repository.");
 
   // Retries may reuse verification from an earlier attempt or skip Pages.
-  // Both successful jobs must belong to this run and SHA; skips are not evidence.
+  // All successful jobs must belong to this run and SHA; skips are not evidence.
   let verified = false;
+  let smoked = false;
   let deployedAttempt;
   // Unlike list endpoints for PRs and labels, Actions wraps each page in { jobs }.
   const listJobs = async (path) => (await api(path)).jobs;
@@ -50,8 +51,9 @@ export async function recoverRelease(api, { repository, runId }, readMetadata) {
       );
     };
     verified ||= succeeded("verify");
+    smoked ||= succeeded("smoke");
     if (!deployedAttempt && succeeded("pages / deploy")) deployedAttempt = attempt;
-    if (!verified || !deployedAttempt) continue;
+    if (!verified || !smoked || !deployedAttempt) continue;
     const context = { repository, sha: run.head_sha, runId, attempt: String(deployedAttempt) };
     const result = await publishRelease(api, context, () => readMetadata(run.head_sha));
     if (result.status === "skipped")

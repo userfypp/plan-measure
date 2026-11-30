@@ -111,7 +111,7 @@ jobs:
         run: npm run test:pwa
 
   pages:
-    needs: verify
+    needs: [verify, smoke]
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     permissions:
       contents: read

@@ -608,7 +608,7 @@ function recoveryFixture() {
     conclusion: "success",
     ...extra,
   });
-  const attempts = new Map([[1, [job("verify"), job("pages / deploy")]]]);
+  const attempts = new Map([[1, [job("verify"), job("smoke"), job("pages / deploy")]]]);
   const api = (path, options) => {
     if (path === `${root}/actions/runs/123`) return clone(run);
     const jobs = path.match(
@@ -654,7 +654,7 @@ test("manual recovery publishes the original validated SHA and preserves publish
 test("recovery accepts successful jobs across retries but never skipped or wrong-SHA evidence", async () => {
   const { recover, originalRun, attempts, job, state } = recoveryFixture();
   originalRun.run_attempt = 3;
-  attempts.set(1, [job("verify"), job("pages / deploy", { conclusion: "failure" })]);
+  attempts.set(1, [job("verify"), job("smoke"), job("pages / deploy", { conclusion: "failure" })]);
   attempts.set(2, [job("pages / deploy")]);
   attempts.set(3, [job("pages / deploy", { conclusion: "skipped" })]);
   await recover();
@@ -662,12 +662,16 @@ test("recovery accepts successful jobs across retries but never skipped or wrong
   assert.equal(state.release.draft, false);
   assert.doesNotMatch(state.release.body, /actions\/runs/);
   for (const jobs of [
-    [job("verify")],
-    [job("verify"), job("pages / deploy", { conclusion: "skipped" })],
-    [job("verify", { conclusion: "failure" }), job("pages / deploy")],
-    [job("verify"), job("pages / deploy", { head_sha: sourceSha })],
-    [job("verify", { head_sha: sourceSha }), job("pages / deploy")],
-    [job("verify"), job("pages / deploy"), job("pages / deploy")],
+    [job("verify"), job("smoke")],
+    [job("verify"), job("smoke"), job("pages / deploy", { conclusion: "skipped" })],
+    [job("verify", { conclusion: "failure" }), job("smoke"), job("pages / deploy")],
+    [job("verify"), job("smoke"), job("pages / deploy", { head_sha: sourceSha })],
+    [job("verify", { head_sha: sourceSha }), job("smoke"), job("pages / deploy")],
+    [job("verify"), job("smoke"), job("pages / deploy"), job("pages / deploy")],
+    [job("verify"), job("pages / deploy")],
+    [job("verify"), job("smoke", { conclusion: "failure" }), job("pages / deploy")],
+    [job("verify"), job("smoke", { conclusion: "skipped" }), job("pages / deploy")],
+    [job("verify"), job("smoke", { head_sha: sourceSha }), job("pages / deploy")],
   ]) {
     const candidate = recoveryFixture();
     candidate.attempts.set(1, jobs);
@@ -682,6 +686,7 @@ test("recovery reads the Actions jobs envelope and paginates validation evidence
   attempts.set(1, [
     ...Array.from({ length: 100 }, (_, index) => job(`other-${index}`)),
     job("verify"),
+    job("smoke"),
     job("pages / deploy"),
   ]);
   await recover();
@@ -855,7 +860,7 @@ test("the release branch matches the Release Please component and CI orders the 
     "RELEASE_BRANCH must follow the configured component",
   );
   const ci = await readFile(new URL("../workflows/ci.yml", import.meta.url), "utf8");
-  assert.match(ci, /\n {2}pages:\n {4}needs: verify\n/);
+  assert.match(ci, /\n {2}pages:\n {4}needs: \[verify, smoke\]\n/);
   assert.match(ci, /publish-release:\n(?:.*\n)*? {4}needs: \[verify, pages\]/);
   const publication = await readFile(
     new URL("../workflows/publish-release.yml", import.meta.url),
