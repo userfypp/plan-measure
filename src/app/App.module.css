@@ -15,10 +15,3 @@
     opacity: 0;
   }
 }
-
-.modalActions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-8);
-  margin-top: var(--space-16);
-}
