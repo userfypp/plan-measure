@@ -1570,23 +1570,20 @@ function PlanMeasureApp() {
         {!recoveryChecked && <LoadingOverlay>Checking for a saved session…</LoadingOverlay>}
 
         {recoveryIssue && !session && (
-          <Modal title="Saved session unavailable">
-            {confirmDiscardRecovery ? (
-              <>
-                <p>The unreadable saved session and its local PDF will be permanently removed.</p>
-                <div className={styles.modalActions}>
+          <Modal
+            title="Saved session unavailable"
+            actions={
+              confirmDiscardRecovery ? (
+                <>
                   <Button variant="ghost" size="compact" onClick={hideDiscardRecoveryConfirmation}>
                     Cancel
                   </Button>
                   <Button variant="danger" size="compact" onClick={() => void discardRecovery()}>
                     Discard saved session
                   </Button>
-                </div>
-              </>
-            ) : (
-              <>
-                <p>{recoveryIssue}</p>
-                <div className={styles.modalActions}>
+                </>
+              ) : (
+                <>
                   <Button variant="secondary" size="compact" onClick={continueWithoutRecovery}>
                     Continue without recovery
                   </Button>
@@ -1597,8 +1594,14 @@ function PlanMeasureApp() {
                   >
                     Discard saved session
                   </Button>
-                </div>
-              </>
+                </>
+              )
+            }
+          >
+            {confirmDiscardRecovery ? (
+              <p>The unreadable saved session and its local PDF will be permanently removed.</p>
+            ) : (
+              <p>{recoveryIssue}</p>
             )}
           </Modal>
         )}

@@ -224,7 +224,7 @@ function ShortcutCapture({ entry, current, onApply, onClear, onClose }: Shortcut
           </Button>
         )}
         {status.kind === "warn" ? (
-          <Button size="compact" variant="primary" onClick={onClose}>
+          <Button size="compact" variant="secondary" onClick={onClose}>
             Done
           </Button>
         ) : (
@@ -235,7 +235,7 @@ function ShortcutCapture({ entry, current, onApply, onClear, onClose }: Shortcut
         {status.kind === "conflict" && (
           <Button
             size="compact"
-            variant="primary"
+            variant="secondary"
             autoFocus
             onClick={() => submit(status.combo, true)}
           >
