@@ -150,6 +150,34 @@ describe("eventToCombo", () => {
     expect(eventToCombo(press("¡", { altKey: true, code: "Digit1" }))).toBe("Alt+1");
   });
 
+  it("reads a non-Latin layout from the physical key, so the shortcut still fires", () => {
+    expect(eventToCombo(press("д", { code: "KeyL" }))).toBe("L");
+    expect(eventToCombo(press("л", { ctrlKey: true, code: "KeyK" }))).toBe("Mod+K");
+    expect(eventToCombo(press("α", { code: "KeyA" }))).toBe("A");
+    expect(eventToCombo(press("ש", { shiftKey: true, code: "KeyA" }))).toBe("Shift+A");
+    // Arabic lam-alef is two code points, and Thai types combining marks on some letter keys.
+    expect(eventToCombo(press("لا", { code: "KeyB" }))).toBe("B");
+    expect(eventToCombo(press("้", { code: "KeyH" }))).toBe("H");
+  });
+
+  it("leaves punctuation unmatched on a non-Latin layout, since its position varies", () => {
+    // On the Russian layout these keys type letters, and none of them may become a bindable symbol.
+    for (const combo of [
+      eventToCombo(press("б", { code: "Comma" })),
+      eventToCombo(press("ю", { code: "Slash" })),
+      eventToCombo(press("х", { ctrlKey: true, code: "BracketLeft" })),
+    ]) {
+      expect(combo === null || parseBinding(combo) === null).toBe(true);
+    }
+  });
+
+  it("keeps a non-ASCII Latin character as it is, so AZERTY, Turkish and German keys gain no digit or letter", () => {
+    expect(eventToCombo(press("é", { code: "Digit2" }))).toBe("É");
+    expect(eventToCombo(press("à", { code: "Digit0" }))).toBe("À");
+    expect(eventToCombo(press("ı", { code: "KeyI" }))).toBe("ı");
+    expect(eventToCombo(press("§", { shiftKey: true, code: "Digit3" }))).toBe("§");
+  });
+
   it("falls back to the character for Alt when the event has no code", () => {
     expect(eventToCombo(press("l", { altKey: true }))).toBe("Alt+L");
   });
