@@ -76,6 +76,7 @@ const TEXT = [
 
 const NON_TEXT = [
   "--color-divider",
+  "--color-field-border",
   "--color-control-hover-border",
   "--color-control-active-border",
   "--color-switch-off-track",
@@ -112,5 +113,33 @@ describe.each(Object.keys(THEMES))("high contrast (%s theme)", (theme) => {
     const color = value(`--color-status-${status}`);
     expect(contrast(color, value(`--color-status-${status}-surface`))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(color, value("--color-surface-panel"))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+/** The default (not high-contrast) cascade for each theme. */
+const DEFAULT_THEMES: Record<string, Tokens> = {
+  light: LIGHT_BASE,
+  dark: { ...LIGHT_BASE, ...DARK_BASE },
+};
+
+describe.each(Object.keys(DEFAULT_THEMES))("default theme (%s)", (theme) => {
+  const tokens = DEFAULT_THEMES[theme]!;
+  const value = (name: string): string => {
+    const found = tokens[name];
+    if (!found) throw new Error(`${name} is not defined for the ${theme} theme.`);
+    return found;
+  };
+
+  it("keeps field borders at 3:1 and pressed secondary text at 4.5:1", () => {
+    expect(
+      contrast(value("--color-text-secondary"), value("--color-control-active-surface")),
+      "--color-text-secondary on --color-control-active-surface",
+    ).toBeGreaterThanOrEqual(4.5);
+    for (const surface of ["--color-surface-panel", "--color-surface-field"]) {
+      expect(
+        contrast(value("--color-field-border"), value(surface)),
+        `--color-field-border on ${surface}`,
+      ).toBeGreaterThanOrEqual(3);
+    }
   });
 });

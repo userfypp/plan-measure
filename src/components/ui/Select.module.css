@@ -7,7 +7,7 @@
   grid-template-columns: minmax(0, 1fr) var(--geometry-icon-size-small);
   align-items: center;
   gap: var(--space-4);
-  border: var(--border-width) solid var(--color-divider);
+  border: var(--border-width) solid var(--color-field-border);
   border-radius: var(--radius-control);
   padding: 0 var(--space-8) 0 var(--space-12);
   background-color: var(--color-surface-field);

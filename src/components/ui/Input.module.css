@@ -38,7 +38,7 @@
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-base);
   background-color: var(--color-surface-field);
-  border: var(--border-width) solid var(--color-divider);
+  border: var(--border-width) solid var(--color-field-border);
   border-radius: var(--radius-control);
   transition: var(--transition-interactive);
 }
