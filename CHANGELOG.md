@@ -4,6 +4,22 @@ All notable changes to Plan Measure are documented in this file.
 
 This changelog starts with v2.3.0. Earlier releases are documented in GitHub Releases.
 
+## [2.14.1](https://github.com/userfypp/plan-measure/compare/v2.14.0...v2.14.1) (2026-12-05)
+
+
+### Fixed
+
+* align the saved-session dialog and shortcut popover buttons with other dialogs ([#585](https://github.com/userfypp/plan-measure/issues/585)) ([8d32393](https://github.com/userfypp/plan-measure/commit/8d32393c35f0690fa89edbe4fb2ec7ab03a9e455)), closes [#500](https://github.com/userfypp/plan-measure/issues/500)
+* darken field borders and pressed secondary text to meet WCAG contrast ([#587](https://github.com/userfypp/plan-measure/issues/587)) ([893d988](https://github.com/userfypp/plan-measure/commit/893d988c0c22bffb15b668fccaa4d6f5a7df8a0d))
+* stop Find similar when Compare starts ([#573](https://github.com/userfypp/plan-measure/issues/573)) ([11b141c](https://github.com/userfypp/plan-measure/commit/11b141cbc6fb5d3920446b3cf78eb781079aed86))
+* stop the viewer dock fade when the system asks for reduced motion ([#577](https://github.com/userfypp/plan-measure/issues/577)) ([9679512](https://github.com/userfypp/plan-measure/commit/9679512eeb0c97cdec29bdcd3dad19b9f78746dc))
+* warn in JSON export when cost, derived area or volume is unavailable ([#571](https://github.com/userfypp/plan-measure/issues/571)) ([5e61e96](https://github.com/userfypp/plan-measure/commit/5e61e96ae7d7f73fd214c80ab49e6431ccfe3785))
+
+
+### Documentation
+
+* say what perf: and revert: release ([#574](https://github.com/userfypp/plan-measure/issues/574)) ([ba27728](https://github.com/userfypp/plan-measure/commit/ba2772899bdb52610a0b3f050fbb348468ea44a0))
+
 ## [2.14.0](https://github.com/userfypp/plan-measure/compare/v2.13.0...v2.14.0) (2026-11-25)
 
 
