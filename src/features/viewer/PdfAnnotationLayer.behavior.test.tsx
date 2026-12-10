@@ -10,7 +10,7 @@ import type {
   Point,
   Tool,
 } from "../../types/domain";
-import { PdfAnnotationLayer } from "./PdfAnnotationLayer";
+import { PdfAnnotationLayer, type VertexPointResolver } from "./PdfAnnotationLayer";
 import { resolveCanvasVisualRoles } from "./canvasVisualRoles";
 import { resetAppPreferences, setAppPreference } from "../../utils/appPreferences";
 
@@ -176,6 +176,7 @@ interface LayerOptions {
   onVertexDragCancellationChange?: (id: string, owner: object, cancel: (() => void) | null) => void;
   onWholeMeasurementDragCancellationChange?: (id: string, cancel: (() => void) | null) => void;
   onMeasurementEditActiveChange?: (id: string, active: boolean) => void;
+  resolveVertexPoint?: VertexPointResolver;
 }
 
 describe("PdfAnnotationLayer behavior", () => {
@@ -217,6 +218,7 @@ describe("PdfAnnotationLayer behavior", () => {
     onVertexDragCancellationChange = noop,
     onWholeMeasurementDragCancellationChange = noop,
     onMeasurementEditActiveChange = noop,
+    resolveVertexPoint,
   }: LayerOptions = {}) {
     captured.lines.length = 0;
     captured.labels.length = 0;
@@ -251,6 +253,7 @@ describe("PdfAnnotationLayer behavior", () => {
           onMeasurementEditActiveChange={onMeasurementEditActiveChange}
           onWholeMeasurementDragCancellationChange={onWholeMeasurementDragCancellationChange}
           onVertexDragCancellationChange={onVertexDragCancellationChange}
+          resolveVertexPoint={resolveVertexPoint}
         />,
       );
     });
@@ -1085,6 +1088,29 @@ describe("PdfAnnotationLayer behavior", () => {
       drag.end();
       expect(drag.node.stopDrag).toHaveBeenCalled();
       expect(captured.updateMeasurement).not.toHaveBeenCalled();
+    });
+
+    it("applies resolveVertexPoint (excluding the dragged measurement) when dragging a vertex", () => {
+      const resolveVertexPoint = vi.fn<VertexPointResolver>(() => ({ x: 180, y: 50 }));
+      renderLayer({
+        page: pageWith("line", LINE),
+        selected: ["m-1"],
+        resolveVertexPoint,
+      });
+      const secondHandle = cornerHandles()[1]!;
+      dragHandle(secondHandle, { x: 364, y: 112 }).end();
+      expect(resolveVertexPoint).toHaveBeenCalledWith(
+        expect.objectContaining({
+          excludeMeasurementId: "m-1",
+          measurementType: "line",
+          anchor: LINE[0],
+        }),
+      );
+      expect(captured.updateMeasurement).toHaveBeenCalledExactlyOnceWith({
+        pageNumber: 1,
+        id: "m-1",
+        points: [LINE[0], { x: 180, y: 50 }],
+      });
     });
   });
 });

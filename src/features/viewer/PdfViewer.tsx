@@ -81,7 +81,11 @@ import {
   registerWholeMeasurementDragPointerReleaseCleanup,
 } from "./measurementDrag";
 import { useDragCancellationRegistry } from "./useDragCancellationRegistry";
-import { PdfAnnotationLayer, type CalibrationReferenceEditPreview } from "./PdfAnnotationLayer";
+import {
+  PdfAnnotationLayer,
+  type CalibrationReferenceEditPreview,
+  type VertexPointRequest,
+} from "./PdfAnnotationLayer";
 import { ScaleCheckLine } from "./ScaleCheckLine";
 import type { ScaleCheckStore } from "../calibration/scaleCheckState";
 import styles from "./PdfViewer.module.css";
@@ -102,6 +106,8 @@ import {
   isSnapPointPlacementActive,
   resolveDrawingPoint,
   resolveDrawingPreview,
+  resolveVertexDragPoint,
+  type SnapTarget,
 } from "./snapping";
 import { useViewerNavigationRegistration } from "./ViewerNavigation";
 import { useViewerInteractionCommandRegistration } from "./ViewerInteractionCommands";
@@ -556,6 +562,78 @@ export function PdfViewer({
     () => extractSnapTargets(page.measurements, showMeasurements, bounds ?? undefined, snap),
     [bounds, page.measurements, showMeasurements, snap],
   );
+  const vertexSnapStateRef = useRef({
+    snap,
+    orthogonal,
+    measurements: page.measurements,
+    showMeasurements,
+    bounds,
+    snapTargets,
+  });
+  const vertexSnapTargetsCacheRef = useRef<{
+    measurements: PageState["measurements"];
+    showMeasurements: boolean;
+    bounds: LogicalPageBounds | null;
+    excludeId: string;
+    targets: SnapTarget[];
+  } | null>(null);
+  useLayoutEffect(() => {
+    vertexSnapStateRef.current = {
+      snap,
+      orthogonal,
+      measurements: page.measurements,
+      showMeasurements,
+      bounds,
+      snapTargets,
+    };
+  }, [bounds, orthogonal, page.measurements, showMeasurements, snap, snapTargets]);
+
+  const resolveVertexPoint = useCallback((request: VertexPointRequest): Point => {
+    const state = vertexSnapStateRef.current;
+    let targets: readonly SnapTarget[] = [];
+    if (state.snap) {
+      if (request.excludeMeasurementId === null) {
+        targets = state.snapTargets;
+      } else {
+        const cached = vertexSnapTargetsCacheRef.current;
+        if (
+          cached &&
+          cached.measurements === state.measurements &&
+          cached.showMeasurements === state.showMeasurements &&
+          cached.bounds === state.bounds &&
+          cached.excludeId === request.excludeMeasurementId
+        ) {
+          targets = cached.targets;
+        } else {
+          const filtered = extractSnapTargets(
+            state.measurements.filter((candidate) => candidate.id !== request.excludeMeasurementId),
+            state.showMeasurements,
+            state.bounds ?? undefined,
+            true,
+          );
+          vertexSnapTargetsCacheRef.current = {
+            measurements: state.measurements,
+            showMeasurements: state.showMeasurements,
+            bounds: state.bounds,
+            excludeId: request.excludeMeasurementId,
+            targets: filtered,
+          };
+          targets = filtered;
+        }
+      }
+    }
+    return resolveVertexDragPoint({
+      measurementType: request.measurementType,
+      anchor: request.anchor,
+      rawPoint: request.rawPoint,
+      rawPointerScreen: request.rawPointerScreen,
+      transform: request.transform,
+      bounds: request.bounds,
+      snapEnabled: state.snap,
+      orthogonal: state.orthogonal,
+      targets,
+    });
+  }, []);
 
   useLayoutEffect(
     () => () => {
@@ -2302,6 +2380,7 @@ export function PdfViewer({
                     registerWholeMeasurementDragCancellation
                   }
                   onVertexDragCancellationChange={registerVertexDragCancellation}
+                  resolveVertexPoint={resolveVertexPoint}
                 />
               </Group>
             </Layer>

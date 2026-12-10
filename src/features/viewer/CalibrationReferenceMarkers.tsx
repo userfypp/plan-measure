@@ -5,6 +5,7 @@ import type { LogicalPageBounds, Point, ViewTransform } from "../../types/domain
 import { HANDLE_SIZE_SCALE, useAppPreferences } from "../../utils/appPreferences";
 import { clampPointToPage, screenToPage } from "../../utils/coordinates";
 import { shouldCancelWholeMeasurementDrag } from "./measurementDrag";
+import type { VertexPointResolver } from "./PdfAnnotationLayer";
 import {
   CANVAS_VISUAL_METRICS,
   circularHandleHitStrokeWidthScreenPx,
@@ -24,6 +25,7 @@ interface CalibrationReferenceMarkersProps {
   bounds: LogicalPageBounds;
   onPointsChange: (points: [Point, Point]) => void;
   onDragCancellationChange: (owner: object, cancel: (() => void) | null) => void;
+  resolveVertexPoint?: VertexPointResolver;
 }
 
 interface CalibrationReferenceDragSnapshot {
@@ -52,6 +54,7 @@ export function CalibrationReferenceMarkers({
   bounds,
   onPointsChange,
   onDragCancellationChange,
+  resolveVertexPoint,
 }: CalibrationReferenceMarkersProps) {
   const { handleSize } = useAppPreferences();
   const handleRadiusScreenPx = scaledHandleRadiusScreenPx(HANDLE_SIZE_SCALE[handleSize]);
@@ -107,12 +110,24 @@ export function CalibrationReferenceMarkers({
 
   function pointFromDragEvent(
     event: KonvaEventObject<MouseEvent>,
-    drag: Pick<CalibrationReferenceDragSnapshot, "transform" | "bounds">,
+    drag: Pick<CalibrationReferenceDragSnapshot, "transform" | "bounds" | "sourcePoints" | "index">,
   ): Point {
     const pointer = event.target.getStage()?.getPointerPosition();
-    const rawPoint = pointer
-      ? screenToPage({ x: pointer.x, y: pointer.y }, drag.transform)
+    const rawPointerScreen = pointer ? { x: pointer.x, y: pointer.y } : null;
+    const rawPoint = rawPointerScreen
+      ? screenToPage(rawPointerScreen, drag.transform)
       : { x: event.target.x(), y: event.target.y() };
+    if (resolveVertexPoint) {
+      return resolveVertexPoint({
+        excludeMeasurementId: null,
+        measurementType: "line",
+        anchor: drag.sourcePoints[drag.index === 0 ? 1 : 0],
+        rawPoint,
+        rawPointerScreen,
+        transform: drag.transform,
+        bounds: drag.bounds,
+      });
+    }
     return clampPointToPage(rawPoint, drag.bounds);
   }
 

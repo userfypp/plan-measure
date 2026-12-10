@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { resetAppPreferences, SENSITIVITY_PX, setAppPreference } from "../../utils/appPreferences";
-import type { PathMeasurement, LogicalPageBounds, Point, ViewTransform } from "../../types/domain";
+import type {
+  Measurement,
+  PathMeasurement,
+  LogicalPageBounds,
+  Point,
+  ViewTransform,
+} from "../../types/domain";
 import { pageToScreen } from "../../utils/coordinates";
 import { constrainOrthogonal } from "../../utils/geometry";
 import { cloudArcs } from "../../utils/quickShapesOutline";
@@ -14,6 +20,8 @@ import {
   resolveDrawingPreview,
   resolveSnapCandidate,
   resolveSnapWithOrtho,
+  resolveVertexDragPoint,
+  vertexDragAnchor,
   type SnapTarget,
 } from "./snapping";
 
@@ -1651,5 +1659,87 @@ describe("Snap interaction scope", () => {
     expect(resolveDrawingPreview({ ...base, measurementEditActive: true })).toBeNull();
     expect(resolveDrawingPreview({ ...base, tool: "calibrate" })).toBeNull();
     expect(resolveDrawingPreview({ ...base, tool: "select" })).toBeNull();
+  });
+
+  it("picks the neighbouring Ortho anchor for each measurement type during vertex drag", () => {
+    const linePts = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+    ];
+    expect(vertexDragAnchor("line", linePts, 0)).toEqual({ x: 100, y: 0 });
+    expect(vertexDragAnchor("line", linePts, 1)).toEqual({ x: 0, y: 0 });
+
+    const polyPts = [
+      { x: 0, y: 0 },
+      { x: 50, y: 0 },
+      { x: 50, y: 50 },
+    ];
+    expect(vertexDragAnchor("polyline", polyPts, 0)).toEqual({ x: 50, y: 0 });
+    expect(vertexDragAnchor("polyline", polyPts, 2)).toEqual({ x: 50, y: 0 });
+    expect(vertexDragAnchor("polygon", polyPts, 0)).toEqual({ x: 50, y: 50 });
+    expect(vertexDragAnchor("cloud", polyPts, 0)).toEqual({ x: 50, y: 50 });
+
+    expect(vertexDragAnchor("rectangle", polyPts, 0)).toBeNull();
+    expect(vertexDragAnchor("ellipse", polyPts, 0)).toBeNull();
+    expect(vertexDragAnchor("count", polyPts, 0)).toBeNull();
+  });
+
+  it("snaps and constrains dragged vertices to Ortho while keeping out-of-page drags clamped", () => {
+    const other: Measurement = {
+      id: "other",
+      name: "Other",
+      type: "line",
+      points: [
+        { x: 80, y: 40 },
+        { x: 180, y: 40 },
+      ],
+      calibrationId: "scale-1",
+      classificationValueIds: [],
+      visible: true,
+    };
+    const targets = extractSnapTargets([other], true, bounds);
+    const view = transform(1);
+
+    expect(
+      resolveVertexDragPoint({
+        measurementType: "line",
+        anchor: { x: 10, y: 10 },
+        rawPoint: { x: 83, y: 42 },
+        rawPointerScreen: { x: 83, y: 42 },
+        transform: view,
+        bounds,
+        snapEnabled: true,
+        orthogonal: false,
+        targets,
+      }),
+    ).toEqual({ x: 80, y: 40 });
+
+    expect(
+      resolveVertexDragPoint({
+        measurementType: "line",
+        anchor: { x: 10, y: 10 },
+        rawPoint: { x: 120, y: 24 },
+        rawPointerScreen: { x: 120, y: 24 },
+        transform: view,
+        bounds,
+        snapEnabled: false,
+        orthogonal: true,
+        targets: [],
+      }),
+    ).toEqual({ x: 120, y: 10 });
+
+    expect(
+      resolveVertexDragPoint({
+        measurementType: "line",
+        anchor: { x: 10, y: 50 },
+        rawPoint: { x: 999, y: 60 },
+        rawPointerScreen: { x: 999, y: 60 },
+        transform: view,
+        bounds,
+        snapEnabled: false,
+        orthogonal: true,
+        targets: [],
+      }),
+    ).toEqual({ x: bounds.width, y: 50 });
   });
 });

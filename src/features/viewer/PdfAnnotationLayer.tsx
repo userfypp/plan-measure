@@ -13,6 +13,7 @@ import type {
   LogicalPageBounds,
   MeasurementDecimalPlaces,
   MeasurementDisplayUnit,
+  MeasurementType,
   PageState,
   Point,
   Tool,
@@ -47,6 +48,18 @@ import {
   LABEL_PADDING_SCREEN_PX,
   measureLabelText,
 } from "./annotationLabelLayout";
+
+export interface VertexPointRequest {
+  excludeMeasurementId: string | null;
+  measurementType: MeasurementType;
+  anchor: Point | null;
+  rawPoint: Point;
+  rawPointerScreen: Point | null;
+  transform: ViewTransform;
+  bounds: LogicalPageBounds;
+}
+
+export type VertexPointResolver = (request: VertexPointRequest) => Point;
 
 export interface CalibrationReferenceEditPreview {
   calibrationId: string;
@@ -104,6 +117,8 @@ interface PdfAnnotationLayerProps {
     owner: object,
     cancel: (() => void) | null,
   ) => void;
+  /** Stable ref-backed resolver for vertex/reference drag Snap and Ortho. */
+  resolveVertexPoint?: VertexPointResolver;
 }
 
 function classificationLabelFor(
@@ -149,6 +164,7 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
   onMeasurementEditActiveChange,
   onWholeMeasurementDragCancellationChange,
   onVertexDragCancellationChange,
+  resolveVertexPoint,
 }: PdfAnnotationLayerProps) {
   const numberFormatKey = useNumberFormatKey();
   const appPreferences = useAppPreferences();
@@ -431,6 +447,7 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
                   bounds={bounds}
                   onPointsChange={onCalibrationReferencePointsChange}
                   onDragCancellationChange={onCalibrationReferenceDragCancellationChange}
+                  resolveVertexPoint={resolveVertexPoint}
                 />
                 <Label x={labelPlacement.x} y={labelPlacement.y}>
                   <Tag
@@ -520,6 +537,7 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
               onMeasurementEditActiveChange={onMeasurementEditActiveChange}
               onWholeMeasurementDragCancellationChange={onWholeMeasurementDragCancellationChange}
               onVertexDragCancellationChange={onVertexDragCancellationChange}
+              resolveVertexPoint={resolveVertexPoint}
               plannedLabelPlacement={
                 plannedLabelLayout.placements.get(`measurement:${measurement.id}`) ?? null
               }
