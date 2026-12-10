@@ -970,4 +970,68 @@ describe("ClassificationValueRatesDialog", () => {
       expect(onClose).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe("waste percentage and slope factor", () => {
+    const wasteInput = () =>
+      document.querySelector<HTMLInputElement>('dialog input[aria-label="Waste (%)"]') ??
+      Array.from(document.querySelectorAll<HTMLInputElement>("dialog input")).find((input) =>
+        document.querySelector(`label[for="${input.id}"]`)?.textContent?.includes("Waste"),
+      )!;
+    const slopeInput = () =>
+      document.querySelector<HTMLInputElement>('dialog input[aria-label="Slope factor"]') ??
+      Array.from(document.querySelectorAll<HTMLInputElement>("dialog input")).find((input) =>
+        document.querySelector(`label[for="${input.id}"]`)?.textContent?.includes("Slope"),
+      )!;
+
+    it("saves optional waste percentage and slope factor and reloads them on reopen", () => {
+      const props = renderDialog({ currency: "EUR" });
+      chooseSelectOption(sourceSelect(), "Area from length");
+      type(heightInput()!, "2.7");
+      type(wasteInput(), "10");
+      type(slopeInput(), "1.15");
+      save();
+
+      expect(props.onSave).toHaveBeenCalledWith(
+        { source: "length", factorMm: 2700 },
+        null,
+        null,
+        10,
+        1.15,
+      );
+
+      renderDialog({
+        currency: "EUR",
+        rates: {
+          valueId: "wall",
+          derivation: { source: "length", factorMm: 2700 },
+          price: null,
+          wastePercent: 10,
+          slopeFactor: 1.15,
+        },
+      });
+      expect(wasteInput().value).toBe("10");
+      expect(slopeInput().value).toBe("1.15");
+    });
+
+    it("treats 0% waste and 1 slope factor as unset and rejects invalid values", () => {
+      const props = renderDialog({ currency: "EUR" });
+      chooseSelectOption(sourceSelect(), "Area from length");
+      type(heightInput()!, "2.7");
+      type(wasteInput(), "0");
+      type(slopeInput(), "1");
+      save();
+      expect(props.onSave).toHaveBeenCalledWith({ source: "length", factorMm: 2700 }, null, null);
+
+      const invalid = renderDialog({ currency: "EUR" });
+      type(wasteInput(), "-5");
+      type(slopeInput(), "0.8");
+      save();
+      expect(invalid.onSave).not.toHaveBeenCalled();
+
+      const standalone = renderDialog({ currency: "EUR" });
+      type(wasteInput(), "10");
+      save();
+      expect(standalone.onSave).not.toHaveBeenCalled();
+    });
+  });
 });

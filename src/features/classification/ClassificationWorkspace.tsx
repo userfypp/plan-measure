@@ -34,6 +34,8 @@ export interface ClassificationWorkspaceProps {
     derivation: ClassificationValueDerivation | null,
     price: ClassificationValuePrice | null,
     currency: string | null,
+    wastePercent?: number,
+    slopeFactor?: number,
   ) => boolean;
   onApplyTemplate?: (template: ClassificationTemplate, policy: TemplateConflictPolicy) => boolean;
   disabled?: boolean;

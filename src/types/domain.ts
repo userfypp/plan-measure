@@ -416,21 +416,34 @@ export interface ClassificationValuePrice {
   unit: PriceUnit;
 }
 
-export interface ClassificationValueRates {
+export interface ClassificationValueRatesV17 {
   valueId: string;
   derivation: ClassificationValueDerivation | null;
   /** Never null together with `derivation`. */
   price: ClassificationValuePrice | null;
 }
 
+export interface ClassificationValueRates extends ClassificationValueRatesV17 {
+  /** Optional material overage percentage (finite and greater than zero, e.g. 10 for +10%). */
+  wastePercent?: number;
+  /** Optional slope multiplier for pitched surfaces/ramps (finite and greater than 1, e.g. 1.15). */
+  slopeFactor?: number;
+}
+
 export interface SessionV17 extends Omit<SessionV16, "schemaVersion" | "settings"> {
   schemaVersion: 17;
   settings: SessionSettings;
   /** In catalogue order (dimension, then value). */
+  classificationRates: ClassificationValueRatesV17[];
+}
+
+export interface SessionV18 extends Omit<SessionV17, "schemaVersion" | "classificationRates"> {
+  schemaVersion: 18;
+  /** In catalogue order (dimension, then value). */
   classificationRates: ClassificationValueRates[];
 }
 
-export type CurrentSession = SessionV17;
+export type CurrentSession = SessionV18;
 
 export type Tool = "select" | "hand" | "calibrate" | MeasurementType;
 

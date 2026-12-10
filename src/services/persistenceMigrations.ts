@@ -17,6 +17,7 @@ import type {
   SessionV15,
   SessionV16,
   SessionV17,
+  SessionV18,
 } from "../types/domain";
 import { canonicalRates } from "../utils/classificationRates";
 import { isValidCustomPageLabel } from "../utils/pageLabels";
@@ -74,6 +75,10 @@ export function migrateSessionV16(session: SessionV16): SessionV17 {
     settings: { ...session.settings, currency: null },
     classificationRates: [],
   };
+}
+
+export function migrateSessionV17(session: SessionV17): SessionV18 {
+  return { ...session, schemaVersion: 18 };
 }
 
 export function migrateSessionV11(session: SessionV11): SessionV12 {
@@ -397,6 +402,32 @@ export function canonicalizeSessionV17(session: SessionV17): SessionV17 {
       dimension.values.flatMap((classificationValue) => {
         const entry = ratesById.get(classificationValue.id);
         return entry ? [canonicalRates(entry.valueId, entry.derivation, entry.price)] : [];
+      }),
+    ),
+  };
+}
+
+export function canonicalizeSessionV18(session: SessionV18): SessionV18 {
+  const canonical = canonicalizeSessionV16({ ...session, schemaVersion: 16 });
+  const ratesById = new Map(session.classificationRates.map((entry) => [entry.valueId, entry]));
+  return {
+    ...canonical,
+    schemaVersion: 18,
+    settings: { ...canonical.settings, currency: session.settings.currency },
+    classificationRates: session.classificationCatalog.dimensions.flatMap((dimension) =>
+      dimension.values.flatMap((classificationValue) => {
+        const entry = ratesById.get(classificationValue.id);
+        return entry
+          ? [
+              canonicalRates(
+                entry.valueId,
+                entry.derivation,
+                entry.price,
+                entry.wastePercent,
+                entry.slopeFactor,
+              ),
+            ]
+          : [];
       }),
     ),
   };

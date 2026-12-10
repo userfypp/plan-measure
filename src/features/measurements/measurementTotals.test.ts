@@ -1291,5 +1291,63 @@ describe("derived quantities", () => {
         kind: "unavailable",
       });
     });
+
+    it("applies waste percentage and slope factor to derived quantities and costs without altering raw totals", () => {
+      // Wall: 12 500 mm × 2700 mm = 33.75 m² raw derived.
+      // With +10% waste and ×1.15 slope: multiplier = 1.265 -> 42.69375 m² derived, cost at 25/m² = 1067.34375.
+      const pages = { 1: page(1, [wallLine()]) };
+      const adjustedWall: ClassificationValueRates = {
+        ...wallPrice,
+        wastePercent: 10,
+        slopeFactor: 1.15,
+      };
+      const result = createMeasurementTotals({
+        pages,
+        catalog,
+        grouping: "overall",
+        classificationDimensionId: null,
+        pageLabelOverrides: {},
+        sourcePageLabels: null,
+        rates: [adjustedWall],
+      });
+      const group = result.groups[0]!;
+      expect(group.length).toEqual(value(12_500));
+      expect(group.derivedArea.kind).toBe("value");
+      if (group.derivedArea.kind === "value") {
+        expect(group.derivedArea.value).toBeCloseTo(33_750_000 * 1.265, 4);
+      }
+      expect(group.cost.kind).toBe("value");
+      if (group.cost.kind === "value") {
+        expect(group.cost.value).toBeCloseTo(33.75 * 1.265 * 25, 6);
+      }
+    });
+
+    it("applies waste and slope to direct area pricing without a derivation while keeping raw area unchanged", () => {
+      // Slab: 4000 × 5000 mm = 20 m² raw area. At 30 EUR/m² with ×1.15 slope and +10% waste: 20 × 1.265 × 30 = 759 EUR.
+      const pages = { 1: page(1, [slab()]) };
+      const roofRate: ClassificationValueRates = {
+        valueId: "slab",
+        derivation: null,
+        price: { amount: 30, basis: "area", unit: "m²" },
+        wastePercent: 10,
+        slopeFactor: 1.15,
+      };
+      const result = createMeasurementTotals({
+        pages,
+        catalog,
+        grouping: "overall",
+        classificationDimensionId: null,
+        pageLabelOverrides: {},
+        sourcePageLabels: null,
+        rates: [roofRate],
+      });
+      const group = result.groups[0]!;
+      expect(group.area).toEqual(value(20_000_000));
+      expect(group.derivedArea).toEqual({ kind: "absent" });
+      expect(group.cost.kind).toBe("value");
+      if (group.cost.kind === "value") {
+        expect(group.cost.value).toBeCloseTo(759, 6);
+      }
+    });
   });
 });

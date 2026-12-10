@@ -365,7 +365,7 @@ describe("the oldest saved schemas", () => {
     const session = deserializeSession(JSON.stringify(raw()));
     const page = session.pages[1]!;
 
-    expect(session).toMatchObject({ schemaVersion: 17, pdf: header.pdf, pageCount: 1 });
+    expect(session).toMatchObject({ schemaVersion: 18, pdf: header.pdf, pageCount: 1 });
     expect(page.calibrations).toStrictEqual([
       {
         id: calibrationId,
@@ -732,17 +732,49 @@ describe("the saved currency and classification rates", () => {
     raw.settings.currency = "X";
     raw.classificationRates = [1, "junk"];
     const migrated = deserializeSession(JSON.stringify(raw));
-    expect(migrated.schemaVersion).toBe(17);
+    expect(migrated.schemaVersion).toBe(18);
     expect(migrated.settings.currency).toBeNull();
     expect(migrated.classificationRates).toStrictEqual([]);
   });
 
   it("does not open a newer schema", () => {
     const raw = JSON.parse(serializeSession(ratesSession())) as Json;
-    raw.schemaVersion = 18;
+    raw.schemaVersion = 19;
     expect(() => deserializeSession(JSON.stringify(raw))).toThrow(
       "The saved session uses an unsupported schema.",
     );
+  });
+
+  it("round-trips V18 wastePercent and slopeFactor and rejects invalid or V17 adjustments", () => {
+    const session = ratesSession();
+    session.classificationRates[0] = {
+      ...session.classificationRates[0]!,
+      wastePercent: 10,
+      slopeFactor: 1.15,
+    };
+    const decoded = deserializeSession(serializeSession(session));
+    expect(decoded.classificationRates[0]).toStrictEqual({
+      valueId: "electrical",
+      derivation: { source: "length", factorMm: 2700 },
+      price: { amount: 25, basis: "derived", unit: "m²" },
+      wastePercent: 10,
+      slopeFactor: 1.15,
+    });
+
+    for (const mutate of [
+      (raw: Json) => (raw.classificationRates[0].wastePercent = 0),
+      (raw: Json) => (raw.classificationRates[0].wastePercent = -5),
+      (raw: Json) => (raw.classificationRates[0].slopeFactor = 1),
+      (raw: Json) => (raw.classificationRates[0].slopeFactor = 0.9),
+      (raw: Json) => {
+        raw.schemaVersion = 17;
+        raw.classificationRates[0].wastePercent = 10;
+      },
+    ]) {
+      expect(() => deserializeSession(ratesJson(mutate))).toThrow(
+        "The saved classification rates are invalid.",
+      );
+    }
   });
 });
 
@@ -785,7 +817,7 @@ describe("the V5 to V10 validation branches", () => {
         raw.schemaVersion = 8;
       }),
     );
-    expect(decoded.schemaVersion).toBe(17);
+    expect(decoded.schemaVersion).toBe(18);
     expect(decoded.settings.measurementDecimalPlaces).toBe(2);
   });
 

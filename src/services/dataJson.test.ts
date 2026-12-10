@@ -795,6 +795,27 @@ describe("JSON derived quantities", () => {
     expect(() => buildDataJson(infinitePrice)).toThrow(RangeError);
   });
 
+  it("exports schemaVersion 8 with wastePercent, slopeFactor, and adjusted takeoff quantities", () => {
+    const session = ratedFixture();
+    session.classificationRates[0] = {
+      ...session.classificationRates[0]!,
+      wastePercent: 10,
+      slopeFactor: 1.15,
+    };
+    const data = JSON.parse(buildDataJson(session, null, selection));
+    expect(data.schemaVersion).toBe(8);
+    expect(data.classificationRates[0]).toEqual({
+      valueId: "wall",
+      derivation: { source: "length", factorMm: 2700 },
+      price: { amount: 25, basis: "derived", unit: "m²" },
+      wastePercent: 10,
+      slopeFactor: 1.15,
+    });
+    expect(data.takeoff.projectTotals.length).toEqual({ kind: "value", value: 12_500 });
+    expect(data.takeoff.projectTotals.derivedArea.value).toBeCloseTo(33_750_000 * 1.265, 4);
+    expect(data.takeoff.projectTotals.cost.value).toBeCloseTo(33.75 * 1.265 * 25, 6);
+  });
+
   it("leaves the output without rates exactly as in versions 1 to 5", () => {
     const session = ratedFixture();
     session.classificationRates = [];

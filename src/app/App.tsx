@@ -1277,8 +1277,23 @@ function PlanMeasureApp() {
                         currency={session.settings.currency}
                         displayUnit={session.settings.displayUnit}
                         decimalPlaces={session.settings.measurementDecimalPlaces}
-                        onSetValueRates={(valueId, derivation, price, newCurrency) => {
-                          if (!setClassificationValueRates(valueId, derivation, price))
+                        onSetValueRates={(
+                          valueId,
+                          derivation,
+                          price,
+                          newCurrency,
+                          wastePercent,
+                          slopeFactor,
+                        ) => {
+                          if (
+                            !setClassificationValueRates(
+                              valueId,
+                              derivation,
+                              price,
+                              wastePercent,
+                              slopeFactor,
+                            )
+                          )
                             return false;
                           if (newCurrency) updateSettings({ currency: newCurrency });
                           return true;

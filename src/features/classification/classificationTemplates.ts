@@ -16,6 +16,8 @@ export interface ClassificationTemplateRates {
   value: string;
   derivation: ClassificationValueDerivation | null;
   price: ClassificationValuePrice | null;
+  wastePercent?: number;
+  slopeFactor?: number;
 }
 
 export interface ClassificationTemplateDimension {
@@ -51,8 +53,20 @@ export function templateDimensions(
         rates: values.flatMap((value) => {
           const entry = byId.get(value.id);
           if (!entry) return [];
-          const { derivation, price } = canonicalRates(value.id, entry.derivation, entry.price);
-          return { value: value.name, derivation, price };
+          const { derivation, price, wastePercent, slopeFactor } = canonicalRates(
+            value.id,
+            entry.derivation,
+            entry.price,
+            entry.wastePercent,
+            entry.slopeFactor,
+          );
+          return {
+            value: value.name,
+            derivation,
+            price,
+            ...(wastePercent !== undefined ? { wastePercent } : {}),
+            ...(slopeFactor !== undefined ? { slopeFactor } : {}),
+          };
         }),
       };
     });
@@ -89,7 +103,12 @@ export function validTemplateDimensions(
             "derivation" in entry &&
             "price" in entry &&
             dimension.values.includes(entry.value) &&
-            hasValidRates(entry.derivation, entry.price),
+            hasValidRates(
+              entry.derivation,
+              entry.price,
+              "wastePercent" in entry ? entry.wastePercent : undefined,
+              "slopeFactor" in entry ? entry.slopeFactor : undefined,
+            ),
         ) &&
         validNames(dimension.rates.map((entry: { value: unknown }) => entry.value)),
     ) && validNames(value.map((dimension) => dimension.name))
@@ -264,11 +283,25 @@ export function applyTemplateDimensions(
       pricesSkipped ||= price !== null;
       price = existing?.price ?? null;
     }
-    if (!hasValidRates(source.derivation, price)) price = null;
+    if (!hasValidRates(source.derivation, price, source.wastePercent, source.slopeFactor)) {
+      price = null;
+    }
     if (!source.derivation && !price) continue;
-    const entry = canonicalRates(id, source.derivation, price);
+    const entry = canonicalRates(
+      id,
+      source.derivation,
+      price,
+      source.wastePercent,
+      source.slopeFactor,
+    );
     if (existing) {
-      const current = canonicalRates(id, existing.derivation, existing.price);
+      const current = canonicalRates(
+        id,
+        existing.derivation,
+        existing.price,
+        existing.wastePercent,
+        existing.slopeFactor,
+      );
       if (JSON.stringify(current) === JSON.stringify(entry)) continue;
       conflicts.push({ dimension, value });
       if (policy === "keep") continue;

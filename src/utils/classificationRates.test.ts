@@ -6,7 +6,10 @@ import {
   isCurrencyCode,
   isValidDerivation,
   isValidPrice,
+  isValidSlopeFactor,
+  isValidWastePercent,
   priceUnitsFor,
+  ratesAdjustmentMultiplier,
   ratesByValueId,
 } from "./classificationRates";
 
@@ -126,11 +129,42 @@ describe("hasValidRates", () => {
     expect(hasValidRates(length, null)).toBe(true);
     expect(hasValidRates(null, { amount: 1, basis: "count", unit: "each" })).toBe(true);
     expect(hasValidRates(length, price)).toBe(true);
+    expect(hasValidRates(length, price, 10, 1.15)).toBe(true);
     expect(hasValidRates(null, null)).toBe(false);
+    expect(hasValidRates(null, null, 10)).toBe(false);
     expect(hasValidRates(undefined, price)).toBe(false);
     expect(hasValidRates(null, price)).toBe(false);
     expect(hasValidRates(area, price)).toBe(false);
     expect(hasValidRates({ source: "length", factorMm: 0 }, null)).toBe(false);
+    expect(hasValidRates(length, null, 0)).toBe(false);
+    expect(hasValidRates(length, null, -5)).toBe(false);
+    expect(hasValidRates(length, null, undefined, 1)).toBe(false);
+    expect(hasValidRates(length, null, undefined, 0.9)).toBe(false);
+  });
+});
+
+describe("waste and slope adjustments", () => {
+  it("validates optional wastePercent (> 0) and slopeFactor (> 1)", () => {
+    expect(isValidWastePercent(undefined)).toBe(true);
+    expect(isValidWastePercent(10)).toBe(true);
+    expect(isValidWastePercent(0)).toBe(false);
+    expect(isValidWastePercent(-1)).toBe(false);
+    expect(isValidWastePercent(Infinity)).toBe(false);
+    expect(isValidSlopeFactor(undefined)).toBe(true);
+    expect(isValidSlopeFactor(1.15)).toBe(true);
+    expect(isValidSlopeFactor(1)).toBe(false);
+    expect(isValidSlopeFactor(0.95)).toBe(false);
+    expect(isValidSlopeFactor(NaN)).toBe(false);
+  });
+
+  it("computes the combined multiplier", () => {
+    expect(ratesAdjustmentMultiplier({})).toBe(1);
+    expect(ratesAdjustmentMultiplier({ wastePercent: 10 })).toBeCloseTo(1.1, 10);
+    expect(ratesAdjustmentMultiplier({ slopeFactor: 1.15 })).toBeCloseTo(1.15, 10);
+    expect(ratesAdjustmentMultiplier({ wastePercent: 10, slopeFactor: 1.15 })).toBeCloseTo(
+      1.265,
+      10,
+    );
   });
 });
 
@@ -151,5 +185,8 @@ describe("canonicalRates", () => {
       derivation: null,
       price: null,
     });
+    expect(JSON.stringify(canonicalRates("wall", length, null, 10, 1.15))).toBe(
+      '{"valueId":"wall","derivation":{"source":"length","factorMm":2700},"price":null,"wastePercent":10,"slopeFactor":1.15}',
+    );
   });
 });

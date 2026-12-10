@@ -107,4 +107,20 @@ describe("classification rates summaries", () => {
       "Area × 120.00 in · 10.00 USD/ft²",
     );
   });
+
+  it("includes waste percentage and slope factor in short and full summaries", () => {
+    const value: ClassificationValueRates = {
+      valueId: "roof",
+      derivation: { source: "area", factorMm: 150 },
+      price: { amount: 30, basis: "derived", unit: "m³" },
+      wastePercent: 10,
+      slopeFactor: 1.15,
+    };
+    expect(ratesShortSummary(value, metric)).toBe(
+      "Volume × 0.15 m · ×1.15 slope · +10% waste · 30.00 EUR/m³",
+    );
+    expect(ratesFullSummary(value, metric)).toBe(
+      "Volume from area × 0.15 m · ×1.15 slope factor · +10% waste · 30.00 EUR per m³ of derived volume",
+    );
+  });
 });

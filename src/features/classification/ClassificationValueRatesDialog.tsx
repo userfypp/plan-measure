@@ -36,6 +36,8 @@ export interface ClassificationValueRatesDialogProps {
     derivation: ClassificationValueDerivation | null,
     price: ClassificationValuePrice | null,
     currency: string | null,
+    wastePercent?: number,
+    slopeFactor?: number,
   ) => boolean;
   onClose: () => void;
   /** The value "Save and next" opens, as "Dimension · Value"; absent when there is none. */
@@ -50,6 +52,8 @@ interface FieldErrors {
   factor?: string;
   price?: string;
   currency?: string;
+  waste?: string;
+  slope?: string;
 }
 
 const DERIVATION_OPTIONS: ReadonlyArray<{ value: DerivationChoice; label: string }> = [
@@ -164,6 +168,12 @@ function RatesForm({
   const [source, setSource] = useState<DerivationChoice>(rates?.derivation?.source ?? "none");
   const [factorText, setFactorText] = useState(initialText);
   const [priceText, setPriceText] = useState(rates?.price ? String(rates.price.amount) : "");
+  const [wasteText, setWasteText] = useState(
+    rates?.wastePercent !== undefined ? String(rates.wastePercent) : "",
+  );
+  const [slopeText, setSlopeText] = useState(
+    rates?.slopeFactor !== undefined ? String(rates.slopeFactor) : "",
+  );
   // What the user picked; null until then, so the defaults follow the derivation.
   const [basisChoice, setBasisChoice] = useState<PriceBasis | null>(rates?.price?.basis ?? null);
   const [unitChoice, setUnitChoice] = useState<PriceUnit | null>(rates?.price?.unit ?? null);
@@ -256,11 +266,48 @@ function RatesForm({
       }
       if (needsCurrency && !newCurrency) next.currency = "Choose a currency for the price.";
     }
-    if (next.factor || next.price || next.currency) {
+    let wastePercent: number | undefined;
+    const trimmedWaste = wasteText.trim();
+    if (trimmedWaste !== "") {
+      const value = Number(trimmedWaste);
+      if (!Number.isFinite(value) || value < 0) {
+        next.waste = "Waste must be a number, zero or more.";
+      } else if (value > 0) {
+        wastePercent = value;
+      }
+    }
+    let slopeFactor: number | undefined;
+    const trimmedSlope = slopeText.trim();
+    if (trimmedSlope !== "") {
+      const value = Number(trimmedSlope);
+      if (!Number.isFinite(value) || value < 1) {
+        next.slope = "Slope factor must be 1 or more.";
+      } else if (value > 1) {
+        slopeFactor = value;
+      }
+    }
+    if (
+      !next.factor &&
+      !next.price &&
+      derivation === null &&
+      price === null &&
+      (wastePercent !== undefined || slopeFactor !== undefined)
+    ) {
+      if (wastePercent !== undefined) {
+        next.waste = "Set a derived quantity or unit price to apply waste.";
+      } else {
+        next.slope = "Set a derived quantity or unit price to apply slope.";
+      }
+    }
+    if (next.factor || next.price || next.currency || next.waste || next.slope) {
       setErrors(next);
       return;
     }
-    if (!onSave(derivation, price, needsCurrency ? newCurrency : null)) {
+    const hasAdjustments = wastePercent !== undefined || slopeFactor !== undefined;
+    const savedOk = hasAdjustments
+      ? onSave(derivation, price, needsCurrency ? newCurrency : null, wastePercent, slopeFactor)
+      : onSave(derivation, price, needsCurrency ? newCurrency : null);
+    if (!savedOk) {
       setSaveError("The quantity could not be saved.");
       return;
     }
@@ -355,6 +402,26 @@ function RatesForm({
           onChange={(code) => edit(() => setNewCurrency(code), "currency")}
         />
       )}
+      <Input
+        label="Waste (%)"
+        type="number"
+        step="any"
+        placeholder="0"
+        description="Optional overage added to derived quantities and costs, such as 10 for +10%."
+        value={wasteText}
+        error={errors.waste}
+        onChange={(event) => edit(() => setWasteText(event.target.value), "waste")}
+      />
+      <Input
+        label="Slope factor"
+        type="number"
+        step="any"
+        placeholder="1"
+        description="Optional multiplier for pitched roofs or ramps, such as 1.15."
+        value={slopeText}
+        error={errors.slope}
+        onChange={(event) => edit(() => setSlopeText(event.target.value), "slope")}
+      />
       {saveError && (
         <p className={styles.error} role="alert">
           {saveError}
