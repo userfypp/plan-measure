@@ -203,6 +203,9 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       const measurements = sources.map((measurement) => ({
         ...measurement,
         points: measurement.points.map((point) => ({ ...point })),
+        ...(measurement.type === "polygon" && measurement.cutouts?.length
+          ? { cutouts: measurement.cutouts.map((ring) => ring.map((point) => ({ ...point }))) }
+          : {}),
         classificationValueIds: [...measurement.classificationValueIds],
       }));
       return {

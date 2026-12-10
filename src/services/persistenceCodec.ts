@@ -19,6 +19,7 @@ import type {
   SessionV16,
   SessionV17,
   SessionV18,
+  SessionV19,
 } from "../types/domain";
 import { hasValidMeasurementPoints, hasValidMeasurementPointSequence } from "../utils/geometry";
 import { placeholderPointsFor } from "../utils/quickShapesCore";
@@ -42,6 +43,7 @@ import {
   assertValidSessionV16,
   assertValidSessionV17,
   assertValidSessionV18,
+  assertValidSessionV19,
   isObject,
   isPageCalibrationV2,
   isPageCalibrationV3,
@@ -56,6 +58,7 @@ import {
   canonicalizeSessionV16,
   canonicalizeSessionV17,
   canonicalizeSessionV18,
+  canonicalizeSessionV19,
   migrateAndCanonicalizeSessionV9,
   migrateSessionV1,
   migrateSessionV2,
@@ -73,10 +76,11 @@ import {
   migrateSessionV15,
   migrateSessionV16,
   migrateSessionV17,
+  migrateSessionV18,
 } from "./persistenceMigrations";
 
 export function serializeSession(session: CurrentSession): string {
-  assertValidSessionV18(session as unknown as Record<string, unknown>);
+  assertValidSessionV19(session as unknown as Record<string, unknown>);
   return JSON.stringify(session);
 }
 
@@ -204,6 +208,7 @@ function finalizeDecodedSession(
     | SessionV15
     | SessionV16
     | SessionV17
+    | SessionV18
     | CurrentSession,
   classificationRepairRequired = false,
 ): DecodedSession {
@@ -213,7 +218,8 @@ function finalizeDecodedSession(
   const sessionV15 = sessionV14.schemaVersion === 14 ? migrateSessionV14(sessionV14) : sessionV14;
   const sessionV16 = sessionV15.schemaVersion === 15 ? migrateSessionV15(sessionV15) : sessionV15;
   const sessionV17 = sessionV16.schemaVersion === 16 ? migrateSessionV16(sessionV16) : sessionV16;
-  const session = sessionV17.schemaVersion === 17 ? migrateSessionV17(sessionV17) : sessionV17;
+  const sessionV18 = sessionV17.schemaVersion === 17 ? migrateSessionV17(sessionV17) : sessionV17;
+  const session = sessionV18.schemaVersion === 18 ? migrateSessionV18(sessionV18) : sessionV18;
   const incompatibleMeasurementIds = Object.values(session.pages).flatMap((page) =>
     page.measurements
       .filter((measurement) => !hasValidMeasurementPoints(measurement.type, measurement.points))
@@ -221,12 +227,12 @@ function finalizeDecodedSession(
   );
   const historicalGeometryRepairRequired = incompatibleMeasurementIds.length > 0;
   if (!historicalGeometryRepairRequired && !classificationRepairRequired) {
-    assertValidSessionV18(session as unknown as Record<string, unknown>);
+    assertValidSessionV19(session as unknown as Record<string, unknown>);
     return { session, compatibility: "current", incompatibleMeasurementIds: [] };
   }
 
   // Validate every other migrated field without changing the repairable snapshot returned below.
-  const validationProbe = canonicalizeSessionV18(session);
+  const validationProbe = canonicalizeSessionV19(session);
   for (const page of Object.values(validationProbe.pages)) {
     page.measurements = page.measurements.map((measurement) =>
       hasValidMeasurementPoints(measurement.type, measurement.points)
@@ -237,7 +243,7 @@ function finalizeDecodedSession(
           },
     );
   }
-  assertValidSessionV18(
+  assertValidSessionV19(
     validationProbe as unknown as Record<string, unknown>,
     classificationRepairRequired,
   );
@@ -479,6 +485,16 @@ export function deserializeSessionForRecovery(serialized: string): DecodedSessio
     assertValidSessionV18(value, classificationRepairRequired);
     return finalizeDecodedSession(
       canonicalizeSessionV18(value as unknown as SessionV18),
+      classificationRepairRequired,
+    );
+  }
+  if (value.schemaVersion === 19) {
+    const classificationRepairRequired = requiresClassificationNameRepair(
+      value.classificationCatalog,
+    );
+    assertValidSessionV19(value, classificationRepairRequired);
+    return finalizeDecodedSession(
+      canonicalizeSessionV19(value as unknown as SessionV19),
       classificationRepairRequired,
     );
   }

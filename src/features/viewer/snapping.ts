@@ -541,12 +541,56 @@ function measurementSnapTargets(
     return targets;
   }
 
-  const segmentCount = measurementPathSpecs[measurement.type].closed
-    ? measurement.points.length
-    : Math.max(0, measurement.points.length - 1);
-  for (let primitiveIndex = 0; primitiveIndex < segmentCount; primitiveIndex += 1) {
+  const pushClosedSegments = (ring: readonly Point[], offset: number) => {
+    for (let index = 0; index < ring.length; index += 1) {
+      const start = ring[index];
+      const end = ring[(index + 1) % ring.length];
+      if (!start || !end || !finitePoint(start) || !finitePoint(end)) continue;
+      if (start.x === end.x && start.y === end.y) continue;
+      const visibleSegment = bounds ? clipSegmentToPage(start, end, bounds) : { start, end };
+      if (!visibleSegment) continue;
+      targets.push({
+        kind: "segment",
+        measurementId: measurement.id,
+        measurementIndex,
+        primitiveIndex: offset + index,
+        start: visibleSegment.start,
+        end: visibleSegment.end,
+        endVertexIndex: offset + ((index + 1) % ring.length),
+      });
+    }
+  };
+
+  if (measurementPathSpecs[measurement.type].closed) {
+    pushClosedSegments(measurement.points, 0);
+    if (measurement.type === "polygon" && measurement.cutouts?.length) {
+      let offset = measurement.points.length;
+      for (const cutout of measurement.cutouts) {
+        cutout.forEach((point, index) => {
+          if (!finitePoint(point)) return;
+          if (bounds && !isPointInPage(point, bounds)) return;
+          targets.push({
+            kind: "vertex",
+            measurementId: measurement.id,
+            measurementIndex,
+            primitiveIndex: offset + index,
+            point,
+          });
+        });
+        pushClosedSegments(cutout, offset);
+        offset += cutout.length;
+      }
+    }
+    return targets;
+  }
+
+  for (
+    let primitiveIndex = 0;
+    primitiveIndex < measurement.points.length - 1;
+    primitiveIndex += 1
+  ) {
     const start = measurement.points[primitiveIndex];
-    const end = measurement.points[(primitiveIndex + 1) % measurement.points.length];
+    const end = measurement.points[primitiveIndex + 1];
     if (!start || !end || !finitePoint(start) || !finitePoint(end)) continue;
     if (start.x === end.x && start.y === end.y) continue;
     const visibleSegment = bounds ? clipSegmentToPage(start, end, bounds) : { start, end };
@@ -558,7 +602,7 @@ function measurementSnapTargets(
       primitiveIndex,
       start: visibleSegment.start,
       end: visibleSegment.end,
-      endVertexIndex: (primitiveIndex + 1) % measurement.points.length,
+      endVertexIndex: primitiveIndex + 1,
     });
   }
   return targets;

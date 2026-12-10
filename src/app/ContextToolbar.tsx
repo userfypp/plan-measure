@@ -47,6 +47,8 @@ export interface ContextToolbarProps {
   onClearMeasurementSelection?: () => void;
   onAddCountItems?: () => void;
   addCountItemsDisabledReason?: string;
+  onStartPolygonCutout?: () => void;
+  polygonCutoutDisabledReason?: string;
   onMoveItem: (index: number, targetId: string) => void;
   duplicateDisabled: boolean;
   referenceEditValid: boolean;
@@ -76,6 +78,14 @@ function AddItemsIcon() {
     <SelectionSvg>
       <circle cx="7.75" cy="7.75" r="3.25" />
       <path d="M14 11.25v5.5M11.25 14h5.5" />
+    </SelectionSvg>
+  );
+}
+
+function CutoutIcon() {
+  return (
+    <SelectionSvg>
+      <path d="M3.5 3.5h13v13h-13zM7.5 7.5h5v5h-5z" />
     </SelectionSvg>
   );
 }
@@ -409,6 +419,8 @@ export function ContextToolbar({
   onClearMeasurementSelection,
   onAddCountItems,
   addCountItemsDisabledReason,
+  onStartPolygonCutout,
+  polygonCutoutDisabledReason,
   onMoveItem,
   duplicateDisabled,
   referenceEditValid,
@@ -583,15 +595,24 @@ export function ContextToolbar({
 
   if (isMeasurementType(activeTool)) {
     const pathDraft = draft?.type === "path" && draft.measurementType === activeTool ? draft : null;
+    const cutoutMode = Boolean(pathDraft?.cutoutTargetId);
     const spec = measurementPathSpecs[activeTool];
     const showFinish = spec.maxVertices === null && pathDraft !== null;
     const canFinish = Boolean(pathDraft && pathDraft.points.length >= spec.minVertices);
     return (
       <ToolbarComposite
-        label={`${spec.label} drawing controls`}
+        label={cutoutMode ? "Subtract area controls" : `${spec.label} drawing controls`}
         contextKind="drawing"
         drawingTool={activeTool}
       >
+        {cutoutMode && (
+          <>
+            <span className={styles.toolIdentity} role="status">
+              Subtract area
+            </span>
+            <Divider />
+          </>
+        )}
         {!pathDraft && selectedMeasurementName && (
           <>
             <MeasurementNameEditor
@@ -656,15 +677,22 @@ export function ContextToolbar({
         )}
         <Divider />
         <IconButton
-          className={`${styles.selectionIconButton} ${styles.selectionDanger}`}
-          icon={<DiscardPointsIcon />}
-          aria-label="Discard points"
-          tooltip="Discard points"
+          className={
+            cutoutMode
+              ? styles.selectionIconButton
+              : `${styles.selectionIconButton} ${styles.selectionDanger}`
+          }
+          icon={cutoutMode ? <CloseIcon /> : <DiscardPointsIcon />}
+          aria-label={cutoutMode ? "Cancel cutout" : "Discard points"}
+          tooltip={cutoutMode ? "Cancel" : "Discard points"}
           tooltipPosition="bottom"
-          tone="danger"
+          tone={cutoutMode ? undefined : "danger"}
           disabled={!pathDraft}
           disabledReason="No points placed yet."
-          onClick={clearDraft}
+          onClick={() => {
+            clearDraft();
+            if (cutoutMode) onExitDrawingTool();
+          }}
         />
       </ToolbarComposite>
     );
@@ -723,6 +751,18 @@ export function ContextToolbar({
           disabled={Boolean(addCountItemsDisabledReason)}
           disabledReason={addCountItemsDisabledReason}
           onClick={onAddCountItems}
+        />
+      )}
+      {singleSelection && selectedMeasurements?.[0]?.type === "polygon" && onStartPolygonCutout && (
+        <IconButton
+          className={styles.selectionIconButton}
+          icon={<CutoutIcon />}
+          aria-label="Subtract area"
+          tooltip="Subtract area"
+          tooltipPosition="bottom"
+          disabled={Boolean(polygonCutoutDisabledReason)}
+          disabledReason={polygonCutoutDisabledReason}
+          onClick={onStartPolygonCutout}
         />
       )}
       <ShortcutButton

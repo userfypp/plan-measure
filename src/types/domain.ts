@@ -282,13 +282,15 @@ export interface PathMeasurement extends Omit<MeasurementBase, "calibrationId"> 
   note?: string;
   /** Palette color (`#rrggbb`); only valid on revision clouds. */
   color?: string;
+  /** Optional interior cutout rings (only valid on polygon measurements). */
+  cutouts?: Point[][];
   /** Where the user dragged the label, relative to its default position (page units); absent = default. */
   labelOffset?: Point;
 }
 
 export interface CountMeasurement extends Omit<
   PathMeasurement,
-  "type" | "calibrationId" | "color"
+  "type" | "calibrationId" | "color" | "cutouts"
 > {
   type: "count";
   calibrationId: null;
@@ -443,7 +445,11 @@ export interface SessionV18 extends Omit<SessionV17, "schemaVersion" | "classifi
   classificationRates: ClassificationValueRates[];
 }
 
-export type CurrentSession = SessionV18;
+export interface SessionV19 extends Omit<SessionV18, "schemaVersion"> {
+  schemaVersion: 19;
+}
+
+export type CurrentSession = SessionV19;
 
 export type Tool = "select" | "hand" | "calibrate" | MeasurementType;
 
@@ -465,4 +471,6 @@ export type DrawingDraft =
       type: "path";
       measurementType: MeasurementType;
       points: Point[];
+      /** When set, finishing this polygon draft subtracts it as a cutout from that polygon. */
+      cutoutTargetId?: string;
     };

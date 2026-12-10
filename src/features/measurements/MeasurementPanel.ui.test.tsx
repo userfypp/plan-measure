@@ -70,7 +70,7 @@ function page(measurements: Measurement[]): PageState {
 
 function session(pages: Record<number, PageState>, withCatalog = true): CurrentSession {
   return {
-    schemaVersion: 18,
+    schemaVersion: 19,
     pageCount: Object.keys(pages).length,
     currentPage: 1,
     pages,

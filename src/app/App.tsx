@@ -26,7 +26,6 @@ import { WorkspacePanel } from "./WorkspacePanel";
 import { CalibrateShortcut } from "./CalibrateShortcut";
 import { ThemeShortcut } from "./ThemeShortcut";
 import { useShortcutsNotice } from "./useShortcutsNotice";
-import { ContextToolbar } from "./ContextToolbar";
 import { ToolRail } from "./ToolRail";
 import { preloadPdfRuntime, usePdfSessionLifecycle } from "./usePdfSessionLifecycle";
 import { usePdfPageLabels } from "./usePdfPageLabels";
@@ -89,6 +88,12 @@ const PdfViewer = recoverableLazy(
       default: module.PdfViewer,
     })),
   "viewer",
+);
+
+const loadContextToolbar = retryableImport(() => import("./ContextToolbar"));
+const ContextToolbar = recoverableLazy(
+  () => loadContextToolbar().then((module) => ({ default: module.ContextToolbar })),
+  "toolbar",
 );
 
 const loadScaleCheck = retryableImport(() => import("../features/calibration/ScaleCheckPanel"));
@@ -170,6 +175,7 @@ function PlanMeasureApp() {
     deleteCalibration,
     updateCalibration,
     pasteMeasurements,
+    setPolygonCutouts,
     moveCountItem,
     removeCountItem,
     renameCountItem,
@@ -232,6 +238,7 @@ function PlanMeasureApp() {
     copyMeasurements,
     copyScale,
     clearMeasurementClipboard,
+    startDraft,
     clearDraft,
     startCalibration,
     updateCalibrationCandidate,
@@ -474,6 +481,7 @@ function PlanMeasureApp() {
       ProjectLibraryDialog.preload,
       preloadSettingsDialog,
       PdfViewer.preload,
+      ContextToolbar.preload,
       preloadPdfRuntime,
     ]);
   }, []);
@@ -942,6 +950,31 @@ function PlanMeasureApp() {
     selectWorkspaceMeasurement(selectedMeasurement.id);
     closeMeasurementDetails();
     chooseTool("count");
+    focusViewer();
+  }
+  const polygonCutoutDisabledReason =
+    selectedMeasurement?.type === "polygon"
+      ? primaryToolsLocked
+        ? primaryToolLockReason
+        : precisionAuthoringBlocked
+          ? precisionAuthoringDisabledReason
+          : measurementEditActive
+            ? "Finish editing geometry first."
+            : !selectedMeasurement.visible
+              ? "Show this polygon to subtract area."
+              : undefined
+      : undefined;
+  function beginPolygonCutout() {
+    if (selectedMeasurement?.type !== "polygon" || polygonCutoutDisabledReason) return;
+    selectWorkspaceMeasurement(selectedMeasurement.id);
+    closeMeasurementDetails();
+    chooseWorkspaceTool("polygon", { keepSelection: true });
+    startDraft({
+      type: "path",
+      measurementType: "polygon",
+      points: [],
+      cutoutTargetId: selectedMeasurement.id,
+    });
     focusViewer();
   }
   // Shared by Details and the toolbar of a picked count item.
@@ -1424,6 +1457,18 @@ function PlanMeasureApp() {
                           onAssignClassification={assignClassification}
                           onAddCountItems={beginAddingCountItems}
                           addCountItemsDisabledReason={addCountItemsDisabledReason}
+                          onStartPolygonCutout={beginPolygonCutout}
+                          polygonCutoutDisabledReason={polygonCutoutDisabledReason}
+                          onRemovePolygonCutout={(index) => {
+                            if (selectedMeasurement.type !== "polygon") return;
+                            setPolygonCutouts({
+                              pageNumber: currentPage.pageNumber,
+                              id: selectedMeasurement.id,
+                              cutouts: (selectedMeasurement.cutouts ?? []).filter(
+                                (_, i) => i !== index,
+                              ),
+                            });
+                          }}
                           onMoveCountItem={moveCountItemTo}
                           onRemoveCountItem={removeCountItemAt}
                           onRenameCountItem={renameCountItemAt}
@@ -1444,56 +1489,62 @@ function PlanMeasureApp() {
             authoringIntentScopeKey={`${currentPage.pageNumber}:${workspaceVersion}:${selectedMeasurementId ?? ""}`}
             toolRail={<ToolRail toolAvailability={toolAvailability} onChooseTool={chooseTool} />}
             contextToolbar={
-              <ContextToolbar
-                selectedMeasurementId={selectedMeasurement?.id ?? null}
-                selectedMeasurementName={selectedMeasurement?.name ?? null}
-                selectedMeasurements={selectedMeasurements}
-                classificationCatalog={session.classificationCatalog}
-                onEditSelectedMeasurements={editMeasurements}
-                onAddCountItems={beginAddingCountItems}
-                addCountItemsDisabledReason={addCountItemsDisabledReason}
-                onMoveItem={moveCountItemTo}
-                onClearMeasurementSelection={() => {
-                  clearSelection();
-                  focusViewer();
-                }}
-                duplicateDisabled={duplicateDisabled}
-                referenceEditValid={calibrationReferenceEditIsValid}
-                measurementEditActive={measurementEditActive}
-                calibrationDialogOpen={Boolean(calibrationCandidate)}
-                onDeleteSelectedMeasurement={() => {
-                  if (!selectedMeasurement) {
-                    requestSelectedMeasurementsDelete();
-                    return;
-                  }
-                  requestMeasurementDelete({
-                    pageNumber: currentPage.pageNumber,
-                    measurementId: selectedMeasurement.id,
-                    measurementName: selectedMeasurement.name,
-                  });
-                }}
-                onDuplicateSelectedMeasurement={duplicateSelectedMeasurements}
-                onRenameSelectedMeasurement={(name) => {
-                  if (selectedMeasurement) {
-                    renameMeasurement(currentPage.pageNumber, selectedMeasurement.id, name);
-                  }
-                }}
-                onOpenMeasurementDetails={() => {
-                  openMeasurementDetails();
-                  focusMeasurementDetails();
-                }}
-                onCloseMeasurementDetails={() => {
-                  closeMeasurementDetails();
-                  if (selectedMeasurement) focusMeasurementRow(selectedMeasurement.id);
-                }}
-                onExitDrawingTool={() => {
-                  chooseTool("select");
-                  focusViewer();
-                }}
-                onCancelCalibration={cancelCalibration}
-                onCancelReferenceEdit={cancelCalibrationReferenceEdit}
-                onSaveReferenceEdit={requestCalibrationReferenceEditSave}
-              />
+              <Suspense fallback={null}>
+                <ContextToolbar
+                  selectedMeasurementId={selectedMeasurement?.id ?? null}
+                  selectedMeasurementName={selectedMeasurement?.name ?? null}
+                  selectedMeasurements={selectedMeasurements}
+                  classificationCatalog={session.classificationCatalog}
+                  onEditSelectedMeasurements={editMeasurements}
+                  onAddCountItems={beginAddingCountItems}
+                  addCountItemsDisabledReason={addCountItemsDisabledReason}
+                  onStartPolygonCutout={beginPolygonCutout}
+                  polygonCutoutDisabledReason={polygonCutoutDisabledReason}
+                  onMoveItem={moveCountItemTo}
+                  onClearMeasurementSelection={() => {
+                    clearSelection();
+                    focusViewer();
+                  }}
+                  duplicateDisabled={duplicateDisabled}
+                  referenceEditValid={calibrationReferenceEditIsValid}
+                  measurementEditActive={measurementEditActive}
+                  calibrationDialogOpen={Boolean(calibrationCandidate)}
+                  onDeleteSelectedMeasurement={() => {
+                    if (!selectedMeasurement) {
+                      requestSelectedMeasurementsDelete();
+                      return;
+                    }
+                    requestMeasurementDelete({
+                      pageNumber: currentPage.pageNumber,
+                      measurementId: selectedMeasurement.id,
+                      measurementName: selectedMeasurement.name,
+                    });
+                  }}
+                  onDuplicateSelectedMeasurement={duplicateSelectedMeasurements}
+                  onRenameSelectedMeasurement={(name) => {
+                    if (selectedMeasurement) {
+                      renameMeasurement(currentPage.pageNumber, selectedMeasurement.id, name);
+                    }
+                  }}
+                  onOpenMeasurementDetails={() => {
+                    openMeasurementDetails();
+                    focusMeasurementDetails();
+                  }}
+                  onCloseMeasurementDetails={() => {
+                    closeMeasurementDetails();
+                    if (selectedMeasurement) focusMeasurementRow(selectedMeasurement.id);
+                  }}
+                  onExitDrawingTool={() => {
+                    chooseWorkspaceTool("select", {
+                      keepSelection: draft?.type === "path" && Boolean(draft.cutoutTargetId),
+                    });
+                    focusViewer();
+                  }}
+                  onCancelCalibration={cancelCalibration}
+                  onCancelReferenceEdit={cancelCalibrationReferenceEdit}
+                  onSaveReferenceEdit={requestCalibrationReferenceEditSave}
+                />
+              </Suspense>
             }
             viewerOverlay={calibrationDialog}
             viewerTransientOverlay={

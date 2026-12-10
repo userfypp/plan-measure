@@ -9,6 +9,7 @@ import {
   calibrationScaleX,
   calibrationScaleY,
   hasValidMeasurementPoints,
+  hasValidPolygonCutouts,
   isMeasurementType,
   isValidPageCalibration,
   measurementResultsMm,
@@ -123,7 +124,9 @@ export function buildDataJson(
       addUniqueId(measurementIds, measurement.id, "measurement");
       if (
         !isMeasurementType(measurement.type) ||
-        !hasValidMeasurementPoints(measurement.type, measurement.points)
+        !hasValidMeasurementPoints(measurement.type, measurement.points) ||
+        (measurement.type === "polygon" &&
+          !hasValidPolygonCutouts(measurement.points, measurement.cutouts))
       ) {
         throw new Error(`Measurement ${measurement.id} has invalid geometry for JSON export.`);
       }
@@ -172,6 +175,9 @@ export function buildDataJson(
         visible: measurement.visible,
         calibrationId: measurement.calibrationId,
         points: measurement.points.map(pointData),
+        ...(measurement.type === "polygon" && measurement.cutouts?.length
+          ? { cutouts: measurement.cutouts.map((ring) => ring.map(pointData)) }
+          : {}),
         classificationValueIds: [...measurement.classificationValueIds],
         ...results,
         ...(measurement.type === "count"
@@ -192,6 +198,11 @@ export function buildDataJson(
     };
   });
 
+  const hasCutouts = Object.values(session.pages).some((page) =>
+    page.measurements.some(
+      (measurement) => measurement.type === "polygon" && Boolean(measurement.cutouts?.length),
+    ),
+  );
   const hasRates = session.classificationRates.length > 0;
   const hasRateAdjustments = session.classificationRates.some(
     (rates) => rates.wastePercent !== undefined || rates.slopeFactor !== undefined,
@@ -227,29 +238,31 @@ export function buildDataJson(
 
   return JSON.stringify(
     {
-      schemaVersion: hasRateAdjustments
-        ? 8
-        : hasCountItemNames
-          ? 7
-          : hasRates
-            ? 6
-            : Object.values(session.pages).some((page) =>
-                  page.measurements.some((measurement) => measurement.type === "cloud"),
-                )
-              ? 5
+      schemaVersion: hasCutouts
+        ? 9
+        : hasRateAdjustments
+          ? 8
+          : hasCountItemNames
+            ? 7
+            : hasRates
+              ? 6
               : Object.values(session.pages).some((page) =>
-                    page.measurements.some((measurement) =>
-                      QUICK_SHAPE_TYPES.has(measurement.type),
-                    ),
+                    page.measurements.some((measurement) => measurement.type === "cloud"),
                   )
-                ? 4
+                ? 5
                 : Object.values(session.pages).some((page) =>
-                      page.measurements.some((measurement) => measurement.type === "count"),
+                      page.measurements.some((measurement) =>
+                        QUICK_SHAPE_TYPES.has(measurement.type),
+                      ),
                     )
-                  ? 3
-                  : takeoffSelection
-                    ? 2
-                    : 1,
+                  ? 4
+                  : Object.values(session.pages).some((page) =>
+                        page.measurements.some((measurement) => measurement.type === "count"),
+                      )
+                    ? 3
+                    : takeoffSelection
+                      ? 2
+                      : 1,
       pdf: {
         name: session.pdf.name,
         size: finiteNumber(session.pdf.size),

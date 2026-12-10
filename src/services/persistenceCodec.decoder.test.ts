@@ -365,7 +365,7 @@ describe("the oldest saved schemas", () => {
     const session = deserializeSession(JSON.stringify(raw()));
     const page = session.pages[1]!;
 
-    expect(session).toMatchObject({ schemaVersion: 18, pdf: header.pdf, pageCount: 1 });
+    expect(session).toMatchObject({ schemaVersion: 19, pdf: header.pdf, pageCount: 1 });
     expect(page.calibrations).toStrictEqual([
       {
         id: calibrationId,
@@ -732,14 +732,14 @@ describe("the saved currency and classification rates", () => {
     raw.settings.currency = "X";
     raw.classificationRates = [1, "junk"];
     const migrated = deserializeSession(JSON.stringify(raw));
-    expect(migrated.schemaVersion).toBe(18);
+    expect(migrated.schemaVersion).toBe(19);
     expect(migrated.settings.currency).toBeNull();
     expect(migrated.classificationRates).toStrictEqual([]);
   });
 
   it("does not open a newer schema", () => {
     const raw = JSON.parse(serializeSession(ratesSession())) as Json;
-    raw.schemaVersion = 19;
+    raw.schemaVersion = 20;
     expect(() => deserializeSession(JSON.stringify(raw))).toThrow(
       "The saved session uses an unsupported schema.",
     );
@@ -773,6 +773,68 @@ describe("the saved currency and classification rates", () => {
     ]) {
       expect(() => deserializeSession(ratesJson(mutate))).toThrow(
         "The saved classification rates are invalid.",
+      );
+    }
+  });
+
+  it("round-trips V19 polygon cutouts and rejects invalid or V18 cutouts", () => {
+    const session = ratesSession();
+    const polygon = {
+      id: "poly-cutout",
+      name: "Floor",
+      type: "polygon" as const,
+      calibrationId: session.pages[1]!.calibrations[0]!.id,
+      points: [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 100 },
+        { x: 0, y: 100 },
+      ],
+      cutouts: [
+        [
+          { x: 20, y: 20 },
+          { x: 40, y: 20 },
+          { x: 40, y: 40 },
+          { x: 20, y: 40 },
+        ],
+      ],
+      classificationValueIds: [],
+      visible: true,
+    };
+    session.pages[1]!.measurements.push(polygon);
+    const decoded = deserializeSession(serializeSession(session));
+    expect(decoded.schemaVersion).toBe(19);
+    const decodedPoly = decoded.pages[1]!.measurements.find((m) => m.id === "poly-cutout");
+    expect(
+      decodedPoly && decodedPoly.type === "polygon" ? decodedPoly.cutouts : null,
+    ).toStrictEqual(polygon.cutouts);
+
+    const base = JSON.parse(serializeSession(session)) as Json;
+    const polyIndex = base.pages["1"].measurements.length - 1;
+    for (const mutate of [
+      (raw: Json) => {
+        raw.schemaVersion = 18;
+      },
+      (raw: Json) => {
+        raw.pages["1"].measurements[polyIndex].cutouts = [];
+      },
+      (raw: Json) => {
+        raw.pages["1"].measurements[polyIndex].cutouts = [
+          [
+            { x: 80, y: 80 },
+            { x: 120, y: 80 },
+            { x: 120, y: 120 },
+          ],
+        ];
+      },
+      (raw: Json) => {
+        raw.pages["1"].measurements[0].cutouts = polygon.cutouts;
+      },
+    ]) {
+      const candidate = structuredClone(base);
+      mutate(candidate);
+      expect(() => deserializeSession(JSON.stringify(candidate))).toThrow(
+        "The saved state for page 1 is invalid.",
       );
     }
   });
@@ -817,7 +879,7 @@ describe("the V5 to V10 validation branches", () => {
         raw.schemaVersion = 8;
       }),
     );
-    expect(decoded.schemaVersion).toBe(18);
+    expect(decoded.schemaVersion).toBe(19);
     expect(decoded.settings.measurementDecimalPlaces).toBe(2);
   });
 
