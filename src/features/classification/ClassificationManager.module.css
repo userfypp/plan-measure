@@ -54,13 +54,11 @@
 }
 
 .menuTrigger:hover:not(:disabled) {
-  border-color: var(--color-control-hover-border);
   background: var(--color-control-hover-surface);
   color: var(--color-text-primary);
 }
 
 .menuTrigger:active:not(:disabled) {
-  border-color: var(--color-control-active-border);
   background: var(--color-control-active-surface);
   color: var(--color-text-primary);
 }

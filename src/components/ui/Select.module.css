@@ -7,7 +7,7 @@
   grid-template-columns: minmax(0, 1fr) var(--geometry-icon-size-small);
   align-items: center;
   gap: var(--space-4);
-  border: var(--border-width) solid var(--color-field-border);
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
   padding: 0 var(--space-8) 0 var(--space-12);
   background-color: var(--color-surface-field);
@@ -27,17 +27,21 @@
 }
 
 .trigger:hover:not(:disabled) {
-  border-color: var(--color-control-hover-border);
   background-color: var(--color-control-hover-surface);
 }
 
-.trigger:active:not(:disabled) {
-  border-color: var(--color-control-active-border);
+.trigger:active:not(:disabled),
+.trigger[aria-expanded="true"]:not(:disabled) {
   background-color: var(--color-control-active-surface);
 }
 
-.trigger[aria-expanded="true"] {
-  border-color: var(--color-control-active-border);
+.trigger:disabled {
+  border-color: transparent;
+  background-color: var(--color-surface-field);
+}
+
+:global(:root[data-contrast="more"]) .trigger {
+  border-color: var(--color-field-border);
 }
 
 .value {

@@ -6,7 +6,7 @@
   --color-surface-viewer: #eceef0;
   --color-viewer-grid-dot: #d3d7dc;
   --color-surface-raised: #ffffff;
-  --color-surface-field: #f3f5f7;
+  --color-surface-field: #f1f3f6;
   --color-divider: #e3e6e9;
   --color-field-border: #808a96;
   --color-scrollbar-thumb: rgb(0 0 0 / 0.28);
@@ -22,8 +22,8 @@
   --color-focus-semantic: #185fc7;
 
   /* Interactive control states. Keep hover, pressed, and selected roles distinct. */
-  --color-control-hover-surface: #eef1f4;
-  --color-control-active-surface: #e1e6ec;
+  --color-control-hover-surface: #e6ebf0;
+  --color-control-active-surface: #dde3ea;
   --color-control-hover-border: #c5cbd2;
   --color-control-active-border: #98a2ae;
   --color-switch-off-track: #8a94a0;
@@ -59,8 +59,8 @@
   --color-surface-panel: #25292e;
   --color-surface-viewer: #1b1e22;
   --color-viewer-grid-dot: #2c3036;
-  --color-surface-raised: #30353c;
-  --color-surface-field: #30353b;
+  --color-surface-raised: #2a2f36;
+  --color-surface-field: #30363e;
   --color-divider: #3a4048;
   --color-field-border: #748092;
   --color-scrollbar-thumb: rgb(255 255 255 / 0.32);
@@ -75,8 +75,8 @@
   --color-danger-semantic: #ee969e;
   --color-focus-semantic: #aacaff;
 
-  --color-control-hover-surface: #343a42;
-  --color-control-active-surface: #3d4651;
+  --color-control-hover-surface: #383f48;
+  --color-control-active-surface: #3f4752;
   --color-control-hover-border: #59636f;
   --color-control-active-border: #748092;
   --color-switch-off-track: #78828e;

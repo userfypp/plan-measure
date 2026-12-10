@@ -87,14 +87,12 @@
 .header:hover:not(:has(.visibilityControl:hover)) .toggle {
   color: var(--color-text-primary);
   background: var(--color-control-hover-surface);
-  border-color: var(--color-control-hover-border);
 }
 
 .toggle:active,
 .header:active:not(:has(.visibilityControl:active)) .toggle {
   color: var(--color-text-primary);
   background: var(--color-control-active-surface);
-  border-color: var(--color-control-active-border);
 }
 
 .toggle .chevron {

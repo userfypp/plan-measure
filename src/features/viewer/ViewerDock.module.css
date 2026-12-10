@@ -91,21 +91,18 @@
 .pageTrigger:hover:not(:disabled),
 .scaleTrigger:hover:not(:disabled):not([aria-disabled="true"]),
 .viewTrigger:hover:not(:disabled) {
-  border-color: var(--color-control-hover-border);
   background: var(--color-control-hover-surface);
 }
 
 .pageTrigger:active:not(:disabled),
 .scaleTrigger:active:not(:disabled):not([aria-disabled="true"]),
 .viewTrigger:active:not(:disabled) {
-  border-color: var(--color-control-active-border);
   background: var(--color-control-active-surface);
 }
 
 .pageTrigger[aria-expanded="true"]:not(:disabled),
 .scaleTrigger[aria-expanded="true"]:not(:disabled):not([aria-disabled="true"]),
 .viewTrigger[aria-expanded="true"]:not(:disabled) {
-  border-color: var(--color-accent);
   background: var(--color-selection-surface);
   color: var(--color-accent);
 }
@@ -113,24 +110,24 @@
 .pageTrigger[aria-expanded="true"]:hover:not(:disabled),
 .scaleTrigger[aria-expanded="true"]:hover:not(:disabled):not([aria-disabled="true"]),
 .viewTrigger[aria-expanded="true"]:hover:not(:disabled) {
-  border-color: var(--color-control-hover-border);
   background: var(--color-selection-surface);
-  color: var(--color-accent);
+  color: var(--color-accent-hover-semantic);
 }
 
 .pageTrigger[aria-expanded="true"]:active:not(:disabled),
 .scaleTrigger[aria-expanded="true"]:active:not(:disabled):not([aria-disabled="true"]),
 .viewTrigger[aria-expanded="true"]:active:not(:disabled) {
-  border-color: var(--color-control-active-border);
   background: var(--color-selection-surface);
-  color: var(--color-accent);
+  color: var(--color-accent-active-semantic);
 }
 
-/* Same tokens as controlStates.disabledSurface (aria-disabled needs its own selector). */
-.scaleTrigger[aria-disabled="true"] {
+.pageTrigger:disabled,
+.scaleTrigger:disabled,
+.scaleTrigger[aria-disabled="true"],
+.viewTrigger:disabled {
   cursor: not-allowed;
-  border-color: var(--color-divider);
-  background-color: var(--color-surface-panel);
+  border-color: transparent;
+  background-color: transparent;
   color: var(--color-text-disabled);
 }
 
