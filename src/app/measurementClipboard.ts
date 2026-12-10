@@ -141,6 +141,13 @@ export function pasteMeasurementsClipboard({
         : {
             ...measurement,
             points: measurement.points.map((point) => ({ x: point.x + delta, y: point.y + delta })),
+            ...(measurement.type === "polygon" && measurement.cutouts?.length
+              ? {
+                  cutouts: measurement.cutouts.map((ring) =>
+                    ring.map((point) => ({ x: point.x + delta, y: point.y + delta })),
+                  ),
+                }
+              : {}),
           },
   }));
   if (!pasteMeasurements(commands)) return null;

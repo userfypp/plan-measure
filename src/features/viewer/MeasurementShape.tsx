@@ -298,6 +298,24 @@ export const MeasurementShape = memo(function MeasurementShape({
   const visibleMeasurement = useMemo<Measurement>(() => {
     const points = dragPoints ?? groupPreviewPoints;
     if (!points) return measurement;
+    if (
+      !dragPoints &&
+      groupPreviewPoints &&
+      measurement.type === "polygon" &&
+      measurement.cutouts?.length &&
+      groupPreviewPoints[0] &&
+      measurement.points[0]
+    ) {
+      const delta = {
+        x: groupPreviewPoints[0].x - measurement.points[0].x,
+        y: groupPreviewPoints[0].y - measurement.points[0].y,
+      };
+      return {
+        ...measurement,
+        points,
+        cutouts: measurement.cutouts.map((ring) => translateMeasurementPoints(ring, delta)),
+      };
+    }
     return { ...measurement, points };
   }, [dragPoints, groupPreviewPoints, measurement]);
   const flatPoints = useMemo(
@@ -1057,12 +1075,31 @@ export const MeasurementShape = memo(function MeasurementShape({
       },
       commit: (points) => {
         const source = wholeDragRef.current?.sourceMeasurements;
-        if (!source || source.length === 1 || !result) return updateMeasurementPoints(points);
+        if (!source || source.length === 1 || !result) {
+          if (measurement.type === "polygon" && measurement.cutouts?.length && result) {
+            return updateSessionMeasurement({
+              pageNumber,
+              id: measurement.id,
+              points,
+              cutouts: measurement.cutouts.map((ring) =>
+                translateMeasurementPoints(ring, result.delta),
+              ),
+            });
+          }
+          return updateMeasurementPoints(points);
+        }
         return updateMeasurements(
           source.map((item) => ({
             pageNumber,
             id: item.id,
             points: translateMeasurementPoints(item.points, result.delta),
+            ...(item.type === "polygon" && item.cutouts?.length
+              ? {
+                  cutouts: item.cutouts.map((ring) =>
+                    translateMeasurementPoints(ring, result.delta),
+                  ),
+                }
+              : {}),
           })),
         );
       },
@@ -1332,7 +1369,13 @@ export const MeasurementShape = memo(function MeasurementShape({
         hitFunc={drawMeasurementHit}
         {...(measurement.type === "ellipse" || measurement.type === "cloud"
           ? { measurementType: measurement.type, sceneFunc: drawMeasurementOutlineScene }
-          : {})}
+          : visibleMeasurement.type === "polygon" && visibleMeasurement.cutouts?.length
+            ? {
+                cutouts: visibleMeasurement.cutouts,
+                fillRule: "evenodd" as const,
+                sceneFunc: drawMeasurementOutlineScene,
+              }
+            : {})}
         lineCap="round"
         lineJoin="round"
         draggable={wholeMeasurementDraggable}

@@ -12,6 +12,7 @@ import type {
 } from "../types/domain";
 import {
   hasValidMeasurementPoints,
+  hasValidPolygonCutouts,
   isMeasurementType,
   isValidCalibration,
   isValidPageCalibration,
@@ -749,7 +750,7 @@ export function assertValidSessionV16(
 
 function assertValidRatesSession(
   value: Record<string, unknown>,
-  expectedVersion: 17 | 18,
+  expectedVersion: 17 | 18 | 19,
   allowClassificationNameConflicts = false,
 ): void {
   if (value.schemaVersion !== expectedVersion) throw new Error("The saved session is invalid.");
@@ -782,6 +783,21 @@ function assertValidRatesSession(
     }
     seen.add(entry.valueId);
   }
+  const pages = value.pages as Record<string, { measurements: unknown[] }>;
+  for (let pageNumber = 1; pageNumber <= (value.pageCount as number); pageNumber += 1) {
+    for (const measurement of pages[String(pageNumber)]?.measurements ?? []) {
+      if (!isObject(measurement) || measurement.cutouts === undefined) continue;
+      if (
+        expectedVersion < 19 ||
+        measurement.type !== "polygon" ||
+        !Array.isArray(measurement.cutouts) ||
+        !measurement.cutouts.every((ring) => Array.isArray(ring) && ring.every(isPoint)) ||
+        !hasValidPolygonCutouts(measurement.points as Point[], measurement.cutouts as Point[][])
+      ) {
+        throw new Error(`The saved state for page ${pageNumber} is invalid.`);
+      }
+    }
+  }
 }
 
 /** V17 = V16 + the project currency + derived quantity factors and unit prices per classification value. */
@@ -798,6 +814,14 @@ export function assertValidSessionV18(
   allowClassificationNameConflicts = false,
 ): void {
   assertValidRatesSession(value, 18, allowClassificationNameConflicts);
+}
+
+/** V19 = V18 + optional interior cutouts on polygon measurements. */
+export function assertValidSessionV19(
+  value: Record<string, unknown>,
+  allowClassificationNameConflicts = false,
+): void {
+  assertValidRatesSession(value, 19, allowClassificationNameConflicts);
 }
 
 /** Rectangle, ellipse and cloud measurements (and cloud colors) only exist from schema V13 onwards. */

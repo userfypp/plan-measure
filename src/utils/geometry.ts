@@ -771,14 +771,57 @@ export function polygonAreaPageUnitsSquared(points: Point[]): number {
   return Math.abs(doubledArea) / 2;
 }
 
+function ringsIntersect(a: readonly Point[], b: readonly Point[]): boolean {
+  for (let i = 0; i < a.length; i += 1) {
+    const a1 = a[i]!;
+    const a2 = a[(i + 1) % a.length]!;
+    for (let j = 0; j < b.length; j += 1) {
+      if (segmentsIntersect(a1, a2, b[j]!, b[(j + 1) % b.length]!)) return true;
+    }
+  }
+  return false;
+}
+
+export function isValidPolygonCutout(
+  outer: readonly Point[],
+  cutout: readonly Point[],
+  existingCutouts: readonly (readonly Point[])[] = [],
+): boolean {
+  if (
+    !hasValidMeasurementPoints("polygon", cutout as Point[]) ||
+    !cutout.every((point) => isPointStrictlyInsidePolygon(point, outer)) ||
+    ringsIntersect(cutout, outer)
+  ) {
+    return false;
+  }
+  return existingCutouts.every(
+    (other) =>
+      !ringsIntersect(cutout, other) &&
+      !isPointStrictlyInsidePolygon(cutout[0]!, other) &&
+      !isPointStrictlyInsidePolygon(other[0]!, cutout),
+  );
+}
+
+export function hasValidPolygonCutouts(
+  outer: readonly Point[],
+  cutouts: readonly (readonly Point[])[] | undefined,
+): boolean {
+  if (!cutouts) return true;
+  if (cutouts.length === 0) return false;
+  for (let i = 0; i < cutouts.length; i += 1) {
+    if (!isValidPolygonCutout(outer, cutouts[i]!, cutouts.slice(0, i))) return false;
+  }
+  return true;
+}
+
 export function polygonResultsMm(
-  measurement: Pick<PolygonMeasurement, "points">,
+  measurement: Pick<PolygonMeasurement, "points"> & { cutouts?: readonly Point[][] },
   calibration: Calibration | PageCalibration,
 ): { perimeterMm: number; areaMm2: number } {
   const scaleX = calibrationScaleX(calibration);
   const scaleY = calibrationScaleY(calibration);
   const points = measurement.points;
-  const perimeterMm = pathLengthMm(points, calibration, true);
+  let perimeterMm = pathLengthMm(points, calibration, true);
   const pageArea = polygonAreaPageUnitsSquared(points);
   let areaMm2 = pageArea * scaleX * scaleY;
   if (!Number.isFinite(areaMm2)) {
@@ -816,6 +859,17 @@ export function polygonResultsMm(
     }
   }
   if (!Number.isFinite(areaMm2)) throw new RangeError("Measurement result must be finite.");
+  if (measurement.cutouts?.length) {
+    for (const cutout of measurement.cutouts) {
+      const hole = polygonResultsMm({ points: cutout }, calibration);
+      perimeterMm += hole.perimeterMm;
+      areaMm2 -= hole.areaMm2;
+    }
+    areaMm2 = Math.max(0, areaMm2);
+    if (!Number.isFinite(perimeterMm) || !Number.isFinite(areaMm2)) {
+      throw new RangeError("Measurement result must be finite.");
+    }
+  }
   return {
     perimeterMm,
     areaMm2,
@@ -823,7 +877,7 @@ export function polygonResultsMm(
 }
 
 export function measurementResultsMm(
-  measurement: Pick<Measurement, "type" | "points">,
+  measurement: Pick<Measurement, "type" | "points"> & { cutouts?: readonly Point[][] },
   calibration: Calibration | PageCalibration | null,
 ): { lengthMm: number | null; perimeterMm: number | null; areaMm2: number | null } {
   if (measurement.type === "count") {

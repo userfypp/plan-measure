@@ -264,7 +264,8 @@ export function PdfViewer({
   const handleRadiusScreenPx = scaledHandleRadiusScreenPx(HANDLE_SIZE_SCALE[handleSize]);
   const canvasInteractionTarget = useCanvasInteractionTargetScreenPx();
   const precisionAuthoringBlocked = !authoringCapability.available;
-  const { session, addMeasurement, updateMeasurement, updateMeasurements } = useSessionState();
+  const { session, addMeasurement, setPolygonCutouts, updateMeasurement, updateMeasurements } =
+    useSessionState();
   const symbolCount = useSymbolCount();
   const planCompare = usePlanCompare();
   const keyboardHelpId = useId();
@@ -485,6 +486,26 @@ export function PdfViewer({
     ) => {
       if (sourceDraft && completedDraftCommandRef.current === sourceDraft) return false;
       if (sourceDraft) completedDraftCommandRef.current = sourceDraft;
+      if (sourceDraft?.type === "path" && sourceDraft.cutoutTargetId) {
+        const targetId = sourceDraft.cutoutTargetId;
+        const target = page.measurements.find((item) => item.id === targetId);
+        const existing = target?.type === "polygon" ? (target.cutouts ?? []) : [];
+        const accepted = setPolygonCutouts({
+          pageNumber: page.pageNumber,
+          id: targetId,
+          cutouts: [...existing, points],
+        });
+        if (!accepted) {
+          if (completedDraftCommandRef.current === sourceDraft)
+            completedDraftCommandRef.current = null;
+          return false;
+        }
+        setDraftPointer(null);
+        completeDraft();
+        selectWorkspaceMeasurement(targetId);
+        chooseWorkspaceTool("select", { keepSelection: true });
+        return true;
+      }
       const id = crypto.randomUUID();
       const accepted = addMeasurement({
         pageNumber: page.pageNumber,
@@ -509,8 +530,10 @@ export function PdfViewer({
       addMeasurement,
       chooseWorkspaceTool,
       completeDraft,
+      page.measurements,
       page.pageNumber,
       selectWorkspaceMeasurement,
+      setPolygonCutouts,
     ],
   );
   const activeToolRef = useRef(activeTool);
@@ -1344,7 +1367,11 @@ export function PdfViewer({
       } else if (action === "complete-path") {
         completeCurrentDraft();
       } else if (action === "cancel-draft") {
+        const current = workspaceDraftRef.current;
         clearDraftRef.current();
+        if (current?.type === "path" && current.cutoutTargetId) {
+          chooseWorkspaceTool("select", { keepSelection: true });
+        }
       } else if (action === "exit-tool") {
         onChooseToolRef.current("select");
       } else if (action === "close-details") {
@@ -1363,6 +1390,7 @@ export function PdfViewer({
     [
       clearSnapFeedback,
       clearWorkspaceSelection,
+      chooseWorkspaceTool,
       closeMeasurementDetails,
       completeCurrentDraft,
       fitView,
@@ -1829,6 +1857,11 @@ export function PdfViewer({
       clearSnapFeedback();
       if (!pathDraft) {
         startDraft({ type: "path", measurementType, points: [resolution.point] });
+        return;
+      }
+      if (pathDraft.points.length === 0) {
+        setPlacementPointer(pointer);
+        updateDraft({ ...pathDraft, points: [resolution.point] });
         return;
       }
       const spec = measurementPathSpecs[measurementType];

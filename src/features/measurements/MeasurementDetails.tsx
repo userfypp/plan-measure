@@ -25,7 +25,8 @@ import type {
 } from "../../types/domain";
 import { getMeasurementCalibration, isCloudMeasured } from "../../utils/calibration";
 import { countItemLabel, countItemName } from "../../utils/countItems";
-import { measurementPathSpecs } from "../../utils/geometry";
+import { formatAreaValue } from "../../utils/format";
+import { measurementPathSpecs, polygonResultsMm } from "../../utils/geometry";
 import { ClassificationAssignment } from "../classification/ClassificationAssignment";
 import { scaleDisplayMetadata } from "../viewer/scaleDisplay";
 import { setFocusedCountItem, setSelectedCountItem, useSelectedCountItem } from "./countItemFocus";
@@ -61,6 +62,9 @@ export interface MeasurementDetailsProps {
   onMoveCountItem?: (index: number, targetId: string) => void;
   onAddCountItems?: () => void;
   addCountItemsDisabledReason?: string;
+  onStartPolygonCutout?: () => void;
+  polygonCutoutDisabledReason?: string;
+  onRemovePolygonCutout?: (cutoutIndex: number) => void;
   onDelete: () => void;
 }
 
@@ -140,6 +144,9 @@ export function MeasurementDetails({
   onMoveCountItem,
   onAddCountItems,
   addCountItemsDisabledReason,
+  onStartPolygonCutout,
+  polygonCutoutDisabledReason,
+  onRemovePolygonCutout,
   onDelete,
 }: MeasurementDetailsProps) {
   useNumberFormatKey(); // re-render when separators change
@@ -299,6 +306,61 @@ export function MeasurementDetails({
             </div>
           )}
         </dl>
+
+        {measurement.type === "polygon" &&
+          (onStartPolygonCutout || measurement.cutouts?.length) && (
+            <section className={styles.section} aria-label="Polygon cutouts">
+              <div className={styles.itemsHeader}>
+                <h3>Cutouts</h3>
+                {onStartPolygonCutout && (
+                  <IconButton
+                    icon={<PlusIcon />}
+                    aria-label="Subtract area"
+                    tooltip="Subtract area"
+                    disabled={assignmentDisabled || Boolean(polygonCutoutDisabledReason)}
+                    disabledReason={polygonCutoutDisabledReason}
+                    onClick={onStartPolygonCutout}
+                  />
+                )}
+              </div>
+              {measurement.cutouts?.length ? (
+                <ul className={styles.itemsList} aria-label={`Cutouts in ${measurement.name}`}>
+                  {measurement.cutouts.map((cutout, index) => {
+                    const holeArea = calibration
+                      ? formatAreaValue(
+                          polygonResultsMm({ points: cutout }, calibration).areaMm2,
+                          displayUnit,
+                          areaDisplay,
+                          measurementDecimalPlaces,
+                        )
+                      : null;
+                    return (
+                      <li className={styles.itemRow} key={index}>
+                        <span className={styles.itemName}>
+                          Cutout {index + 1}
+                          {holeArea ? ` · −${holeArea}` : ""}
+                        </span>
+                        {onRemovePolygonCutout && (
+                          <div className={styles.itemActions}>
+                            <IconButton
+                              quiet
+                              icon={<TrashIcon />}
+                              aria-label={`Remove cutout ${index + 1}`}
+                              tooltip={`Remove cutout ${index + 1}`}
+                              tooltipPosition="left"
+                              tone="danger"
+                              disabled={assignmentDisabled}
+                              onClick={() => onRemovePolygonCutout(index)}
+                            />
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+            </section>
+          )}
 
         {measurement.type === "count" && onRemoveCountItem && (
           <section className={styles.section} aria-label="Count items">

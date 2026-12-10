@@ -50,7 +50,7 @@ function lineMeasurement(index: number): Measurement {
 
 function sessionWith(count: number): CurrentSession {
   return {
-    schemaVersion: 18,
+    schemaVersion: 19,
     pdf: { name: "sample.pdf", size: 10, lastModified: 1 },
     pageCount: 1,
     currentPage: 1,

@@ -313,6 +313,27 @@ function shareGraphicsStates(page: PDFPage) {
   };
 }
 
+function ringSignedArea(points: readonly Point[]): number {
+  let area = 0;
+  for (let i = 0; i < points.length; i += 1) {
+    const a = points[i]!;
+    const b = points[(i + 1) % points.length]!;
+    area += a.x * b.y - b.x * a.y;
+  }
+  return area;
+}
+
+function orientRing(points: readonly Point[], positive: boolean): readonly Point[] {
+  const signed = ringSignedArea(points);
+  return (positive ? signed < 0 : signed > 0) ? [...points].reverse() : points;
+}
+
+function svgRingPath(ring: readonly Point[]): string {
+  return `${ring
+    .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${-point.y}`)
+    .join(" ")} Z`;
+}
+
 function drawMeasurementGeometry(
   page: PDFPage,
   viewport: PdfViewportLike,
@@ -370,11 +391,20 @@ function drawMeasurementGeometry(
     return;
   }
 
+  const cutoutRings =
+    measurement.type === "polygon" && measurement.cutouts?.length
+      ? measurement.cutouts.map((ring) => ring.map((point) => pdfPoint(viewport, point)))
+      : [];
+
   if (measurementPathSpecs[measurement.type].closed && points.length >= 3) {
-    const path = points
-      .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${-point.y}`)
-      .join(" ");
-    page.drawSvgPath(`${path} Z`, {
+    // pdf-lib fills SVG paths with the nonzero winding rule, so orient cutouts opposite to the outer ring.
+    const path = cutoutRings.length
+      ? [
+          svgRingPath(orientRing(points, true)),
+          ...cutoutRings.map((ring) => svgRingPath(orientRing(ring, false))),
+        ].join(" ")
+      : svgRingPath(points);
+    page.drawSvgPath(path, {
       x: 0,
       y: 0,
       color: pdfLib.rgb(fillColor.red, fillColor.green, fillColor.blue),
@@ -382,18 +412,33 @@ function drawMeasurementGeometry(
     });
   }
 
-  const segmentCount = measurementPathSpecs[measurement.type].closed
-    ? points.length
-    : points.length - 1;
-  for (let index = 0; index < segmentCount; index += 1) {
-    page.drawLine({
-      start: points[index]!,
-      end: points[(index + 1) % points.length]!,
-      thickness: MEASUREMENT_STROKE_PDF_PT * logicalUnitScale(viewport),
-      color: stroke,
-      opacity: strokeColor.alpha,
-      lineCap: pdfLib.LineCapStyle.Round,
-    });
+  const drawClosedSegments = (ring: readonly Point[]) => {
+    for (let index = 0; index < ring.length; index += 1) {
+      page.drawLine({
+        start: ring[index]!,
+        end: ring[(index + 1) % ring.length]!,
+        thickness: MEASUREMENT_STROKE_PDF_PT * logicalUnitScale(viewport),
+        color: stroke,
+        opacity: strokeColor.alpha,
+        lineCap: pdfLib.LineCapStyle.Round,
+      });
+    }
+  };
+
+  if (measurementPathSpecs[measurement.type].closed) {
+    drawClosedSegments(points);
+    for (const cutout of cutoutRings) drawClosedSegments(cutout);
+  } else {
+    for (let index = 0; index < points.length - 1; index += 1) {
+      page.drawLine({
+        start: points[index]!,
+        end: points[index + 1]!,
+        thickness: MEASUREMENT_STROKE_PDF_PT * logicalUnitScale(viewport),
+        color: stroke,
+        opacity: strokeColor.alpha,
+        lineCap: pdfLib.LineCapStyle.Round,
+      });
+    }
   }
 }
 

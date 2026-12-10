@@ -18,6 +18,7 @@ import type {
   SessionV16,
   SessionV17,
   SessionV18,
+  SessionV19,
 } from "../types/domain";
 import { canonicalRates } from "../utils/classificationRates";
 import { isValidCustomPageLabel } from "../utils/pageLabels";
@@ -79,6 +80,10 @@ export function migrateSessionV16(session: SessionV16): SessionV17 {
 
 export function migrateSessionV17(session: SessionV17): SessionV18 {
   return { ...session, schemaVersion: 18 };
+}
+
+export function migrateSessionV18(session: SessionV18): SessionV19 {
+  return { ...session, schemaVersion: 19 };
 }
 
 export function migrateSessionV11(session: SessionV11): SessionV12 {
@@ -296,6 +301,13 @@ export function canonicalizeSessionV10(session: SessionV10 | SessionV12 | Sessio
         ...(measurement.type === "count" || measurement.color === undefined
           ? {}
           : { color: measurement.color }),
+        ...(measurement.type === "polygon" && measurement.cutouts?.length
+          ? {
+              cutouts: measurement.cutouts.map((ring) =>
+                ring.map((point) => ({ x: point.x, y: point.y })),
+              ),
+            }
+          : {}),
         ...(measurement.labelOffset
           ? { labelOffset: { x: measurement.labelOffset.x, y: measurement.labelOffset.y } }
           : {}),
@@ -431,6 +443,10 @@ export function canonicalizeSessionV18(session: SessionV18): SessionV18 {
       }),
     ),
   };
+}
+
+export function canonicalizeSessionV19(session: SessionV19): SessionV19 {
+  return { ...canonicalizeSessionV18({ ...session, schemaVersion: 18 }), schemaVersion: 19 };
 }
 
 export function migrateAndCanonicalizeSessionV9(session: SessionV9): SessionV11 {
