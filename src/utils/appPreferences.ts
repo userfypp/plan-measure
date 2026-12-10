@@ -59,6 +59,7 @@ export interface AppPreferences {
   decimalSeparator: DecimalSeparator;
   defaultDisplayUnit: MeasurementDisplayUnit;
   snapDefault: boolean;
+  snapToPdfGeometry: boolean;
   orthoDefault: boolean;
   snapSensitivity: Sensitivity;
   closeSensitivity: Sensitivity;
@@ -115,6 +116,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   decimalSeparator: "point",
   defaultDisplayUnit: "m",
   snapDefault: false,
+  snapToPdfGeometry: true,
   orthoDefault: false,
   snapSensitivity: "normal",
   closeSensitivity: "normal",
@@ -174,6 +176,7 @@ const VALIDATORS: { [K in keyof AppPreferences]: (value: unknown) => value is Ap
     decimalSeparator: oneOf("point", "comma"),
     defaultDisplayUnit: oneOf<MeasurementDisplayUnit>("mm", "cm", "m", "in", "ft", "ft-in"),
     snapDefault: isBoolean,
+    snapToPdfGeometry: isBoolean,
     orthoDefault: isBoolean,
     snapSensitivity: oneOf("low", "normal", "high"),
     closeSensitivity: oneOf("low", "normal", "high"),

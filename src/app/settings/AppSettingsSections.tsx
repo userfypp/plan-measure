@@ -361,6 +361,12 @@ export function DrawingSettingsSection({ preferences }: { preferences: AppPrefer
         onChange={set("snapDefault")}
       />
       <SwitchRow
+        label="Snap to plan geometry"
+        help="When Snap is on, also snap to vector line endpoints, midpoints, intersections, and edges from the PDF."
+        checked={preferences.snapToPdfGeometry}
+        onChange={set("snapToPdfGeometry")}
+      />
+      <SwitchRow
         label="Ortho on by default"
         help="Starts every session with horizontal and vertical constraints enabled."
         checked={preferences.orthoDefault}
