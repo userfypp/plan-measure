@@ -1,4 +1,5 @@
-import type { Tool } from "../../types/domain";
+import type { Point, Tool, ViewTransform } from "../../types/domain";
+import { zoomViewAtPoint } from "../../utils/coordinates";
 
 /**
  * Hand and Space use the primary button; the middle button always invokes the
@@ -6,6 +7,36 @@ import type { Tool } from "../../types/domain";
  */
 export function startsViewerPan(tool: Tool, spacePan: boolean, button: number): boolean {
   return button === 1 || (button === 0 && (tool === "hand" || spacePan));
+}
+
+export function touchPointsMetrics(
+  first: Point,
+  second: Point,
+): { midpoint: Point; distance: number } {
+  return {
+    midpoint: { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 },
+    distance: Math.hypot(second.x - first.x, second.y - first.y),
+  };
+}
+
+/**
+ * Computes the view transform for a two-finger pinch: zooms around the initial
+ * midpoint by the finger-distance ratio and follows midpoint translation.
+ */
+export function pinchZoomTransform(
+  startTransform: ViewTransform,
+  startMidpoint: Point,
+  startDistance: number,
+  currentMidpoint: Point,
+  currentDistance: number,
+): ViewTransform {
+  const ratio = startDistance > 0 && currentDistance > 0 ? currentDistance / startDistance : 1;
+  const zoomed = zoomViewAtPoint(startTransform, startMidpoint, startTransform.zoom * ratio);
+  return {
+    ...zoomed,
+    panX: zoomed.panX + (currentMidpoint.x - startMidpoint.x),
+    panY: zoomed.panY + (currentMidpoint.y - startMidpoint.y),
+  };
 }
 
 const WHEEL_LINE_PX = 32;

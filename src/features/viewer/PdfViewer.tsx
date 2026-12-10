@@ -100,6 +100,7 @@ import {
   setMainPdfRenderMs,
 } from "./pdfRenderPriority";
 import { isPrimaryViewerClick, normalizeWheelDelta, startsViewerPan } from "./navigation";
+import type { TouchGestureContext } from "./touchGestures";
 import {
   extractSnapTargets,
   isScreenPointInPage,
@@ -1493,21 +1494,24 @@ export function PdfViewer({
     setIsPanning(true);
   }
 
-  function applyTransientPan(next: ViewTransform) {
-    transformRef.current = next;
-    const canvas = canvasRef.current;
-    if (canvas) {
-      canvas.style.transform = `translate3d(${next.panX - transform.panX}px, ${next.panY - transform.panY}px, 0)`;
-    }
-    const group = pageGroupRef.current;
-    if (group) {
-      group.position({ x: next.panX, y: next.panY });
-    }
-    const draftPreviewGroup = draftPreviewGroupRef.current;
-    if (draftPreviewGroup) {
-      draftPreviewGroup.position({ x: next.panX, y: next.panY });
-    }
-  }
+  const applyTransientPan = useCallback(
+    (next: ViewTransform) => {
+      transformRef.current = next;
+      const canvas = canvasRef.current;
+      if (canvas) {
+        canvas.style.transform = `translate3d(${next.panX - transform.panX}px, ${next.panY - transform.panY}px, 0)`;
+      }
+      const group = pageGroupRef.current;
+      if (group) {
+        group.position({ x: next.panX, y: next.panY });
+      }
+      const draftPreviewGroup = draftPreviewGroupRef.current;
+      if (draftPreviewGroup) {
+        draftPreviewGroup.position({ x: next.panX, y: next.panY });
+      }
+    },
+    [transform.panX, transform.panY],
+  );
 
   function handleMouseMove(event: KonvaEventObject<MouseEvent>) {
     updateShapeConstrain(Boolean(event.evt?.shiftKey));
@@ -1563,6 +1567,53 @@ export function PdfViewer({
       current?.x === pointer.x && current.y === pointer.y ? current : pointer,
     );
   }
+
+  const touchGestureContextRef = useRef<TouchGestureContext | null>(null);
+  useLayoutEffect(() => {
+    touchGestureContextRef.current = {
+      getActiveTool: () => activeTool,
+      getSpacePan: () => spacePan,
+      getTransform: () => transformRef.current,
+      getViewerSize: () => viewerSize,
+      cancelDrags: () => {
+        cancelActiveWholeMeasurementDrag();
+        cancelActiveVertexDrag();
+        cancelActiveCalibrationReferenceDrag();
+        clearSnapFeedback();
+      },
+      clearFitMode: () => setFitModeState(false),
+      setIsPanning,
+      applyTransientPan,
+      commitTransform,
+      zoomAround,
+    };
+  }, [
+    activeTool,
+    applyTransientPan,
+    cancelActiveCalibrationReferenceDrag,
+    cancelActiveVertexDrag,
+    cancelActiveWholeMeasurementDrag,
+    clearSnapFeedback,
+    commitTransform,
+    spacePan,
+    viewerSize,
+    zoomAround,
+  ]);
+
+  useEffect(() => {
+    const element = viewerRef.current;
+    if (!element) return;
+    let disposed = false;
+    let cleanup: (() => void) | null = null;
+    void import("./touchGestures").then(({ installViewerTouchGestures }) => {
+      if (disposed) return;
+      cleanup = installViewerTouchGestures(element, () => touchGestureContextRef.current!);
+    });
+    return () => {
+      disposed = true;
+      cleanup?.();
+    };
+  }, []);
 
   function handleMouseUp() {
     finishPan();

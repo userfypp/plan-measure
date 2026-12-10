@@ -12,6 +12,7 @@
   min-height: 0;
   overflow: hidden;
   outline: none;
+  touch-action: none;
   background-color: var(--color-surface-viewer);
   background-image: radial-gradient(
     circle at center,
@@ -87,6 +88,7 @@
       var(--space-8) - var(--space-12)
   );
   overflow: auto;
+  touch-action: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
