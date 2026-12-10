@@ -615,6 +615,29 @@ describe("PdfViewer behavior", () => {
       expect(transform().zoom).toBeCloseTo(zoomed * Math.exp(-0.3), 6);
     });
 
+    it("scales line- and page-based wheel deltas for zoom and pan", async () => {
+      const frames = installManualAnimationFrames();
+      await mount(createCalibratedSession());
+      const before = transform();
+      await act(async () =>
+        stageHandler("onWheel")(
+          konvaPointerEvent({ x: 500, y: 350 }, { deltaY: -3, deltaMode: 1 }),
+        ),
+      );
+      await act(async () => frames.flush());
+      expect(transform().zoom).toBeCloseTo(before.zoom * Math.exp(0.096), 6);
+
+      await act(async () => setAppPreference("wheelBehavior", "pan"));
+      const beforePan = transform();
+      await act(async () =>
+        stageHandler("onWheel")(
+          konvaPointerEvent({ x: 500, y: 350 }, { deltaX: 1, deltaY: 1, deltaMode: 2 }),
+        ),
+      );
+      expect(transform().panX).toBeCloseTo(beforePan.panX - VIEWER_HEIGHT, 6);
+      expect(transform().panY).toBeCloseTo(beforePan.panY - VIEWER_HEIGHT, 6);
+    });
+
     it("pans with the hand tool without changing zoom and stops after mouse up", async () => {
       await mount(createCalibratedSession());
       await act(async () => workspaceProbe!.chooseTool("hand"));

@@ -95,7 +95,7 @@ import {
   setMainPdfRasterSource,
   setMainPdfRenderMs,
 } from "./pdfRenderPriority";
-import { isPrimaryViewerClick, startsViewerPan } from "./navigation";
+import { isPrimaryViewerClick, normalizeWheelDelta, startsViewerPan } from "./navigation";
 import {
   extractSnapTargets,
   isScreenPointInPage,
@@ -1667,8 +1667,8 @@ export function PdfViewer({
 
   function handleWheel(event: KonvaEventObject<WheelEvent>) {
     event.evt.preventDefault();
+    const { deltaX, deltaY } = normalizeWheelDelta(event.evt, viewerSize.height);
     if (wheelAction(wheelBehavior, event.evt) === "pan") {
-      const unit = event.evt.deltaMode === 1 ? 16 : 1;
       cancelActiveWholeMeasurementDrag();
       cancelActiveVertexDrag();
       cancelActiveCalibrationReferenceDrag();
@@ -1677,14 +1677,14 @@ export function PdfViewer({
       const current = transformRef.current;
       commitTransform({
         ...current,
-        panX: current.panX - event.evt.deltaX * unit,
-        panY: current.panY - event.evt.deltaY * unit,
+        panX: current.panX - deltaX,
+        panY: current.panY - deltaY,
       });
       return;
     }
     const pointer = stagePointer(event);
     if (!pointer) return;
-    const factor = Math.exp(-event.evt.deltaY * 0.001);
+    const factor = Math.exp(-deltaY * 0.001);
     const pending = pendingWheelZoomRef.current;
     pendingWheelZoomRef.current = {
       point: pointer,
