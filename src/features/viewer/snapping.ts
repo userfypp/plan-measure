@@ -957,6 +957,73 @@ export function resolveDrawingPoint({
   };
 }
 
+/** Neighbouring vertex used as the Ortho anchor while dragging a vertex, or null when inapplicable. */
+export function vertexDragAnchor(
+  measurementType: MeasurementType,
+  points: readonly Point[],
+  index: number,
+): Point | null {
+  if (
+    measurementType === "count" ||
+    measurementPathSpecs[measurementType].authoring === "box" ||
+    points.length < 2 ||
+    index < 0 ||
+    index >= points.length
+  ) {
+    return null;
+  }
+  if (measurementType === "line") return points[index === 0 ? 1 : 0] ?? null;
+  if (measurementType === "polyline") return (index > 0 ? points[index - 1] : points[1]) ?? null;
+  return points[(index - 1 + points.length) % points.length] ?? null;
+}
+
+export interface VertexDragPointOptions {
+  measurementType: MeasurementType;
+  anchor: Point | null;
+  rawPoint: Point;
+  rawPointerScreen: Point | null;
+  transform: ViewTransform;
+  bounds: LogicalPageBounds;
+  snapEnabled: boolean;
+  orthogonal: boolean;
+  targets: readonly SnapTarget[];
+}
+
+/**
+ * Resolves a dragged vertex or calibration endpoint with the same Snap and Ortho
+ * rules as drawing, keeping out-of-bounds pointer drags clamped to the page.
+ */
+export function resolveVertexDragPoint({
+  measurementType,
+  anchor,
+  rawPoint,
+  rawPointerScreen,
+  transform,
+  bounds,
+  snapEnabled,
+  orthogonal,
+  targets,
+}: VertexDragPointOptions): Point {
+  const clamped = clampPointToPage(rawPoint, bounds);
+  if (!snapEnabled && !orthogonal) return clamped;
+  const pointerScreen =
+    rawPointerScreen && isScreenPointInPage(rawPointerScreen, transform, bounds)
+      ? rawPointerScreen
+      : pageToScreen(clamped, transform);
+  return (
+    resolveDrawingPoint({
+      measurementType,
+      confirmedPoints: anchor ? [anchor] : [],
+      rawPointerScreen: pointerScreen,
+      transform,
+      bounds,
+      snapEnabled,
+      orthogonal,
+      targets,
+    })?.point ?? clamped
+  );
+}
+
 /**
  * Production preview policy for new measurement points. Keeping this pure makes
  * first-point feedback and interaction blocking testable without a DOM/Konva harness.

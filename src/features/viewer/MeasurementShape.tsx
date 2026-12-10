@@ -88,6 +88,8 @@ import {
   type CanvasVisualRoles,
 } from "./canvasVisualRoles";
 import { pointsToFlat } from "./geometry";
+import type { VertexPointResolver } from "./PdfAnnotationLayer";
+import { vertexDragAnchor } from "./snapping";
 import type { LabelDrag, LabelDragContext } from "./labelDrag";
 import { isPrimaryViewerClick } from "./navigation";
 import {
@@ -136,6 +138,7 @@ interface MeasurementShapeProps {
     owner: object,
     cancel: (() => void) | null,
   ) => void;
+  resolveVertexPoint?: VertexPointResolver;
   plannedLabelPlacement: LabelPlacement | null;
   plannedOccupiedLabelRect: OccupiedLabelRect | null;
   labelCollisionIndex: LabelCollisionIndex;
@@ -204,6 +207,7 @@ export const MeasurementShape = memo(function MeasurementShape({
   onMeasurementEditActiveChange,
   onWholeMeasurementDragCancellationChange,
   onVertexDragCancellationChange,
+  resolveVertexPoint,
   plannedLabelPlacement,
   plannedOccupiedLabelRect,
   labelCollisionIndex,
@@ -860,11 +864,24 @@ export const MeasurementShape = memo(function MeasurementShape({
     event: KonvaEventObject<MouseEvent>,
     dragTransform: ViewTransform,
     dragBounds: LogicalPageBounds,
+    snap?: { sourcePoints: readonly Point[]; index: number },
   ): Point {
     const pointer = event.target.getStage()?.getPointerPosition();
-    const rawPoint = pointer
-      ? screenToPage({ x: pointer.x, y: pointer.y }, dragTransform)
+    const rawPointerScreen = pointer ? { x: pointer.x, y: pointer.y } : null;
+    const rawPoint = rawPointerScreen
+      ? screenToPage(rawPointerScreen, dragTransform)
       : { x: event.target.x(), y: event.target.y() };
+    if (snap && resolveVertexPoint) {
+      return resolveVertexPoint({
+        excludeMeasurementId: measurement.id,
+        measurementType: measurement.type,
+        anchor: vertexDragAnchor(measurement.type, snap.sourcePoints, snap.index),
+        rawPoint,
+        rawPointerScreen,
+        transform: dragTransform,
+        bounds: dragBounds,
+      });
+    }
     return clampPointToPage(rawPoint, dragBounds);
   }
 
@@ -1227,7 +1244,10 @@ export const MeasurementShape = memo(function MeasurementShape({
       resetStaleVertexTarget(index, event);
       return;
     }
-    const nextPoint = pointFromVertexDragEvent(event, drag.transform, drag.bounds);
+    const nextPoint = pointFromVertexDragEvent(event, drag.transform, drag.bounds, {
+      sourcePoints: drag.sourcePoints,
+      index,
+    });
     queuePreview({
       kind: "vertex",
       owner: drag.owner,
@@ -1245,7 +1265,10 @@ export const MeasurementShape = memo(function MeasurementShape({
       return;
     }
     cancelPendingPreview();
-    const finalPoint = pointFromVertexDragEvent(event, drag.transform, drag.bounds);
+    const finalPoint = pointFromVertexDragEvent(event, drag.transform, drag.bounds, {
+      sourcePoints: drag.sourcePoints,
+      index,
+    });
     const result = finishMeasurementVertexDrag(
       vertexDragStateRef.current,
       event.target,
