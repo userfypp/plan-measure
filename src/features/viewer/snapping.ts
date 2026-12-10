@@ -497,6 +497,18 @@ export function extractSnapTargets(
   return targets;
 }
 
+/** Combines primary targets with optional extra targets (e.g. PDF vector geometry) and indexes them. */
+export function combineSnapTargets(
+  primary: readonly SnapTarget[],
+  extra: readonly SnapTarget[],
+  buildSpatialIndex = true,
+): SnapTarget[] {
+  if (extra.length === 0) return primary as SnapTarget[];
+  const combined = [...primary, ...extra];
+  if (buildSpatialIndex) extractedTargetIndices.set(combined, buildTargetIndex(combined));
+  return combined;
+}
+
 function measurementSnapTargets(
   measurement: Measurement,
   measurementIndex: number,
@@ -634,6 +646,7 @@ function hasEligibleIncidentVertex(
 ): boolean {
   const vertices = eligibleVertices.get(measurementTargetKey(segment));
   if (!vertices) return false;
+  if (segment.endVertexIndex === -2) return vertices.size > 0;
   return vertices.has(segment.primitiveIndex) || vertices.has(segment.endVertexIndex);
 }
 

@@ -45,7 +45,7 @@ Expand a scale to rename it or edit its calibration. Choose the **Check scale** 
 
 ### Editing and selecting
 
-- **Snap** aligns points with visible measurement geometry. **Ortho** keeps segments horizontal or vertical.
+- **Snap** aligns points with visible measurement geometry and, on vector PDFs, with plan line endpoints, midpoints, intersections, and edges (**Settings > Drawing → Snap to plan geometry**). **Ortho** keeps segments horizontal or vertical. Both also work when dragging vertices and scale references.
 - **Select** moves measurements or drags single vertices. **Details** holds the notes and classification assignments. Rename a selected measurement from the context bar. In **Details**, rename each item of a count; its name appears as a label at the item's point. Drag the label of a selected measurement to move it off the plan text (the annotated PDF keeps the position); **Reset label position** in **Details** puts it back.
 - `Escape` steps back one level per press: cancel the drawing or calibration, leave the tool, go back from a selected count item, close **Details**, then clear the selection.
 - `Shift`/`Ctrl`/`Cmd`-click adds or removes measurements from the selection. Bulk classification, visibility and deletion work across pages.

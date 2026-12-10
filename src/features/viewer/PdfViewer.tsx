@@ -102,6 +102,7 @@ import {
 import { isPrimaryViewerClick, normalizeWheelDelta, startsViewerPan } from "./navigation";
 import type { TouchGestureContext } from "./touchGestures";
 import {
+  combineSnapTargets,
   extractSnapTargets,
   isScreenPointInPage,
   isSnapPointPlacementActive,
@@ -153,6 +154,7 @@ export { ViewerDock } from "./ViewerDock";
 const WHEEL_ZOOM_SETTLE_MS = 120;
 const WHEEL_ZOOM_MAX_SETTLE_MS = 600;
 const WHEEL_ZOOM_MIN_MEASUREMENTS = 200;
+const EMPTY_SNAP_TARGETS: readonly SnapTarget[] = [];
 
 /** The viewer behaviour behind a customizable shortcut, or null when the viewer does not own it. */
 function viewerKeyboardActionFor(action: ActionId): ViewerKeyboardAction | null {
@@ -254,6 +256,7 @@ export function PdfViewer({
     pageGrid,
     renderQuality,
     rasterCache,
+    snapToPdfGeometry,
     debugOverlay,
   } = useAppPreferences();
   const toolShortcutHint = useToolShortcutHint();
@@ -567,9 +570,40 @@ export function PdfViewer({
 
   const bounds = pageRenderData?.bounds ?? null;
   const showMeasurements = session?.settings.showMeasurements ?? false;
+  const [pdfSnapEntry, setPdfSnapEntry] = useState<{
+    page: LoadedPageData;
+    targets: readonly SnapTarget[];
+  } | null>(null);
+  useEffect(() => {
+    if (!snap || !snapToPdfGeometry || !pageRenderData) return;
+    let cancelled = false;
+    const loadedPage = pageRenderData;
+    void import("./pdfVectorSnap").then(({ loadPageVectorSnapTargets }) =>
+      loadPageVectorSnapTargets(loadedPage.pdfPage, loadedPage.bounds).then((targets) => {
+        if (!cancelled) setPdfSnapEntry({ page: loadedPage, targets });
+      }),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [pageRenderData, snap, snapToPdfGeometry]);
+  const activePdfSnapTargets =
+    snap && snapToPdfGeometry && pdfSnapEntry?.page === pageRenderData
+      ? pdfSnapEntry.targets
+      : EMPTY_SNAP_TARGETS;
   const snapTargets = useMemo(
-    () => extractSnapTargets(page.measurements, showMeasurements, bounds ?? undefined, snap),
-    [bounds, page.measurements, showMeasurements, snap],
+    () =>
+      combineSnapTargets(
+        extractSnapTargets(
+          page.measurements,
+          showMeasurements,
+          bounds ?? undefined,
+          snap && activePdfSnapTargets.length === 0,
+        ),
+        activePdfSnapTargets,
+        snap,
+      ),
+    [activePdfSnapTargets, bounds, page.measurements, showMeasurements, snap],
   );
   const vertexSnapStateRef = useRef({
     snap,
@@ -578,12 +612,14 @@ export function PdfViewer({
     showMeasurements,
     bounds,
     snapTargets,
+    pdfSnapTargets: activePdfSnapTargets,
   });
   const vertexSnapTargetsCacheRef = useRef<{
     measurements: PageState["measurements"];
     showMeasurements: boolean;
     bounds: LogicalPageBounds | null;
     excludeId: string;
+    pdfSnapTargets: readonly SnapTarget[];
     targets: SnapTarget[];
   } | null>(null);
   useLayoutEffect(() => {
@@ -594,8 +630,17 @@ export function PdfViewer({
       showMeasurements,
       bounds,
       snapTargets,
+      pdfSnapTargets: activePdfSnapTargets,
     };
-  }, [bounds, orthogonal, page.measurements, showMeasurements, snap, snapTargets]);
+  }, [
+    activePdfSnapTargets,
+    bounds,
+    orthogonal,
+    page.measurements,
+    showMeasurements,
+    snap,
+    snapTargets,
+  ]);
 
   const resolveVertexPoint = useCallback((request: VertexPointRequest): Point => {
     const state = vertexSnapStateRef.current;
@@ -610,14 +655,21 @@ export function PdfViewer({
           cached.measurements === state.measurements &&
           cached.showMeasurements === state.showMeasurements &&
           cached.bounds === state.bounds &&
-          cached.excludeId === request.excludeMeasurementId
+          cached.excludeId === request.excludeMeasurementId &&
+          cached.pdfSnapTargets === state.pdfSnapTargets
         ) {
           targets = cached.targets;
         } else {
-          const filtered = extractSnapTargets(
-            state.measurements.filter((candidate) => candidate.id !== request.excludeMeasurementId),
-            state.showMeasurements,
-            state.bounds ?? undefined,
+          const filtered = combineSnapTargets(
+            extractSnapTargets(
+              state.measurements.filter(
+                (candidate) => candidate.id !== request.excludeMeasurementId,
+              ),
+              state.showMeasurements,
+              state.bounds ?? undefined,
+              state.pdfSnapTargets.length === 0,
+            ),
+            state.pdfSnapTargets,
             true,
           );
           vertexSnapTargetsCacheRef.current = {
@@ -625,6 +677,7 @@ export function PdfViewer({
             showMeasurements: state.showMeasurements,
             bounds: state.bounds,
             excludeId: request.excludeMeasurementId,
+            pdfSnapTargets: state.pdfSnapTargets,
             targets: filtered,
           };
           targets = filtered;
