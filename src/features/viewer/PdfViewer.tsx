@@ -134,6 +134,7 @@ import { usePlanCompare } from "../planCompare/planCompareStore";
 import { PageGridLines } from "./PageGridLines";
 import { LiveLengthLabel } from "./LiveLengthLabel";
 import { useSoftwareCursor } from "./useSoftwareCursor";
+import type { DetailRaster } from "./pdfDetailRaster";
 import {
   copyRasterToCanvas,
   panCachePixelRatio,
@@ -288,6 +289,13 @@ export function PdfViewer({
   const stageRef = useRef<Konva.Stage>(null);
   const candidateStageRef = useRef<Konva.Stage>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const detailCanvasRef = useRef<HTMLCanvasElement>(null);
+  const detailRenderTaskRef = useRef<RenderTask | null>(null);
+  const detailRequestRef = useRef(0);
+  const detailRasterRef = useRef<(DetailRaster & { document: PDFDocumentProxy }) | null>(null);
+  const [detailRaster, setDetailRaster] = useState<
+    (DetailRaster & { document: PDFDocumentProxy }) | null
+  >(null);
   const pageGroupRef = useRef<Konva.Group>(null);
   const candidatePageGroupRef = useRef<Konva.Group>(null);
   const annotationLayerRef = useRef<Konva.Layer>(null);
@@ -1087,6 +1095,10 @@ export function PdfViewer({
       renderRequestRef.current += 1;
       renderTaskRef.current?.cancel();
       renderTaskRef.current = null;
+      detailRequestRef.current += 1;
+      detailRenderTaskRef.current?.cancel();
+      detailRenderTaskRef.current = null;
+      detailRasterRef.current = null;
       renderCacheRef.current.clear();
       recentRasterRef.current = null;
       if (wheelZoomFrameRef.current !== null) {
@@ -1328,6 +1340,8 @@ export function PdfViewer({
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (canvas) canvas.style.transform = "";
+    const detailCanvas = detailCanvasRef.current;
+    if (detailCanvas) detailCanvas.style.transform = "";
   }, [transform]);
 
   const releaseSpacePan = useCallback(() => {
@@ -1500,6 +1514,10 @@ export function PdfViewer({
       const canvas = canvasRef.current;
       if (canvas) {
         canvas.style.transform = `translate3d(${next.panX - transform.panX}px, ${next.panY - transform.panY}px, 0)`;
+      }
+      const detailCanvas = detailCanvasRef.current;
+      if (detailCanvas) {
+        detailCanvas.style.transform = `translate3d(${next.panX - transform.panX}px, ${next.panY - transform.panY}px, 0)`;
       }
       const group = pageGroupRef.current;
       if (group) {
@@ -1955,6 +1973,103 @@ export function PdfViewer({
   const pdfCanvasLayout = canvasLayoutPageData
     ? canvasLayout(canvasLayoutPageData.bounds, canvasTransform, devicePixelRatio)
     : null;
+  const qualityLimits = PDF_RASTER_QUALITY_LIMITS[renderQuality];
+  const effectiveDetailDpr = Math.min(Math.max(1, devicePixelRatio), qualityLimits.maxDpr);
+  const wholeRasterCapped =
+    Boolean(canvasPageData && viewerSize.width > 0 && viewerSize.height > 0) &&
+    pdfRasterLayout(
+      canvasPageData!.bounds,
+      { zoom: canvasTransform.zoom, panX: 0, panY: 0 },
+      effectiveDetailDpr,
+      effectiveRasterPixels(qualityLimits.maxPixels),
+      qualityLimits.maxDimension,
+    ).rasterScale <
+      canvasTransform.zoom * effectiveDetailDpr * 0.95;
+  const activeDetailRaster =
+    wholeRasterCapped &&
+    detailRaster &&
+    canvasPageData &&
+    detailRaster.document === canvasPageData.document &&
+    detailRaster.pageNumber === canvasPageData.pageNumber &&
+    detailRaster.rotation === canvasPageData.bounds.rotation
+      ? detailRaster
+      : null;
+
+  useEffect(() => {
+    if (
+      !wholeRasterCapped ||
+      !canvasPageData ||
+      canvasPageData !== pageRenderData ||
+      isPanning ||
+      activeWheelGesture
+    ) {
+      return;
+    }
+    const requestId = ++detailRequestRef.current;
+    const loadedPage = canvasPageData;
+    const timer = window.setTimeout(() => {
+      void import("./pdfDetailRaster").then(({ startDetailRasterIfNeeded }) => {
+        if (requestId !== detailRequestRef.current) return;
+        const existing = detailRasterRef.current;
+        const started = startDetailRasterIfNeeded({
+          pdfPage: loadedPage.pdfPage,
+          pageNumber: loadedPage.pageNumber,
+          bounds: loadedPage.bounds,
+          transform: viewTransform,
+          viewer: viewerSize,
+          devicePixelRatio,
+          renderQuality,
+          existing: existing?.document === loadedPage.document ? existing : null,
+        });
+        if (!started) return;
+        detailRenderTaskRef.current?.cancel();
+        trackPageRenderTask(loadedPage.pdfPage, started.renderTask);
+        detailRenderTaskRef.current = started.renderTask;
+        void started.renderTask.promise
+          .then(() => {
+            if (requestId !== detailRequestRef.current) return;
+            detailRenderTaskRef.current = null;
+            const next = {
+              document: loadedPage.document,
+              pageNumber: loadedPage.pageNumber,
+              rotation: loadedPage.bounds.rotation,
+              layout: started.layout,
+              canvas: started.canvas,
+            };
+            detailRasterRef.current = next;
+            setDetailRaster(next);
+          })
+          .catch(() => {
+            if (requestId === detailRequestRef.current) detailRenderTaskRef.current = null;
+          });
+      });
+    }, getAppPreferences().renderDelayMs);
+    return () => {
+      window.clearTimeout(timer);
+      if (requestId === detailRequestRef.current) {
+        detailRequestRef.current += 1;
+        detailRenderTaskRef.current?.cancel();
+        detailRenderTaskRef.current = null;
+      }
+    };
+  }, [
+    activeWheelGesture,
+    canvasPageData,
+    devicePixelRatio,
+    isPanning,
+    pageRenderData,
+    renderQuality,
+    trackPageRenderTask,
+    viewTransform,
+    viewerSize,
+    wholeRasterCapped,
+  ]);
+
+  useLayoutEffect(() => {
+    const target = detailCanvasRef.current;
+    if (!target || !activeDetailRaster) return;
+    copyRasterToCanvas(activeDetailRaster.canvas, target);
+  }, [activeDetailRaster]);
   const displayUnit = session?.settings.displayUnit ?? "m";
   const measurementDecimalPlaces = session?.settings.measurementDecimalPlaces ?? 2;
   const areaDisplay = session?.settings.areaDisplay ?? "auto";
@@ -2336,6 +2451,20 @@ export function PdfViewer({
               : { visibility: "hidden" }
           }
         />
+        {activeDetailRaster && (
+          <canvas
+            ref={detailCanvasRef}
+            className={styles.pdfDetailCanvas}
+            aria-hidden="true"
+            data-pdf-detail="true"
+            style={{
+              width: activeDetailRaster.layout.pageWidth * canvasTransform.zoom,
+              height: activeDetailRaster.layout.pageHeight * canvasTransform.zoom,
+              left: canvasTransform.panX + activeDetailRaster.layout.pageX * canvasTransform.zoom,
+              top: canvasTransform.panY + activeDetailRaster.layout.pageY * canvasTransform.zoom,
+            }}
+          />
+        )}
         {planCompare.overlay && canvasPageData && (
           <planCompare.overlay
             data={canvasPageData}

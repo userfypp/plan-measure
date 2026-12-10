@@ -647,7 +647,14 @@ describe("PdfViewer render liveness", () => {
       { zoom: nextZoom, panX: 0, panY: 0 },
       window.devicePixelRatio,
     );
-    expect(pdfPage.render).toHaveBeenCalledTimes(2);
+    const wholePageRenders = pdfPage.render.mock.calls.filter(
+      ([params]) => !(params as { transform?: unknown } | undefined)?.transform,
+    );
+    const detailRenders = pdfPage.render.mock.calls.filter(([params]) =>
+      Boolean((params as { transform?: unknown } | undefined)?.transform),
+    );
+    expect(wholePageRenders).toHaveLength(2);
+    expect(detailRenders.length).toBeGreaterThanOrEqual(1);
     expect(firstZoom).toBeGreaterThan(6);
     expect(nextZoom).toBeGreaterThan(firstZoom);
     expect(firstLayout.backingWidth).toBe(nextLayout.backingWidth);
