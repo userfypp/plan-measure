@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { pageToScreen, screenToPage } from "../../utils/coordinates";
 import { beginCalibrationFlow, selectCalibrationReference } from "../../app/calibrationFlow";
-import { isPrimaryViewerClick, normalizeWheelDelta, startsViewerPan } from "./navigation";
+import {
+  isPrimaryViewerClick,
+  normalizeWheelDelta,
+  pinchZoomTransform,
+  startsViewerPan,
+  touchPointsMetrics,
+} from "./navigation";
 
 describe("viewer navigation gestures", () => {
   it.each(["select", "line", "polyline", "polygon", "calibrate"] as const)(
@@ -41,6 +47,26 @@ describe("viewer navigation gestures", () => {
       deltaX: 0,
       deltaY: 800,
     });
+  });
+
+  it("computes two-finger pinch midpoint, distance and zoom/pan transform", () => {
+    const start = touchPointsMetrics({ x: 100, y: 100 }, { x: 200, y: 100 });
+    expect(start).toEqual({ midpoint: { x: 150, y: 100 }, distance: 100 });
+
+    const before = { zoom: 1, panX: 50, panY: 20 };
+    const anchor = screenToPage(start.midpoint, before);
+    const current = touchPointsMetrics({ x: 120, y: 140 }, { x: 320, y: 140 });
+    const after = pinchZoomTransform(
+      before,
+      start.midpoint,
+      start.distance,
+      current.midpoint,
+      current.distance,
+    );
+    expect(after.zoom).toBeCloseTo(2, 6);
+    const movedAnchor = pageToScreen(anchor, after);
+    expect(movedAnchor.x).toBeCloseTo(current.midpoint.x, 6);
+    expect(movedAnchor.y).toBeCloseTo(current.midpoint.y, 6);
   });
 
   it("keeps calibration document points and phase correct after a pan", () => {

@@ -638,6 +638,68 @@ describe("PdfViewer behavior", () => {
       expect(transform().panY).toBeCloseTo(beforePan.panY - VIEWER_HEIGHT, 6);
     });
 
+    it("pans with one finger in Hand mode, pinch-zooms with two fingers, and handles Safari trackpad gestures", async () => {
+      await mount(createCalibratedSession());
+      const viewport = container.querySelector<HTMLElement>('[role="region"]')!;
+
+      const touchEvent = (
+        type: string,
+        touches: Array<{ identifier: number; clientX: number; clientY: number }>,
+      ) => {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "touches", { value: touches });
+        return event;
+      };
+
+      // One-finger pan works in Hand mode.
+      await act(async () => workspaceProbe!.chooseTool("hand"));
+      const beforePan = transform();
+      await act(async () => {
+        viewport.dispatchEvent(
+          touchEvent("touchstart", [{ identifier: 1, clientX: 200, clientY: 200 }]),
+        );
+        viewport.dispatchEvent(
+          touchEvent("touchmove", [{ identifier: 1, clientX: 260, clientY: 240 }]),
+        );
+        viewport.dispatchEvent(touchEvent("touchend", []));
+      });
+      expect(transform().panX).toBeCloseTo(beforePan.panX + 60, 6);
+      expect(transform().panY).toBeCloseTo(beforePan.panY + 40, 6);
+
+      // Two-finger pinch zooms around the pinch midpoint.
+      const beforePinch = transform();
+      await act(async () => {
+        viewport.dispatchEvent(
+          touchEvent("touchstart", [
+            { identifier: 1, clientX: 300, clientY: 300 },
+            { identifier: 2, clientX: 400, clientY: 300 },
+          ]),
+        );
+        viewport.dispatchEvent(
+          touchEvent("touchmove", [
+            { identifier: 1, clientX: 250, clientY: 300 },
+            { identifier: 2, clientX: 450, clientY: 300 },
+          ]),
+        );
+        viewport.dispatchEvent(touchEvent("touchend", []));
+      });
+      expect(transform().zoom).toBeCloseTo(beforePinch.zoom * 2, 6);
+
+      // Safari trackpad gesture* events zoom around the gesture pointer.
+      const beforeGesture = transform();
+      const gesture = (type: string, scale: number, clientX = 400, clientY = 300) => {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.assign(event, { scale, clientX, clientY });
+        return event;
+      };
+      await act(async () => {
+        viewport.dispatchEvent(gesture("gesturestart", 1));
+        viewport.dispatchEvent(gesture("gesturechange", 1.5));
+        viewport.dispatchEvent(gesture("gestureend", 1.5));
+      });
+      expect(transform().zoom).toBeCloseTo(beforeGesture.zoom * 1.5, 6);
+    });
+
     it("pans with the hand tool without changing zoom and stops after mouse up", async () => {
       await mount(createCalibratedSession());
       await act(async () => workspaceProbe!.chooseTool("hand"));
