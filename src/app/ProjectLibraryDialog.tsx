@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Badge, Button, Dialog, IconButton, TrashIcon } from "../components/ui";
+import type { PlatformProjectFileHandle } from "../services/platformFile";
 import type { SavedProjectSummary } from "../services/persistence";
 import { useAppPreferences } from "../utils/appPreferences";
 import { formatSavedDate } from "../utils/dateFormat";
@@ -16,7 +17,7 @@ interface ProjectLibraryDialogProps {
   discardsCurrentProject?: boolean;
   onOpenProject: (projectId: string, options?: { discardUnsavedProject?: boolean }) => void;
   onOpenPdf: () => void;
-  onImportProject: () => void;
+  onImportProject: (file?: File, handle?: PlatformProjectFileHandle | null) => void;
   onExportProject: (projectId?: string) => void;
   onRequestDiscard: (projectId: string) => void;
   onCancelDiscard: () => void;
@@ -127,7 +128,23 @@ export function ProjectLibraryDialog({
           Export current project
         </Button>
       )}
-      <Button variant="secondary" size="compact" disabled={opening} onClick={onImportProject}>
+      <Button
+        variant="secondary"
+        size="compact"
+        disabled={opening}
+        onClick={() => {
+          if (typeof window !== "undefined" && "showOpenFilePicker" in window) {
+            void import("../services/platformFile")
+              .then(({ openDirectProjectFile }) => openDirectProjectFile())
+              .then((opened) => {
+                if (opened) onImportProject(opened.file, opened.handle);
+              })
+              .catch(() => onImportProject());
+            return;
+          }
+          onImportProject();
+        }}
+      >
         Import project
       </Button>
       <Button size="compact" onClick={onOpenPdf} disabled={opening}>

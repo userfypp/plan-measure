@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { getAppPreferences } from "../utils/appPreferences";
 import { createSaveStatusStore } from "./saveStatus";
 import { requestPersistentStorageAfterSave } from "../services/storagePersistence";
@@ -41,6 +41,7 @@ import type { LoadedPdf } from "../services/pdf";
 import { stopPlanCompare } from "../features/planCompare/planCompareStore";
 import { setSymbolCount } from "../features/symbolCount/symbolCountStore";
 import { PdfUserError, validatePdfFile } from "../services/pdfValidation";
+import type { PlatformProjectFileHandle } from "../services/platformFile";
 import { createProjectFile, projectFileName, readProjectFile } from "../services/projectFile";
 import type { RecoveredPlanStartupWorkspace } from "./recoveredPlanStartupPreference";
 import type { WorkspaceModule } from "./workspaceState";
@@ -71,6 +72,7 @@ interface PendingPdf {
   session: CurrentSession;
   loadGeneration: number;
   discardUnsavedSession?: CurrentSession;
+  linkedFileHandle?: PlatformProjectFileHandle | null;
 }
 
 interface PdfSessionLifecycleOptions {
@@ -135,6 +137,12 @@ export function usePdfSessionLifecycle({
   const persistenceRevisionRef = useRef<string | null | undefined>(undefined);
   const activeProjectIdRef = useRef<string | null>(null);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [linkedFileName, setLinkedFileName] = useState<string | null>(null);
+  const linkedFileHandleRef = useRef<PlatformProjectFileHandle | null>(null);
+  function setLinkedFile(handle: PlatformProjectFileHandle | null) {
+    linkedFileHandleRef.current = handle;
+    setLinkedFileName(handle?.name ?? null);
+  }
   const persistedSessionRef = useRef<CurrentSession | null>(null);
   const pdfLoadLifecycleRef = useRef(new PdfLoadLifecycle());
   const activePdfRef = useRef<LoadedPdf | null>(null);
@@ -715,6 +723,7 @@ export function usePdfSessionLifecycle({
         if (!installed) return;
         activeProjectIdRef.current = candidate.projectId;
         setActiveProjectId(candidate.projectId);
+        setLinkedFile(candidate.linkedFileHandle ?? null);
         setPdfBlob(preparedPdfBlob);
         currentSessionRef.current = candidate.session;
         loadSession(candidate.session);
@@ -797,7 +806,10 @@ export function usePdfSessionLifecycle({
     }
   }
 
-  async function importProject(file: Blob | Promise<Blob>) {
+  async function importProject(
+    file: Blob | Promise<Blob>,
+    linkedFileHandle: PlatformProjectFileHandle | null = null,
+  ) {
     if (!canLeaveCurrentProject()) return;
     const loadGeneration = pdfLoadLifecycleRef.current.begin();
     clearPendingPdf();
@@ -823,6 +835,7 @@ export function usePdfSessionLifecycle({
         loaded,
         session: imported.session,
         loadGeneration,
+        linkedFileHandle,
       };
       if (
         hasUnsavedMemoryProject() ||
@@ -857,13 +870,30 @@ export function usePdfSessionLifecycle({
     );
   }
 
-  async function downloadProject(sessionToExport: CurrentSession, projectPdf: Blob) {
+  const loadPlatformFile = () => import("../services/platformFile");
+  const openLaunchedFile = useEffectEvent((file: File, handle?: PlatformProjectFileHandle) => {
+    void (handle ? importProject(file, handle) : chooseFile(file));
+  });
+
+  useEffect(() => {
+    if ("launchQueue" in window) {
+      void loadPlatformFile().then(({ installLaunchQueueConsumer }) =>
+        installLaunchQueueConsumer(openLaunchedFile, openLaunchedFile),
+      );
+    }
+  }, []);
+
+  async function buildProjectBlob(sessionToExport: CurrentSession, projectPdf: Blob) {
     if (!isSessionPersistable(sessionToExport)) {
       throw new Error(
         "Repair this project's measurements or classification names before exporting it.",
       );
     }
-    const file = await createProjectFile(sessionToExport, projectPdf);
+    return createProjectFile(sessionToExport, projectPdf);
+  }
+
+  async function downloadProject(sessionToExport: CurrentSession, projectPdf: Blob) {
+    const file = await buildProjectBlob(sessionToExport, projectPdf);
     const url = URL.createObjectURL(file);
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -874,14 +904,22 @@ export function usePdfSessionLifecycle({
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
-  async function exportProject(projectId?: string) {
+  async function exportProject(projectId?: string, direct = false) {
     try {
-      if (
-        (!projectId || projectId === activeProjectIdRef.current) &&
-        currentSessionRef.current &&
-        pdfBlob
-      ) {
-        await downloadProject(currentSessionRef.current, pdfBlob);
+      const current = currentSessionRef.current;
+      if ((!projectId || projectId === activeProjectIdRef.current) && current && pdfBlob) {
+        if (direct) {
+          const file = await buildProjectBlob(current, pdfBlob);
+          const { saveDirectProjectFile } = await loadPlatformFile();
+          const handle = await saveDirectProjectFile(
+            file,
+            projectFileName(current.pdf.name),
+            linkedFileHandleRef.current,
+          );
+          if (handle) setLinkedFile(handle);
+        } else {
+          await downloadProject(current, pdfBlob);
+        }
       } else if (projectId) {
         const saved = await loadSavedProject(projectId);
         await downloadProject(saved.session, saved.pdfBlob);
@@ -983,6 +1021,7 @@ export function usePdfSessionLifecycle({
         persistenceRevisionRef.current = activatedRevision;
         activeProjectIdRef.current = projectId;
         setActiveProjectId(projectId);
+        setLinkedFile(null);
         setPdfBlob(preparedPdfBlob);
         currentSessionRef.current = savedProject.session;
         persistedSessionRef.current = savedProject.session;
@@ -1101,6 +1140,7 @@ export function usePdfSessionLifecycle({
         persistenceRevisionRef.current = null;
         activeProjectIdRef.current = null;
         setActiveProjectId(null);
+        setLinkedFile(null);
         persistedSessionRef.current = null;
         currentSessionRef.current = null;
         if (disposedRef.current) return;
@@ -1167,6 +1207,7 @@ export function usePdfSessionLifecycle({
         persistenceRevisionRef.current = null;
         activeProjectIdRef.current = null;
         setActiveProjectId(null);
+        setLinkedFile(null);
         persistedSessionRef.current = null;
         currentSessionRef.current = null;
         if (disposedRef.current) return;
@@ -1235,6 +1276,7 @@ export function usePdfSessionLifecycle({
           persistenceRevisionRef.current = null;
           activeProjectIdRef.current = null;
           setActiveProjectId(null);
+          setLinkedFile(null);
           persistedSessionRef.current = null;
           currentSessionRef.current = null;
           if (disposedRef.current) return;
@@ -1370,6 +1412,7 @@ export function usePdfSessionLifecycle({
     recovery,
     savedProjects,
     activeProjectId,
+    linkedFileName,
     recoveryChecked,
     recoveryIssue,
     confirmDiscardRecovery,

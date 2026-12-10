@@ -16,5 +16,14 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": {
+        "application/octet-stream": [".planmeasure"],
+        "application/pdf": [".pdf"]
+      }
+    }
   ]
 }

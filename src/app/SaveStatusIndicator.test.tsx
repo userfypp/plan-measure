@@ -234,4 +234,32 @@ describe("save status and backups", () => {
     expect(container.querySelector('header [role="status"]')).toBeNull();
     expect(container.querySelector('[role="status"]')).not.toBeNull();
   });
+
+  it("shows direct disk save actions when supported or linked to a file", () => {
+    const store = createSaveStatusStore();
+    store.set("saved");
+    const onSaveToFile = vi.fn();
+    act(() =>
+      root.render(
+        <SaveStatusIndicator
+          store={store}
+          pending={false}
+          canRetry={false}
+          linkedFileName="house.planmeasure"
+          onSaveToFile={onSaveToFile}
+          onExport={vi.fn()}
+          onRetry={vi.fn()}
+          onReload={vi.fn()}
+        />,
+      ),
+    );
+    act(() => container.querySelector("button")!.click());
+    const buttons = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    );
+    const saveButton = buttons.find((button) => button.textContent === "Save to house.planmeasure");
+    expect(saveButton).toBeDefined();
+    act(() => saveButton!.click());
+    expect(onSaveToFile).toHaveBeenCalledOnce();
+  });
 });
