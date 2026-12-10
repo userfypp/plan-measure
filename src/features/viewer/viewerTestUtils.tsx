@@ -196,9 +196,18 @@ export function konvaPointerEvent(
   {
     button = 0,
     onStage = false,
+    deltaX = 0,
     deltaY = 0,
+    deltaMode = 0,
     shiftKey = false,
-  }: { button?: number; onStage?: boolean; deltaY?: number; shiftKey?: boolean } = {},
+  }: {
+    button?: number;
+    onStage?: boolean;
+    deltaX?: number;
+    deltaY?: number;
+    deltaMode?: number;
+    shiftKey?: boolean;
+  } = {},
 ) {
   const stage = {
     getPointerPosition: () => ({ ...screen }),
@@ -206,7 +215,7 @@ export function konvaPointerEvent(
     name: () => "",
   };
   const target = onStage ? stage : { getStage: () => stage, name: () => "" };
-  return { target, evt: { button, deltaY, shiftKey, preventDefault: vi.fn() } };
+  return { target, evt: { button, deltaX, deltaY, deltaMode, shiftKey, preventDefault: vi.fn() } };
 }
 
 export function rect(width: number, height: number): DOMRect {
