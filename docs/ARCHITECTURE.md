@@ -57,4 +57,4 @@ See `utils/coordinates.ts` and `types/domain.ts`.
 
 ## Checks
 
-Run the checks listed in [CONTRIBUTING.md](../CONTRIBUTING.md#development) before opening a pull request. Startup, viewer, canvas and panel changes also follow [PERFORMANCE.md](PERFORMANCE.md#adding-features-without-losing-performance); the saved JSON is documented in [export-json.md](export-json.md); user-facing behavior in the [user guide](user-guide.md).
+Run the checks listed in [CONTRIBUTING.md](CONTRIBUTING.md#development) before opening a pull request. Startup, viewer, canvas and panel changes also follow [PERFORMANCE.md](PERFORMANCE.md#adding-features-without-losing-performance); the saved JSON is documented in [export-json.md](export-json.md); user-facing behavior in the [user guide](user-guide.md).

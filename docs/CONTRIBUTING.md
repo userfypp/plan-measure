@@ -16,7 +16,7 @@ There are no parent issues, except [#487](https://github.com/userfypp/plan-measu
 - [`help wanted`](https://github.com/userfypp/plan-measure/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22): well specified. Most are test checklists under #487: pick an item or two per pull request, `P1` and `P2` first.
 - Anything else: say so on the issue before you start, because the approach may not be settled.
 
-Comment on the issue you pick and wait for the assignment. The [roadmap](docs/ROADMAP.md) lists the ones already taken.
+Comment on the issue you pick and wait for the assignment. The [roadmap](ROADMAP.md) lists the ones already taken.
 
 ## Development
 
@@ -45,8 +45,8 @@ More checks, when they apply:
 - Changed dependencies, startup or the viewer? Run `npm run build && npm run perf:size:diff -- --base origin/main`, the same check as the required `size` check in CI. It fails when the gzip size of startup or of opening a plan grows more than the allowance or exceeds a ceiling, and says what to do.
 - Changed startup, loading or the app shell? Run `npm run build && npm run test:smoke`, which opens the start screen and the sample project in Chromium and fails on any page error. It needs `npm ci --prefix perf` and `./perf/node_modules/.bin/playwright install chromium webkit` once.
 - Changed focus, dialogs, popovers or anything that affects Tab? Run `npm run build && npm run test:keyboard`, which compares the Tab sequence in Chromium and WebKit (Safari's engine).
-- Changed the service worker, the manifest or caching? Run `npm run build && npm run test:pwa`, which loads the build, goes offline and reloads. See [Architecture](docs/ARCHITECTURE.md#build-output) and [Install the app and use it offline](docs/user-guide.md#install-the-app-and-use-it-offline).
-- Added a setting or a shortcut? Add the Settings row or the action (default, catalog entry, handler) as described in [Architecture](docs/ARCHITECTURE.md#where-to-change-what), make tooltips read the live key, and document it in the [user guide](docs/user-guide.md).
+- Changed the service worker, the manifest or caching? Run `npm run build && npm run test:pwa`, which loads the build, goes offline and reloads. See [Architecture](ARCHITECTURE.md#build-output) and [Install the app and use it offline](user-guide.md#install-the-app-and-use-it-offline).
+- Added a setting or a shortcut? Add the Settings row or the action (default, catalog entry, handler) as described in [Architecture](ARCHITECTURE.md#where-to-change-what), make tooltips read the live key, and document it in the [user guide](user-guide.md).
 
 `npm run test:coverage` runs the tests with coverage and writes an HTML report to `coverage/`. CI shows the totals in the job summary; there is no threshold.
 
@@ -59,8 +59,8 @@ More checks, when they apply:
 - Record validation and known limitations. Include screenshots when useful.
 - Link the relevant issue with `Closes #123` when fully resolved.
 - Update the relevant documentation when behavior or setup changes.
-- Changes to startup, the viewer, the canvas or the panels follow [Adding features without losing performance](docs/PERFORMANCE.md#adding-features-without-losing-performance). A failing test in `src/performance/` is a regression to fix, not an expectation to update.
-- Keep the JavaScript size budget: a pull request may grow the startup and plan-open JavaScript only by a small allowance, and more growth or a higher ceiling needs the maintainer's `size: approved` label after review. Never add that label yourself. See [JavaScript size](docs/PERFORMANCE.md#2-javascript-size).
+- Changes to startup, the viewer, the canvas or the panels follow [Adding features without losing performance](PERFORMANCE.md#adding-features-without-losing-performance). A failing test in `src/performance/` is a regression to fix, not an expectation to update.
+- Keep the JavaScript size budget: a pull request may grow the startup and plan-open JavaScript only by a small allowance, and more growth or a higher ceiling needs the maintainer's `size: approved` label after review. Never add that label yourself. See [JavaScript size](PERFORMANCE.md#2-javascript-size).
 
 ## Credits
 
@@ -82,6 +82,6 @@ AI-assisted pull requests are welcome under the same rules as any other: you are
 
 - Expect a first response to issues and pull requests within about a day.
 - Contributors with several good merged pull requests may be offered triage permissions (labels, issue management), and later review rights.
-- See the [roadmap](docs/ROADMAP.md) for direction. Start with issues labeled `good first issue` or `help wanted`. For orientation, read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- See the [roadmap](ROADMAP.md) for direction. Start with issues labeled `good first issue` or `help wanted`. For orientation, read [docs/ARCHITECTURE.md](ARCHITECTURE.md).
 
-See [Releasing](docs/RELEASING.md) for publication and [Code of conduct](CODE_OF_CONDUCT.md) for community expectations.
+See [Releasing](RELEASING.md) for publication and [Code of conduct](CODE_OF_CONDUCT.md) for community expectations.
