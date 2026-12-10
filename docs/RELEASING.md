@@ -1,6 +1,6 @@
 # Releasing
 
-Release Please manages versions in `package.json`, `package-lock.json`, and `.release-please-manifest.json`, plus `CHANGELOG.md`. Do not edit these manually to prepare a release. Contribution rules are in [CONTRIBUTING.md](../CONTRIBUTING.md).
+Release Please manages versions in `package.json`, `package-lock.json`, and `.release-please-manifest.json`, plus `CHANGELOG.md`. Do not edit these manually to prepare a release. Contribution rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Publish a release
 

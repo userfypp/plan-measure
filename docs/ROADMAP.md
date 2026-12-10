@@ -1,6 +1,6 @@
 # Roadmap
 
-Direction, not a promise: no dates, and priorities may change. The [issue tracker](https://github.com/userfypp/plan-measure/issues) is the source of truth; labels `priority: P0`–`P3` set the order (see [CONTRIBUTING.md](../CONTRIBUTING.md#labels)).
+Direction, not a promise: no dates, and priorities may change. The [issue tracker](https://github.com/userfypp/plan-measure/issues) is the source of truth; labels `priority: P0`–`P3` set the order (see [CONTRIBUTING.md](CONTRIBUTING.md#labels)).
 
 ## Live slices
 
@@ -48,4 +48,4 @@ Direction, not a promise: no dates, and priorities may change. The [issue tracke
 
 ## Get involved
 
-Pick an issue labeled [`good first issue`](https://github.com/userfypp/plan-measure/labels/good%20first%20issue) or [`help wanted`](https://github.com/userfypp/plan-measure/labels/help%20wanted) and comment before starting. Read [CONTRIBUTING.md](../CONTRIBUTING.md) and [ARCHITECTURE.md](ARCHITECTURE.md). Propose ideas in [Discussions](https://github.com/userfypp/plan-measure/discussions) or open an issue. Contributors can be listed in [CREDITS.md](../CREDITS.md).
+Pick an issue labeled [`good first issue`](https://github.com/userfypp/plan-measure/labels/good%20first%20issue) or [`help wanted`](https://github.com/userfypp/plan-measure/labels/help%20wanted) and comment before starting. Read [CONTRIBUTING.md](CONTRIBUTING.md) and [ARCHITECTURE.md](ARCHITECTURE.md). Propose ideas in [Discussions](https://github.com/userfypp/plan-measure/discussions) or open an issue. Contributors can be listed in [CREDITS.md](CREDITS.md).
