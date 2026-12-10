@@ -231,13 +231,34 @@ export type ComboEvent = Pick<
   getModifierState?: (key: string) => boolean;
 };
 
+/** Letters and marks of a non-Latin script (л, α, ש, لا); Latin ones such as é or ı keep their own meaning. */
+const isNonLatinLetter = (key: string): boolean =>
+  /^(?:(?!\p{Script=Latin})[\p{L}\p{M}])+$/u.test(key);
+
+/**
+ * A decimal digit of another script, such as Persian ۱ on Windows Persian (Standard) or Arabic-Indic ٣.
+ * The ASCII digits 0 to 9 are excluded: they already reach the binding grammar unchanged.
+ */
+const isLocalizedDigit = (key: string): boolean =>
+  [...key].length === 1 && !/^[0-9]$/.test(key) && /^\p{Nd}$/u.test(key);
+
+/** The letters and digits the physical-key fallback maps; punctuation is left out because its position varies by layout. */
+const PHYSICAL_KEY = /^(?:Key([A-Z])|Digit([0-9]))$/;
+
 function comboKey(event: ComboEvent): string | null {
   const { key } = event;
   // IME composition and dead keys have no stable character to bind.
   if (key === "Dead" || key === "Process" || key === "Unidentified") return null;
   // Option/Alt rewrites the character on macOS (Option+L types ¬), so Alt reads the physical key.
   if (event.altKey) {
-    const physical = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(event.code ?? "");
+    const physical = PHYSICAL_KEY.exec(event.code ?? "");
+    if (physical) return physical[1] ?? physical[2]!;
+  }
+  // A Cyrillic, Greek or Hebrew layout reports its own letter (л) where the binding stores the Latin one (L),
+  // so the physical key fills in. The same goes for a localized digit (۱ on Digit1). Both are safe because the
+  // fallback only reads Digit and Key codes; punctuation does not fall back: its position differs between layouts.
+  if (isNonLatinLetter(key) || isLocalizedDigit(key)) {
+    const physical = PHYSICAL_KEY.exec(event.code ?? "");
     if (physical) return physical[1] ?? physical[2]!;
   }
   if (key === " ") return "Space";

@@ -150,6 +150,53 @@ describe("eventToCombo", () => {
     expect(eventToCombo(press("¡", { altKey: true, code: "Digit1" }))).toBe("Alt+1");
   });
 
+  it("reads a non-Latin layout from the physical key, so the shortcut still fires", () => {
+    expect(eventToCombo(press("д", { code: "KeyL" }))).toBe("L");
+    expect(eventToCombo(press("л", { ctrlKey: true, code: "KeyK" }))).toBe("Mod+K");
+    expect(eventToCombo(press("α", { code: "KeyA" }))).toBe("A");
+    expect(eventToCombo(press("ש", { shiftKey: true, code: "KeyA" }))).toBe("Shift+A");
+    // Arabic lam-alef is two code points, and Thai types combining marks on some letter keys.
+    expect(eventToCombo(press("لا", { code: "KeyB" }))).toBe("B");
+    expect(eventToCombo(press("้", { code: "KeyH" }))).toBe("H");
+  });
+
+  it("reads a localized digit from the physical digit key, as Persian ۱ on Windows Persian (Standard)", () => {
+    // Persian (Standard) sends ۱ from Digit1, so the binding that stores 1 never matched.
+    expect(eventToCombo(press("\u06f1", { code: "Digit1" }))).toBe("1");
+    expect(eventToCombo(press("\u06f1", { ctrlKey: true, code: "Digit1" }))).toBe("Mod+1");
+    expect(eventToCombo(press("\u06f4", { shiftKey: true, code: "Digit4" }))).toBe("4");
+    // Arabic-Indic and Devanagari digits are the same class of input.
+    expect(eventToCombo(press("\u0663", { code: "Digit3" }))).toBe("3");
+    expect(eventToCombo(press("\u096a", { code: "Digit4" }))).toBe("4");
+    // A digit key with no usable code keeps the character rather than guessing.
+    expect(eventToCombo(press("\u06f2"))).toBe("\u06f2");
+  });
+
+  it("keeps ASCII digits and non-decimal number characters as they are", () => {
+    expect(eventToCombo(press("1", { code: "Digit1" }))).toBe("1");
+    expect(eventToCombo(press("7", { code: "Numpad7" }))).toBe("7");
+    // A circled digit is not a decimal digit of another script, so it is not mapped to a key.
+    expect(eventToCombo(press("\u2460", { code: "Digit1" }))).toBe("\u2460");
+  });
+
+  it("leaves punctuation unmatched on a non-Latin layout, since its position varies", () => {
+    // On the Russian layout these keys type letters, and none of them may become a bindable symbol.
+    for (const combo of [
+      eventToCombo(press("б", { code: "Comma" })),
+      eventToCombo(press("ю", { code: "Slash" })),
+      eventToCombo(press("х", { ctrlKey: true, code: "BracketLeft" })),
+    ]) {
+      expect(combo === null || parseBinding(combo) === null).toBe(true);
+    }
+  });
+
+  it("keeps a non-ASCII Latin character as it is, so AZERTY, Turkish and German keys gain no digit or letter", () => {
+    expect(eventToCombo(press("é", { code: "Digit2" }))).toBe("É");
+    expect(eventToCombo(press("à", { code: "Digit0" }))).toBe("À");
+    expect(eventToCombo(press("ı", { code: "KeyI" }))).toBe("ı");
+    expect(eventToCombo(press("§", { shiftKey: true, code: "Digit3" }))).toBe("§");
+  });
+
   it("falls back to the character for Alt when the event has no code", () => {
     expect(eventToCombo(press("l", { altKey: true }))).toBe("Alt+L");
   });
