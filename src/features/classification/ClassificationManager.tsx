@@ -119,6 +119,8 @@ export interface ClassificationManagerProps {
     derivation: ClassificationValueDerivation | null,
     price: ClassificationValuePrice | null,
     currency: string | null,
+    wastePercent?: number,
+    slopeFactor?: number,
   ) => boolean;
   disabled?: boolean;
 }
@@ -693,8 +695,17 @@ export function ClassificationManager({
           rates={ratesByValueId(rates).get(ratesValue.id)}
           displayUnit={displayUnit}
           currency={currency}
-          onSave={(derivation, price, newCurrency) =>
-            onSetValueRates(ratesValue.id, derivation, price, newCurrency)
+          onSave={(derivation, price, newCurrency, wastePercent, slopeFactor) =>
+            wastePercent !== undefined || slopeFactor !== undefined
+              ? onSetValueRates(
+                  ratesValue.id,
+                  derivation,
+                  price,
+                  newCurrency,
+                  wastePercent,
+                  slopeFactor,
+                )
+              : onSetValueRates(ratesValue.id, derivation, price, newCurrency)
           }
           onClose={closeRatesDialog}
           next={nextRates ? { label: nextRates.label } : undefined}

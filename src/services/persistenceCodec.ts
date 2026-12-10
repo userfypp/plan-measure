@@ -18,6 +18,7 @@ import type {
   SessionV15,
   SessionV16,
   SessionV17,
+  SessionV18,
 } from "../types/domain";
 import { hasValidMeasurementPoints, hasValidMeasurementPointSequence } from "../utils/geometry";
 import { placeholderPointsFor } from "../utils/quickShapesCore";
@@ -40,6 +41,7 @@ import {
   assertValidSessionV15,
   assertValidSessionV16,
   assertValidSessionV17,
+  assertValidSessionV18,
   isObject,
   isPageCalibrationV2,
   isPageCalibrationV3,
@@ -53,6 +55,7 @@ import {
   canonicalizeSessionV15,
   canonicalizeSessionV16,
   canonicalizeSessionV17,
+  canonicalizeSessionV18,
   migrateAndCanonicalizeSessionV9,
   migrateSessionV1,
   migrateSessionV2,
@@ -69,10 +72,11 @@ import {
   migrateSessionV14,
   migrateSessionV15,
   migrateSessionV16,
+  migrateSessionV17,
 } from "./persistenceMigrations";
 
 export function serializeSession(session: CurrentSession): string {
-  assertValidSessionV17(session as unknown as Record<string, unknown>);
+  assertValidSessionV18(session as unknown as Record<string, unknown>);
   return JSON.stringify(session);
 }
 
@@ -193,7 +197,14 @@ function requiresClassificationNameRepair(value: unknown): boolean {
 
 function finalizeDecodedSession(
   source:
-    SessionV11 | SessionV12 | SessionV13 | SessionV14 | SessionV15 | SessionV16 | CurrentSession,
+    | SessionV11
+    | SessionV12
+    | SessionV13
+    | SessionV14
+    | SessionV15
+    | SessionV16
+    | SessionV17
+    | CurrentSession,
   classificationRepairRequired = false,
 ): DecodedSession {
   const sessionV12 = source.schemaVersion === 11 ? migrateSessionV11(source) : source;
@@ -201,7 +212,8 @@ function finalizeDecodedSession(
   const sessionV14 = sessionV13.schemaVersion === 13 ? migrateSessionV13(sessionV13) : sessionV13;
   const sessionV15 = sessionV14.schemaVersion === 14 ? migrateSessionV14(sessionV14) : sessionV14;
   const sessionV16 = sessionV15.schemaVersion === 15 ? migrateSessionV15(sessionV15) : sessionV15;
-  const session = sessionV16.schemaVersion === 16 ? migrateSessionV16(sessionV16) : sessionV16;
+  const sessionV17 = sessionV16.schemaVersion === 16 ? migrateSessionV16(sessionV16) : sessionV16;
+  const session = sessionV17.schemaVersion === 17 ? migrateSessionV17(sessionV17) : sessionV17;
   const incompatibleMeasurementIds = Object.values(session.pages).flatMap((page) =>
     page.measurements
       .filter((measurement) => !hasValidMeasurementPoints(measurement.type, measurement.points))
@@ -209,12 +221,12 @@ function finalizeDecodedSession(
   );
   const historicalGeometryRepairRequired = incompatibleMeasurementIds.length > 0;
   if (!historicalGeometryRepairRequired && !classificationRepairRequired) {
-    assertValidSessionV17(session as unknown as Record<string, unknown>);
+    assertValidSessionV18(session as unknown as Record<string, unknown>);
     return { session, compatibility: "current", incompatibleMeasurementIds: [] };
   }
 
   // Validate every other migrated field without changing the repairable snapshot returned below.
-  const validationProbe = canonicalizeSessionV17(session);
+  const validationProbe = canonicalizeSessionV18(session);
   for (const page of Object.values(validationProbe.pages)) {
     page.measurements = page.measurements.map((measurement) =>
       hasValidMeasurementPoints(measurement.type, measurement.points)
@@ -225,7 +237,7 @@ function finalizeDecodedSession(
           },
     );
   }
-  assertValidSessionV17(
+  assertValidSessionV18(
     validationProbe as unknown as Record<string, unknown>,
     classificationRepairRequired,
   );
@@ -457,6 +469,16 @@ export function deserializeSessionForRecovery(serialized: string): DecodedSessio
     assertValidSessionV17(value, classificationRepairRequired);
     return finalizeDecodedSession(
       canonicalizeSessionV17(value as unknown as SessionV17),
+      classificationRepairRequired,
+    );
+  }
+  if (value.schemaVersion === 18) {
+    const classificationRepairRequired = requiresClassificationNameRepair(
+      value.classificationCatalog,
+    );
+    assertValidSessionV18(value, classificationRepairRequired);
+    return finalizeDecodedSession(
+      canonicalizeSessionV18(value as unknown as SessionV18),
       classificationRepairRequired,
     );
   }

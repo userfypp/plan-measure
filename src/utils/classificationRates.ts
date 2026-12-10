@@ -74,12 +74,34 @@ export function isValidPrice(
   );
 }
 
+export function isValidWastePercent(value: unknown): value is number | undefined {
+  return value === undefined || (typeof value === "number" && Number.isFinite(value) && value > 0);
+}
+
+export function isValidSlopeFactor(value: unknown): value is number | undefined {
+  return value === undefined || (typeof value === "number" && Number.isFinite(value) && value > 1);
+}
+
+/** Combined waste and slope multiplier applied to derived quantities and priced quantities. */
+export function ratesAdjustmentMultiplier(
+  rates: Pick<ClassificationValueRates, "wastePercent" | "slopeFactor">,
+): number {
+  return (1 + (rates.wastePercent ?? 0) / 100) * (rates.slopeFactor ?? 1);
+}
+
 /** A rates entry needs a valid derivation, a valid price, or both; never neither. */
-export function hasValidRates(derivation: unknown, price: unknown): boolean {
+export function hasValidRates(
+  derivation: unknown,
+  price: unknown,
+  wastePercent?: unknown,
+  slopeFactor?: unknown,
+): boolean {
   return (
     (derivation === null || isValidDerivation(derivation)) &&
     (price === null || isValidPrice(price, derivation as ClassificationValueDerivation | null)) &&
-    (derivation !== null || price !== null)
+    (derivation !== null || price !== null) &&
+    isValidWastePercent(wastePercent) &&
+    isValidSlopeFactor(slopeFactor)
   );
 }
 
@@ -88,10 +110,14 @@ export function canonicalRates(
   valueId: string,
   derivation: ClassificationValueDerivation | null,
   price: ClassificationValuePrice | null,
+  wastePercent?: number,
+  slopeFactor?: number,
 ): ClassificationValueRates {
   return {
     valueId,
     derivation: derivation && { source: derivation.source, factorMm: derivation.factorMm },
     price: price && { amount: price.amount || 0, basis: price.basis, unit: price.unit },
+    ...(wastePercent !== undefined ? { wastePercent } : {}),
+    ...(slopeFactor !== undefined ? { slopeFactor } : {}),
   };
 }

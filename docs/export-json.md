@@ -89,3 +89,7 @@ With a Takeoff summary selected, `takeoff` also has `volumeUnit` (`"mm³"`) and 
 ## Schema version 7: named Count items
 
 Version `7` preserves the preceding fields and applies only when at least one Count measurement has a named item; without named items the output is identical to versions `1`–`6`. Each `"count"` measurement with one or more named items includes `itemNames`: an array of strings aligned 1:1 with `points` (`""` for unnamed items). Count measurements with no named items omit `itemNames`.
+
+## Schema version 8: waste percentage and slope factor
+
+Version `8` preserves the preceding fields and applies only when at least one `classificationRates` entry carries a `wastePercent` or `slopeFactor`; without them the output is identical to versions `1`–`7`. Entries with adjustments include optional `wastePercent` (greater than `0`, e.g. `10` for `+10%`) and/or `slopeFactor` (greater than `1`, e.g. `1.15`). In `takeoff`, raw measured quantities (`length`, `perimeter`, `area`, `count`) remain unchanged while `derivedArea`, `derivedVolume`, and `cost` reflect the combined multiplier `(1 + wastePercent / 100) × slopeFactor`.

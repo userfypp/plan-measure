@@ -8,6 +8,7 @@ import type {
   PageCalibration,
   Point,
   SessionV17,
+  SessionV18,
 } from "../types/domain";
 import {
   hasValidMeasurementPoints,
@@ -746,36 +747,57 @@ export function assertValidSessionV16(
   assertValidSessionV15({ ...value, schemaVersion: 15 }, allowClassificationNameConflicts);
 }
 
-/** V17 = V16 + the project currency + derived quantity factors and unit prices per classification value. */
-export function assertValidSessionV17(
+function assertValidRatesSession(
   value: Record<string, unknown>,
+  expectedVersion: 17 | 18,
   allowClassificationNameConflicts = false,
 ): void {
-  if (value.schemaVersion !== 17) throw new Error("The saved session is invalid.");
+  if (value.schemaVersion !== expectedVersion) throw new Error("The saved session is invalid.");
   assertValidSessionV16({ ...value, schemaVersion: 16 }, allowClassificationNameConflicts);
   const { currency } = value.settings as Record<string, unknown>;
   if (currency !== null && !isCurrencyCode(currency)) {
     throw new Error("The saved currency is invalid.");
   }
   const valueIds = new Set(
-    (value.classificationCatalog as SessionV17["classificationCatalog"]).dimensions.flatMap(
-      (dimension) => dimension.values.map((classificationValue) => classificationValue.id),
+    (
+      value.classificationCatalog as (SessionV17 | SessionV18)["classificationCatalog"]
+    ).dimensions.flatMap((dimension) =>
+      dimension.values.map((classificationValue) => classificationValue.id),
     ),
   );
   const rates = value.classificationRates;
   if (!Array.isArray(rates)) throw new Error("The saved classification rates are invalid.");
   const seen = new Set<unknown>();
   for (const entry of rates) {
+    const hasAdjustments =
+      isRecord(entry) && (entry.wastePercent !== undefined || entry.slopeFactor !== undefined);
     if (
       !isRecord(entry) ||
       !valueIds.has(entry.valueId as string) ||
       seen.has(entry.valueId) ||
-      !hasValidRates(entry.derivation, entry.price)
+      (expectedVersion === 17 && hasAdjustments) ||
+      !hasValidRates(entry.derivation, entry.price, entry.wastePercent, entry.slopeFactor)
     ) {
       throw new Error("The saved classification rates are invalid.");
     }
     seen.add(entry.valueId);
   }
+}
+
+/** V17 = V16 + the project currency + derived quantity factors and unit prices per classification value. */
+export function assertValidSessionV17(
+  value: Record<string, unknown>,
+  allowClassificationNameConflicts = false,
+): void {
+  assertValidRatesSession(value, 17, allowClassificationNameConflicts);
+}
+
+/** V18 = V17 + optional waste percentage and slope factor on classification value rates. */
+export function assertValidSessionV18(
+  value: Record<string, unknown>,
+  allowClassificationNameConflicts = false,
+): void {
+  assertValidRatesSession(value, 18, allowClassificationNameConflicts);
 }
 
 /** Rectangle, ellipse and cloud measurements (and cloud colors) only exist from schema V13 onwards. */

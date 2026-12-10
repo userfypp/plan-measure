@@ -15,7 +15,11 @@ import {
   measurementPathSpecs,
   MEASUREMENT_TYPES,
 } from "../../utils/geometry";
-import { isValidPrice, ratesByValueId } from "../../utils/classificationRates";
+import {
+  isValidPrice,
+  ratesAdjustmentMultiplier,
+  ratesByValueId,
+} from "../../utils/classificationRates";
 import {
   fromCubicMillimetres,
   fromMillimetres,
@@ -143,6 +147,7 @@ function priceCost(
   rates: ClassificationValueRates,
   results: readonly CalculatedMeasurement[],
   derived: TotalQuantity,
+  multiplier: number,
 ): TotalQuantity {
   const { price } = rates;
   if (!price) return absent();
@@ -150,7 +155,9 @@ function priceCost(
   const { basis } = price;
   const base = basis === "derived" ? derived : sumQuantity(results.map((result) => result[basis]));
   if (base.kind !== "value") return base;
-  const cost = price.amount * toPriceUnit(base.value, price.unit);
+  const adjusted = basis === "derived" ? base.value : base.value * multiplier;
+  if (!Number.isFinite(adjusted)) return { kind: "unavailable" };
+  const cost = price.amount * toPriceUnit(adjusted, price.unit);
   return Number.isFinite(cost) ? { kind: "value", value: cost } : { kind: "unavailable" };
 }
 
@@ -161,19 +168,21 @@ function deriveQuantities(
   const volumes: TotalQuantity[] = [];
   const costs: TotalQuantity[] = [];
   for (const { rates, results } of rated) {
+    const multiplier = ratesAdjustmentMultiplier(rates);
     let derived = absent();
     if (rates.derivation) {
       const { source, factorMm } = rates.derivation;
       const base = sumQuantity(results.map((result) => result[source]));
+      const value = base.kind === "value" ? factorMm * base.value * multiplier : NaN;
       derived =
         base.kind !== "value"
           ? base
-          : Number.isFinite(factorMm * base.value)
-            ? { kind: "value", value: factorMm * base.value }
+          : Number.isFinite(value)
+            ? { kind: "value", value }
             : { kind: "unavailable" };
       (source === "area" ? volumes : areas).push(derived);
     }
-    costs.push(priceCost(rates, results, derived));
+    costs.push(priceCost(rates, results, derived, multiplier));
   }
   return {
     derivedArea: combineQuantities(areas),

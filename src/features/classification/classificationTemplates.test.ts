@@ -719,4 +719,32 @@ describe("template rates", () => {
     expect(ratesOnly.session!.classificationCatalog).toBe(session.classificationCatalog);
     expect(ratesOnly.session!.classificationRates).toEqual([wallEntry]);
   });
+
+  it("preserves optional wastePercent and slopeFactor when saving and applying templates", () => {
+    const adjustedWall: ClassificationValueRates = {
+      ...wallEntry,
+      wastePercent: 10,
+      slopeFactor: 1.15,
+    };
+    const dimensions = templateDimensions(projectCatalog, [adjustedWall]);
+    expect(dimensions[0]!.rates).toEqual([
+      {
+        value: "Wall",
+        derivation: wallEntry.derivation,
+        price: wallEntry.price,
+        wastePercent: 10,
+        slopeFactor: 1.15,
+      },
+    ]);
+    expect(validTemplateDimensions(dimensions)).toBe(true);
+    const applied = applyTemplateDimensions(
+      projectCatalog,
+      [],
+      null,
+      { currency: "EUR", dimensions },
+      undefined,
+      "replace",
+    );
+    expect(applied.rates).toEqual([adjustedWall]);
+  });
 });

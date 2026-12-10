@@ -193,6 +193,9 @@ export function buildDataJson(
   });
 
   const hasRates = session.classificationRates.length > 0;
+  const hasRateAdjustments = session.classificationRates.some(
+    (rates) => rates.wastePercent !== undefined || rates.slopeFactor !== undefined,
+  );
   const hasCountItemNames = Object.values(session.pages).some((page) =>
     page.measurements.some(
       (measurement) =>
@@ -214,31 +217,39 @@ export function buildDataJson(
         basis: rates.price.basis,
         unit: rates.price.unit,
       },
+      ...(rates.wastePercent !== undefined
+        ? { wastePercent: finiteNumber(rates.wastePercent) }
+        : {}),
+      ...(rates.slopeFactor !== undefined ? { slopeFactor: finiteNumber(rates.slopeFactor) } : {}),
     };
   });
   const takeoff = takeoffSelection && buildTakeoffSummary(session, takeoffSelection, pageLabels);
 
   return JSON.stringify(
     {
-      schemaVersion: hasCountItemNames
-        ? 7
-        : hasRates
-          ? 6
-          : Object.values(session.pages).some((page) =>
-                page.measurements.some((measurement) => measurement.type === "cloud"),
-              )
-            ? 5
+      schemaVersion: hasRateAdjustments
+        ? 8
+        : hasCountItemNames
+          ? 7
+          : hasRates
+            ? 6
             : Object.values(session.pages).some((page) =>
-                  page.measurements.some((measurement) => QUICK_SHAPE_TYPES.has(measurement.type)),
+                  page.measurements.some((measurement) => measurement.type === "cloud"),
                 )
-              ? 4
+              ? 5
               : Object.values(session.pages).some((page) =>
-                    page.measurements.some((measurement) => measurement.type === "count"),
+                    page.measurements.some((measurement) =>
+                      QUICK_SHAPE_TYPES.has(measurement.type),
+                    ),
                   )
-                ? 3
-                : takeoffSelection
-                  ? 2
-                  : 1,
+                ? 4
+                : Object.values(session.pages).some((page) =>
+                      page.measurements.some((measurement) => measurement.type === "count"),
+                    )
+                  ? 3
+                  : takeoffSelection
+                    ? 2
+                    : 1,
       pdf: {
         name: session.pdf.name,
         size: finiteNumber(session.pdf.size),

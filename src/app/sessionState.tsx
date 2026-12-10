@@ -210,6 +210,8 @@ export type SessionAction =
       valueId: string;
       derivation: ClassificationValueDerivation | null;
       price: ClassificationValuePrice | null;
+      wastePercent?: number;
+      slopeFactor?: number;
     }
   | { type: "UPDATE_SETTINGS"; settings: Partial<SessionSettings> };
 
@@ -254,7 +256,7 @@ export function createEmptySession(
     pages[pageNumber] = createPageState(pageNumber);
   }
   return {
-    schemaVersion: 17,
+    schemaVersion: 18,
     pdf,
     pageCount,
     currentPage: 1,
@@ -1343,23 +1345,37 @@ export function sessionReducer(
     }
     case "SET_CLASSIFICATION_VALUE_RATES": {
       if (!state.session) return state;
-      const { valueId, derivation, price } = action;
+      const { valueId, derivation, price, wastePercent, slopeFactor } = action;
       const { classificationRates, classificationCatalog } = state.session;
-      const remove = derivation === null && price === null;
+      const remove =
+        derivation === null &&
+        price === null &&
+        wastePercent === undefined &&
+        slopeFactor === undefined;
       if (
         !classificationCatalog.dimensions.some((dimension) =>
           dimension.values.some((value) => value.id === valueId),
         ) ||
-        (!remove && !hasValidRates(derivation, price))
+        (!remove && !hasValidRates(derivation, price, wastePercent, slopeFactor))
       ) {
         return { ...state, error: "The classification rates are invalid." };
       }
       const byId = ratesByValueId(classificationRates);
       const previous = byId.get(valueId);
-      const entry = remove ? undefined : canonicalRates(valueId, derivation, price);
+      const entry = remove
+        ? undefined
+        : canonicalRates(valueId, derivation, price, wastePercent, slopeFactor);
       if (
-        JSON.stringify(previous && canonicalRates(valueId, previous.derivation, previous.price)) ===
-        JSON.stringify(entry)
+        JSON.stringify(
+          previous &&
+            canonicalRates(
+              valueId,
+              previous.derivation,
+              previous.price,
+              previous.wastePercent,
+              previous.slopeFactor,
+            ),
+        ) === JSON.stringify(entry)
       ) {
         return { ...state, error: null };
       }
@@ -1531,6 +1547,8 @@ interface SessionContextValue extends SessionState {
     valueId: string,
     derivation: ClassificationValueDerivation | null,
     price: ClassificationValuePrice | null,
+    wastePercent?: number,
+    slopeFactor?: number,
   ) => boolean;
   addClassificationDimension: (id: string, name: string) => void;
   renameClassificationDimension: (id: string, name: string) => void;
@@ -1799,12 +1817,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const result = applyAction({ type: "APPLY_CLASSIFICATION_TEMPLATE", template, policy });
         return result.error === null && Boolean(result.session);
       },
-      setClassificationValueRates: (valueId, derivation, price) => {
+      setClassificationValueRates: (valueId, derivation, price, wastePercent, slopeFactor) => {
         const result = applyAction({
           type: "SET_CLASSIFICATION_VALUE_RATES",
           valueId,
           derivation,
           price,
+          wastePercent,
+          slopeFactor,
         });
         return result.error === null && Boolean(result.session);
       },
