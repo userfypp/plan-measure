@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   downloadSpreadsheet: vi.fn(),
   downloadDataJson: vi.fn(),
   downloadClassificationAssignmentsCsv: vi.fn(),
+  downloadCountItemsCsv: vi.fn(),
   setError: vi.fn(),
   updateSettings: vi.fn(),
 }));
@@ -34,6 +35,7 @@ vi.mock("../../services/csv", async (importOriginal) => {
     ...actual,
     downloadCsv: mocks.downloadCsv,
     downloadClassificationAssignmentsCsv: mocks.downloadClassificationAssignmentsCsv,
+    downloadCountItemsCsv: mocks.downloadCountItemsCsv,
   };
 });
 
@@ -143,6 +145,7 @@ const SELECT_LABELS = {
     options: {
       measurements: "Measurements",
       "classification-assignments": "Classification assignments",
+      "count-items": "Count items",
       takeoff: "Takeoff summary",
     } as Record<string, string>,
   },
@@ -955,6 +958,24 @@ describe("CSV summary bundles", () => {
       "classification-assignments",
     );
     expect(mocks.updateSettings).not.toHaveBeenCalled();
+  });
+
+  it("offers and exports Count items as CSV when counts exist", async () => {
+    const session = measuredFixture();
+    session.pages[1]!.measurements.push({
+      id: "count-1",
+      name: "Doors",
+      type: "count",
+      calibrationId: null,
+      points: [{ x: 10, y: 20 }],
+      itemNames: ["Entry"],
+      classificationValueIds: [],
+      visible: true,
+    });
+    renderDialog(session);
+    choose("csv-data", "count-items");
+    await act(async () => button("Export CSV")!.click());
+    expect(mocks.downloadCountItemsCsv).toHaveBeenCalledWith(session, ["1"]);
   });
 });
 

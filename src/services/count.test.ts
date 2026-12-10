@@ -8,6 +8,8 @@ import { createMeasurementViewModel } from "../features/measurements/measurement
 import { keyboardHitMeasurement } from "../features/viewer/keyboardGeometry";
 import { hasValidMeasurementPoints } from "../utils/geometry";
 import {
+  buildCountItemsCsv,
+  buildCountItemsTable,
   buildCsv,
   buildCsvInBatches,
   buildMeasurementTable,
@@ -377,5 +379,54 @@ describe("native item counts", () => {
     });
     expect(data.takeoff.projectTotals.count).toEqual({ kind: "value", value: 6 });
     expect(JSON.parse(buildDataJson(session)).schemaVersion).toBe(3);
+  });
+
+  it("exports Count item names in JSON, CSV, XLSX and ODS", async () => {
+    const session = countedSession();
+    const namedCount = session.pages[1]!.measurements[0] as CountMeasurement;
+    namedCount.itemNames = ["North wall", "", "Entry"];
+
+    const data = JSON.parse(buildDataJson(session));
+    expect(data.schemaVersion).toBe(7);
+    expect(data.pages[0].measurements[0].itemNames).toEqual(["North wall", "", "Entry"]);
+    expect(data.pages[1].measurements[0]).not.toHaveProperty("itemNames");
+
+    const table = buildCountItemsTable(session);
+    expect(table.headers).toEqual([
+      "pdf_name",
+      "page",
+      "page_label",
+      "measurement_id",
+      "measurement_name",
+      "measurement_visible",
+      "item_index",
+      "item_name",
+    ]);
+    expect(table.rows).toHaveLength(6);
+    expect(table.rows.slice(0, 3)).toEqual([
+      ["Count.pdf", 1, "", "socket", "Socket", "false", 1, "North wall"],
+      ["Count.pdf", 1, "", "socket", "Socket", "false", 2, ""],
+      ["Count.pdf", 1, "", "socket", "Socket", "false", 3, "Entry"],
+    ]);
+    expect(buildCountItemsCsv(session)).toContain("North wall");
+
+    for (const format of ["xlsx", "ods"] as const) {
+      const workbook = read(await buildSpreadsheet(format, session), { type: "array" });
+      expect(workbook.SheetNames).toContain("Count items");
+      const sheetRows = utils.sheet_to_json<(string | number)[]>(workbook.Sheets["Count items"]!, {
+        header: 1,
+      });
+      expect(sheetRows[1]).toEqual([
+        "Count.pdf",
+        1,
+        "",
+        "socket",
+        "Socket",
+        "false",
+        1,
+        "North wall",
+      ]);
+      expect(sheetRows[3]).toEqual(["Count.pdf", 1, "", "socket", "Socket", "false", 3, "Entry"]);
+    }
   });
 });

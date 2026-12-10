@@ -1,7 +1,9 @@
 import type { CsvExportSettings, CurrentSession } from "../types/domain";
 import {
   buildClassificationAssignmentsTable,
+  buildCountItemsTable,
   buildMeasurementTable,
+  hasNamedCountItems,
   type ExportTable,
 } from "./csv";
 import { downloadExportFile, exportFileName } from "./exportDownload";
@@ -67,11 +69,14 @@ export async function buildSpreadsheet(
 ): Promise<Uint8Array<ArrayBuffer>> {
   const measurements = buildMeasurementTable(session, pageLabels, settings);
   const assignments = buildClassificationAssignmentsTable(session, pageLabels);
-  const tables = [
+  const tables: (readonly [string, ExportTable])[] = [
     ["Measurements", measurements],
     ["Classification assignments", assignments],
+    ...(hasNamedCountItems(session)
+      ? ([["Count items", buildCountItemsTable(session, pageLabels)]] as const)
+      : []),
     ...additionalTables,
-  ] as const;
+  ];
   return buildSpreadsheetTables(format, tables);
 }
 

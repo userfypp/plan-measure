@@ -9,6 +9,7 @@ import type {
   SessionSettings,
 } from "../../types/domain";
 import { CLOUD_FILL_OPACITY, resolveCloudColor, withHexAlpha } from "../../utils/cloudColors";
+import { countItemName } from "../../utils/countItems";
 import { getMeasuringCalibration } from "../../utils/calibration";
 import { normalizeRotation } from "../../utils/coordinates";
 import { formatMeasurement } from "../../utils/format";
@@ -56,6 +57,7 @@ export interface AnnotatedPdfLabelPlan {
 export interface AnnotatedPdfMeasurementPlan {
   measurement: Measurement;
   label: AnnotatedPdfLabelPlan | null;
+  itemLabels: AnnotatedPdfLabelPlan[];
 }
 
 function averagePoint(points: readonly Point[]): Point {
@@ -256,7 +258,37 @@ export function planAnnotatedPdfMeasurements(
       }
     }
 
-    planned.push({ measurement, label });
+    const itemLabels: AnnotatedPdfLabelPlan[] = [];
+    if (settings.showLabels && measurement.type === "count" && measurement.itemNames?.length) {
+      const markerGap =
+        CANVAS_VISUAL_METRICS.countMarkerRadiusScreenPx +
+        CANVAS_VISUAL_METRICS.handleStrokeScreenPx +
+        2;
+      measurement.points.forEach((point, index) => {
+        const rawName = countItemName(measurement, index);
+        if (!rawName) return;
+        const text = winAnsiLabelText(rawName);
+        const dimensions = measureLabel(text);
+        const preferredX =
+          point.x + markerGap + dimensions.width > bounds.width
+            ? point.x - markerGap - dimensions.width
+            : point.x + markerGap;
+        const placement = {
+          x: Math.max(0, Math.min(preferredX, Math.max(0, bounds.width - dimensions.width))),
+          y: Math.max(
+            0,
+            Math.min(
+              point.y - dimensions.height / 2,
+              Math.max(0, bounds.height - dimensions.height),
+            ),
+          ),
+        };
+        occupied.insert({ ...placement, ...dimensions });
+        itemLabels.push({ text, placement, dimensions });
+      });
+    }
+
+    planned.push({ measurement, label, itemLabels });
   }
 
   return planned;
@@ -447,6 +479,9 @@ export async function createAnnotatedPdf(
     }
     for (const plan of plans) {
       if (plan.label) drawMeasurementLabel(outputPage, viewport, font, plan.label, pdfLib);
+      for (const itemLabel of plan.itemLabels) {
+        drawMeasurementLabel(outputPage, viewport, font, itemLabel, pdfLib);
+      }
     }
   }
 

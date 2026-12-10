@@ -673,4 +673,50 @@ describe("annotated PDF export", () => {
     click.mockRestore();
     timeout.mockRestore();
   });
+
+  it("plans and draws labels for named Count items and respects showLabels", async () => {
+    const session = sessionFixture();
+    session.pages[1]!.measurements = [
+      {
+        id: "count-1",
+        name: "Doors",
+        type: "count",
+        calibrationId: null,
+        points: [
+          { x: 50, y: 100 },
+          { x: 180, y: 100 },
+          { x: 590, y: 100 },
+        ],
+        itemNames: ["D-1", "", "D-3"],
+        classificationValueIds: [],
+        visible: true,
+      },
+    ];
+    const bounds = { width: 600, height: 400, rotation: 0 as const };
+    const measure = (text: string) => ({ width: text.length * 7 + 8, height: 18 });
+
+    const plans = planAnnotatedPdfMeasurements(
+      session.pages[1]!,
+      bounds,
+      session.settings,
+      measure,
+    );
+    expect(plans).toHaveLength(1);
+    expect(plans[0]!.itemLabels.map((item) => item.text)).toEqual(["D-1", "D-3"]);
+    // First item sits right of its marker; the item near the right edge flips to its left.
+    expect(plans[0]!.itemLabels[0]!.placement.x).toBeGreaterThan(50);
+    expect(plans[0]!.itemLabels[1]!.placement.x).toBeLessThan(590);
+
+    const hiddenLabels = planAnnotatedPdfMeasurements(
+      session.pages[1]!,
+      bounds,
+      { ...session.settings, showLabels: false },
+      measure,
+    );
+    expect(hiddenLabels[0]!.itemLabels).toEqual([]);
+
+    const source = await sourcePdf();
+    const bytes = await createAnnotatedPdf(session, sourceDocument(source));
+    expect(bytes.byteLength).toBeGreaterThan(source.byteLength);
+  });
 });

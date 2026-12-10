@@ -13,6 +13,7 @@ import {
   isValidPageCalibration,
   measurementResultsMm,
 } from "../utils/geometry";
+import { alignedCountItemNames } from "../utils/countItems";
 import { effectivePageLabel } from "../utils/pageLabels";
 import { downloadExportFile, exportFileName } from "./exportDownload";
 
@@ -173,7 +174,14 @@ export function buildDataJson(
         points: measurement.points.map(pointData),
         classificationValueIds: [...measurement.classificationValueIds],
         ...results,
-        ...(measurement.type === "count" ? { count: measurement.points.length } : {}),
+        ...(measurement.type === "count"
+          ? {
+              count: measurement.points.length,
+              ...(measurement.itemNames?.some(Boolean)
+                ? { itemNames: alignedCountItemNames(measurement) }
+                : {}),
+            }
+          : {}),
       };
     });
     return {
@@ -185,6 +193,12 @@ export function buildDataJson(
   });
 
   const hasRates = session.classificationRates.length > 0;
+  const hasCountItemNames = Object.values(session.pages).some((page) =>
+    page.measurements.some(
+      (measurement) =>
+        measurement.type === "count" && Boolean(measurement.itemNames?.some(Boolean)),
+    ),
+  );
   const classificationRates = session.classificationRates.map((rates) => {
     if (!valueDimensions.has(rates.valueId)) {
       throw new Error("JSON export has classification rates for a missing value.");
@@ -206,23 +220,25 @@ export function buildDataJson(
 
   return JSON.stringify(
     {
-      schemaVersion: hasRates
-        ? 6
-        : Object.values(session.pages).some((page) =>
-              page.measurements.some((measurement) => measurement.type === "cloud"),
-            )
-          ? 5
+      schemaVersion: hasCountItemNames
+        ? 7
+        : hasRates
+          ? 6
           : Object.values(session.pages).some((page) =>
-                page.measurements.some((measurement) => QUICK_SHAPE_TYPES.has(measurement.type)),
+                page.measurements.some((measurement) => measurement.type === "cloud"),
               )
-            ? 4
+            ? 5
             : Object.values(session.pages).some((page) =>
-                  page.measurements.some((measurement) => measurement.type === "count"),
+                  page.measurements.some((measurement) => QUICK_SHAPE_TYPES.has(measurement.type)),
                 )
-              ? 3
-              : takeoffSelection
-                ? 2
-                : 1,
+              ? 4
+              : Object.values(session.pages).some((page) =>
+                    page.measurements.some((measurement) => measurement.type === "count"),
+                  )
+                ? 3
+                : takeoffSelection
+                  ? 2
+                  : 1,
       pdf: {
         name: session.pdf.name,
         size: finiteNumber(session.pdf.size),

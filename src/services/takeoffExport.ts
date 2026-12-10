@@ -15,6 +15,7 @@ import {
 import {
   buildCsv,
   buildClassificationAssignmentsCsv,
+  buildCountItemsCsv,
   NoMeasurementsError,
   serializeExportTableCsv,
   type ExportCell,
@@ -196,17 +197,24 @@ export async function downloadCsvWithTakeoff(
   selection: TakeoffSelection,
   pageLabels: readonly string[] | null = null,
   settings?: CsvExportSettings,
-  dataset: "measurements" | "classification-assignments" = "measurements",
+  dataset: "measurements" | "classification-assignments" | "count-items" = "measurements",
 ): Promise<void> {
   const { project, breakdowns } = buildTakeoffTables(session, selection, pageLabels);
-  const primaryName = dataset === "measurements" ? "measurements" : "classifications";
+  const primaryName =
+    dataset === "measurements"
+      ? "measurements"
+      : dataset === "count-items"
+        ? "count-items"
+        : "classifications";
   const filename = exportFileName(session.pdf.name, primaryName, "zip");
   const contents = new Map<string, string>([
     [
       `${primaryName}.csv`,
       dataset === "measurements"
         ? buildCsv(session, pageLabels, settings)
-        : buildClassificationAssignmentsCsv(session, pageLabels),
+        : dataset === "count-items"
+          ? buildCountItemsCsv(session, pageLabels)
+          : buildClassificationAssignmentsCsv(session, pageLabels),
     ],
     ...(project.rows.length
       ? [["project-totals.csv", serializeExportTableCsv(project)] as const]
