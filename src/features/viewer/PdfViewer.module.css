@@ -157,6 +157,12 @@
   pointer-events: none;
 }
 
+.pdfDetailCanvas {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+
 .stage {
   position: absolute;
   inset: 0;
