@@ -14,6 +14,8 @@ interface SaveStatusIndicatorProps {
   store: SaveStatusStore;
   pending: boolean;
   canRetry: boolean;
+  linkedFileName?: string | null;
+  onSaveToFile?: () => void;
   onExport: () => void;
   onRetry: () => void;
   onReload: () => void;
@@ -23,6 +25,8 @@ export function SaveStatusIndicator({
   store,
   pending,
   canRetry,
+  linkedFileName = null,
+  onSaveToFile,
   onExport,
   onRetry,
   onReload,
@@ -95,6 +99,17 @@ export function SaveStatusIndicator({
           )}
         </div>
         <div className={styles.backup}>
+          {onSaveToFile && (
+            <Button
+              className={styles.action}
+              size="compact"
+              variant="secondary"
+              disabled={pending}
+              onClick={onSaveToFile}
+            >
+              {linkedFileName ? `Save to ${linkedFileName}` : "Save to file…"}
+            </Button>
+          )}
           <Button
             className={styles.action}
             size="compact"

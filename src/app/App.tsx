@@ -413,6 +413,7 @@ function PlanMeasureApp() {
     activePdf,
     savedProjects,
     activeProjectId,
+    linkedFileName,
     recoveryChecked,
     recoveryIssue,
     confirmDiscardRecovery,
@@ -1065,6 +1066,12 @@ function PlanMeasureApp() {
               store={saveStatusStore}
               pending={projectOperationPending}
               canRetry={canRetryAutosave}
+              linkedFileName={linkedFileName}
+              onSaveToFile={
+                linkedFileName !== null || "showSaveFilePicker" in window
+                  ? () => void exportProject(undefined, true)
+                  : undefined
+              }
               onExport={() => void exportProject()}
               onRetry={() => void retryAutosave()}
               onReload={() => setConfirmAutosaveReload(true)}
@@ -1650,7 +1657,14 @@ function PlanMeasureApp() {
                 setProjectLibraryOpen(false);
                 fileInputRef.current?.click();
               }}
-              onImportProject={() => projectFileInputRef.current?.click()}
+              onImportProject={(file, handle) => {
+                if (file) {
+                  setProjectLibraryOpen(false);
+                  void importProject(file, handle);
+                } else {
+                  projectFileInputRef.current?.click();
+                }
+              }}
               onExportProject={(projectId) => void exportProject(projectId)}
               onRequestDiscard={setPendingDiscardProjectId}
               onCancelDiscard={() => setPendingDiscardProjectId(null)}
