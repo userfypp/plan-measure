@@ -5,7 +5,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-8);
-  border: var(--border-width) solid var(--color-divider);
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
   font-family: var(--font-family-sans);
   font-size: var(--font-size-base);
@@ -61,18 +61,16 @@
 
 .secondary {
   color: var(--color-text-primary);
-  background-color: var(--color-surface-panel);
-  border-color: var(--color-divider);
+  background-color: var(--color-surface-field);
+  border-color: transparent;
 }
 
 .secondary:hover:not(:disabled):not([data-disabled="true"]) {
   background-color: var(--color-control-hover-surface);
-  border-color: var(--color-control-hover-border);
 }
 
 .secondary:active:not(:disabled):not([data-disabled="true"]) {
   background-color: var(--color-control-active-surface);
-  border-color: var(--color-control-active-border);
 }
 
 .ghost {
@@ -83,12 +81,10 @@
 
 .ghost:hover:not(:disabled):not([data-disabled="true"]) {
   background-color: var(--color-control-hover-surface);
-  border-color: var(--color-control-hover-border);
 }
 
 .ghost:active:not(:disabled):not([data-disabled="true"]) {
   background-color: var(--color-control-active-surface);
-  border-color: var(--color-control-active-border);
 }
 
 .danger {
@@ -109,20 +105,24 @@
 
 .dangerSecondary {
   color: var(--color-danger-semantic);
-  background-color: var(--color-surface-panel);
-  border-color: var(--color-danger-semantic);
+  background-color: transparent;
+  border-color: transparent;
 }
 
 .dangerSecondary:hover:not(:disabled):not([data-disabled="true"]) {
   color: var(--color-danger-hover-semantic);
   background-color: var(--color-danger-hover-surface);
-  border-color: var(--color-danger-hover-semantic);
 }
 
 .dangerSecondary:active:not(:disabled):not([data-disabled="true"]) {
   color: var(--color-danger-active-semantic);
   background-color: var(--color-danger-active-surface);
-  border-color: var(--color-danger-active-semantic);
+}
+
+.button:disabled,
+.button[data-disabled="true"] {
+  background-color: transparent;
+  border-color: transparent;
 }
 
 .content {

@@ -249,14 +249,12 @@
 
 .itemMove:hover:not(:disabled) {
   background: var(--color-control-hover-surface);
-  border-color: var(--color-control-hover-border);
   color: var(--color-text-primary);
 }
 
 .itemMove:active:not(:disabled),
 .itemMove[aria-expanded="true"] {
   background: var(--color-control-active-surface);
-  border-color: var(--color-control-active-border);
   color: var(--color-text-primary);
 }
 

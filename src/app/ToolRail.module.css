@@ -44,13 +44,11 @@
 }
 
 .toolButton:hover:not(:disabled):not([aria-disabled="true"]) {
-  border-color: var(--color-control-hover-border);
   background: var(--color-control-hover-surface);
   color: var(--color-text-primary);
 }
 
 .toolButton:active:not(:disabled):not([aria-disabled="true"]) {
-  border-color: var(--color-control-active-border);
   background: var(--color-control-active-surface);
   color: var(--color-text-primary);
 }
@@ -61,21 +59,18 @@
 }
 
 .toolButton.active {
-  border-color: var(--color-accent);
   background: var(--color-selection-surface);
   color: var(--color-accent);
 }
 
 .toolButton.active:hover:not([aria-disabled="true"]) {
-  border-color: var(--color-control-hover-border);
   background: var(--color-selection-surface);
-  color: var(--color-accent);
+  color: var(--color-accent-hover-semantic);
 }
 
 .toolButton.active:active:not([aria-disabled="true"]) {
-  border-color: var(--color-control-active-border);
   background: var(--color-selection-surface);
-  color: var(--color-accent);
+  color: var(--color-accent-active-semantic);
 }
 
 /* Same tokens as controlStates.disabledSurface (aria-disabled needs its own selector). */
@@ -84,8 +79,8 @@
 .toolButton.active:disabled,
 .toolButton.active[aria-disabled="true"] {
   cursor: not-allowed;
-  border-color: var(--color-divider);
-  background: var(--color-surface-panel);
+  border-color: transparent;
+  background: transparent;
   color: var(--color-text-disabled);
 }
 
@@ -140,33 +135,28 @@
 }
 
 .launcher:hover {
-  border-color: var(--color-control-hover-border);
   background: var(--color-control-hover-surface);
   color: var(--color-text-primary);
 }
 
 .launcher:active {
-  border-color: var(--color-control-active-border);
   background: var(--color-control-active-surface);
   color: var(--color-text-primary);
 }
 
 .launcher[aria-expanded="true"] {
-  border-color: var(--color-accent);
   background: var(--color-selection-surface);
   color: var(--color-accent);
 }
 
 .launcher[aria-expanded="true"]:hover {
-  border-color: var(--color-control-hover-border);
   background: var(--color-selection-surface);
-  color: var(--color-accent);
+  color: var(--color-accent-hover-semantic);
 }
 
 .launcher[aria-expanded="true"]:active {
-  border-color: var(--color-control-active-border);
   background: var(--color-selection-surface);
-  color: var(--color-accent);
+  color: var(--color-accent-active-semantic);
 }
 
 .launcher:focus-visible {

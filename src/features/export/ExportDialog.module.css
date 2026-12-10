@@ -145,13 +145,11 @@ dialog.dialog {
 }
 
 .tab:hover:not(:disabled):not([aria-selected="true"]) {
-  border-color: var(--color-control-hover-border);
   background: var(--color-control-hover-surface);
   color: var(--color-text-primary);
 }
 
 .tab:active:not(:disabled):not([aria-selected="true"]) {
-  border-color: var(--color-control-active-border);
   background: var(--color-control-active-surface);
 }
 

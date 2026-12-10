@@ -38,12 +38,7 @@
   background-color: var(--color-selection-surface);
 }
 
-/* The selection surface is lit at rest, so its header buttons keep the stronger border. */
-.root[data-selected] .header button:not(.toggle) {
-  border-color: var(--color-control-hover-border);
-}
-
-/* Buttons rest without an outline, in the header and the body; hover, press and focus add it. Submit buttons of a form keep theirs. */
+/* Buttons rest without an outline, in the header and the body; hover and press tint their surface. Submit buttons of a form keep theirs. */
 .root .header :where(button),
 .root .body :where(button:not([type="submit"])) {
   border-color: transparent;

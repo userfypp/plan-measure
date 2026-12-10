@@ -39,7 +39,7 @@
   /* Half a step: the glyph's own inset (about 2px at 18px) and the digit's side bearing add to this
      gap, which leaves the count about 6px from the glyph's ink. */
   gap: calc(var(--space-4) / 2);
-  border: var(--border-width) solid var(--color-divider);
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
   padding: 0
     calc((var(--control-height-compact) - var(--geometry-icon-size)) / 2 - var(--border-width));
@@ -67,36 +67,36 @@
 }
 
 .toolbarButton:hover:not(:disabled) {
-  border-color: var(--color-control-hover-border);
   background: var(--color-control-hover-surface);
   color: var(--color-text-primary);
 }
 
 .toolbarButton:active:not(:disabled),
 .toolbarButton[aria-expanded="true"] {
-  border-color: var(--color-control-active-border);
   background: var(--color-control-active-surface);
   color: var(--color-text-primary);
 }
 
 /* A filter or a grouping is applied: IconButton's pressed look, kept while open. */
 .toolbarButton.active {
-  border-color: var(--color-accent);
   background: var(--color-selection-surface);
   color: var(--color-accent);
 }
 
 .toolbarButton.active:hover:not(:disabled) {
-  border-color: var(--color-control-hover-border);
   background: var(--color-selection-surface);
-  color: var(--color-accent);
+  color: var(--color-accent-hover-semantic);
 }
 
 .toolbarButton.active:active:not(:disabled),
 .toolbarButton.active[aria-expanded="true"] {
-  border-color: var(--color-control-active-border);
   background: var(--color-selection-surface);
-  color: var(--color-accent);
+  color: var(--color-accent-active-semantic);
+}
+
+.toolbarButton:disabled {
+  background: transparent;
+  border-color: transparent;
 }
 
 .activeCount {

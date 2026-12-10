@@ -1,11 +1,11 @@
 /* Select-like trigger shared by the classification value pickers (assignment and measurement menu).
-   Compose it from the owning module; the open state follows Select (active border, same surface). */
+   Compose it from the owning module; the open state follows Select (active surface, borderless). */
 .trigger {
   composes: focusRing disabledSurface from global;
   min-width: 0;
   height: var(--control-height-compact);
   padding: 0 var(--space-8) 0 var(--space-12);
-  border: var(--border-width) solid var(--color-divider);
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
   background: var(--color-surface-field);
   color: var(--color-text-primary);
@@ -17,23 +17,19 @@
 }
 
 .trigger:hover:not(:disabled) {
-  border-color: var(--color-control-hover-border);
   background: var(--color-control-hover-surface);
 }
 
-.trigger:active:not(:disabled) {
-  border-color: var(--color-control-active-border);
+.trigger:active:not(:disabled),
+.trigger[aria-expanded="true"]:not(:disabled) {
   background: var(--color-control-active-surface);
 }
 
-.trigger[aria-expanded="true"]:not(:disabled) {
-  border-color: var(--color-control-active-border);
+.trigger:disabled {
+  border-color: transparent;
+  background: var(--color-surface-field);
 }
 
-.trigger[aria-expanded="true"]:hover:not(:disabled) {
-  border-color: var(--color-control-hover-border);
-}
-
-.trigger[aria-expanded="true"]:active:not(:disabled) {
-  border-color: var(--color-control-active-border);
+:global(:root[data-contrast="more"]) .trigger {
+  border-color: var(--color-field-border);
 }

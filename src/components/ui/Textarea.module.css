@@ -25,7 +25,7 @@
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-base);
   background-color: var(--color-surface-field);
-  border: var(--border-width) solid var(--color-field-border);
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
   transition: var(--transition-interactive);
 }
@@ -36,13 +36,20 @@
 }
 
 .control:hover:not(:disabled) {
-  border-color: var(--color-control-hover-border);
   background-color: var(--color-control-hover-surface);
 }
 
 .control:active:not(:disabled) {
-  border-color: var(--color-control-active-border);
   background-color: var(--color-control-active-surface);
+}
+
+.control:disabled {
+  border-color: transparent;
+  background-color: var(--color-surface-field);
+}
+
+:global(:root[data-contrast="more"]) .control {
+  border-color: var(--color-field-border);
 }
 
 .control[aria-invalid="true"]:not(:disabled) {

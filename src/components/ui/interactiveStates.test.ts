@@ -35,13 +35,15 @@ describe("shared interactive-state contract", () => {
     expect(globalCss).not.toMatch(/button[^{]*\*\s*\{[^}]*cursor:/s);
   });
 
-  it("keeps neutral Button hover and active states distinct through shared surface and border roles", () => {
+  it("keeps neutral Button hover and active states borderless through shared surface roles", () => {
     expect(buttonCss).toMatch(
-      /\.ghost:hover[^}]*background-color:\s*var\(--color-control-hover-surface\);[^}]*border-color:\s*var\(--color-control-hover-border\);/s,
+      /\.ghost:hover[^}]*background-color:\s*var\(--color-control-hover-surface\);/s,
     );
     expect(buttonCss).toMatch(
-      /\.ghost:active[^}]*background-color:\s*var\(--color-control-active-surface\);[^}]*border-color:\s*var\(--color-control-active-border\);/s,
+      /\.ghost:active[^}]*background-color:\s*var\(--color-control-active-surface\);/s,
     );
+    expect(buttonCss).not.toContain("--color-control-hover-border");
+    expect(buttonCss).not.toContain("--color-control-active-border");
   });
 
   it("keeps native select styling out of the global stylesheet now that every select is the custom Select", () => {
@@ -86,13 +88,18 @@ describe("shared interactive-state contract", () => {
     expect(settingsCss).not.toContain("appearanceGroup");
   });
 
-  it("preserves IconButton selected state while distinguishing selected hover and active", () => {
+  it("preserves IconButton selected state cleanly without hover or active borders", () => {
     expect(iconButtonCss).toMatch(
-      /\.button\.pressed:hover[^}]*background-color:\s*var\(--color-selection-surface\);[^}]*border-color:\s*var\(--color-control-hover-border\);/s,
+      /\.button\s*\{[^}]*border:\s*var\(--border-width\) solid transparent;/s,
     );
     expect(iconButtonCss).toMatch(
-      /\.button\.pressed:active[^}]*background-color:\s*var\(--color-selection-surface\);[^}]*border-color:\s*var\(--color-control-active-border\);/s,
+      /\.button\.pressed:hover[^}]*color:\s*var\(--color-accent-hover-semantic\);[^}]*background-color:\s*var\(--color-selection-surface\);/s,
     );
+    expect(iconButtonCss).toMatch(
+      /\.button\.pressed:active[^}]*color:\s*var\(--color-accent-active-semantic\);[^}]*background-color:\s*var\(--color-selection-surface\);/s,
+    );
+    expect(iconButtonCss).not.toContain("--color-control-hover-border");
+    expect(iconButtonCss).not.toContain("--color-control-active-border");
   });
 
   it("gives the primary IconButton the same accent states as the primary Button", () => {
@@ -152,10 +159,8 @@ describe("shared interactive-state contract", () => {
     );
   });
 
-  it("lights a disclosure's header buttons only under the pointer, not with the header", () => {
-    expect(disclosureCss).toMatch(
-      /\.root\[data-selected\] \.header button:not\(\.toggle\)\s*\{[^}]*border-color:\s*var\(--color-control-hover-border\);/s,
-    );
+  it("keeps disclosure header buttons borderless at rest and on header hover", () => {
+    expect(disclosureCss).not.toContain("--color-control-hover-border");
     expect(disclosureCss).not.toMatch(
       /\.header:hover\)[^{]*\.header button[^{]*\{[^}]*border-color/s,
     );
@@ -178,13 +183,17 @@ describe("shared interactive-state contract", () => {
     );
   });
 
-  it("gives Textarea the same state contract as Input", () => {
+  it("gives Textarea the same borderless state contract as Input and Select", () => {
     for (const css of [inputCss, textareaCss]) {
       expect(css).toMatch(/\.control\s*\{[^}]*composes:[^;]*\bfocusRing\b[^;]*from global/s);
       expect(css).toContain(".control:hover:not(:disabled)");
       expect(css).toContain(".control:active:not(:disabled)");
       expect(css).toContain('.control[aria-invalid="true"]:not(:disabled)');
+      expect(css).not.toContain("--color-control-hover-border");
+      expect(css).not.toContain("--color-control-active-border");
     }
+    expect(selectCss).not.toContain("--color-control-hover-border");
+    expect(selectCss).not.toContain("--color-control-active-border");
     expect(textareaCss).toMatch(/resize:\s*vertical/);
   });
 

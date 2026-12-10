@@ -97,12 +97,10 @@
 }
 
 .measurementNameTrigger:hover {
-  border-color: var(--color-control-hover-border);
   background: var(--color-control-hover-surface);
 }
 
 .measurementNameTrigger:active {
-  border-color: var(--color-control-active-border);
   background: var(--color-control-active-surface);
 }
 
@@ -222,22 +220,22 @@
   .selectionIconButton:hover:not(:disabled):not([data-disabled="true"]):not(
     [aria-disabled="true"]
   ) {
-  border-color: var(--color-control-hover-border);
   background: var(--color-control-hover-surface);
+  color: var(--color-text-primary);
 }
 
 .toolbar
   .selectionIconButton:active:not(:disabled):not([data-disabled="true"]):not(
     [aria-disabled="true"]
   ) {
-  border-color: var(--color-control-active-border);
   background: var(--color-control-active-surface);
+  color: var(--color-text-primary);
 }
 
 .toolbar .selectionIconButton[aria-pressed="true"],
 .toolbar .selectionIconButton[aria-expanded="true"] {
-  border-color: var(--color-accent);
   background: var(--color-selection-surface);
+  color: var(--color-accent);
 }
 
 /* The accent Save keeps its IconButton look but follows the toolbar's control size. */
@@ -267,13 +265,11 @@
 }
 
 .toolbar .selectionDanger:hover:not(:disabled) {
-  border-color: var(--color-danger-hover-semantic);
   background: var(--color-danger-hover-surface);
   color: var(--color-danger-hover-semantic);
 }
 
 .toolbar .selectionDanger:active:not(:disabled) {
-  border-color: var(--color-danger-active-semantic);
   background: var(--color-danger-active-surface);
   color: var(--color-danger-active-semantic);
 }

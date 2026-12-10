@@ -396,11 +396,11 @@ describe("measurement grouping surfaces", () => {
     );
     // Icon-only triggers with IconButton geometry; an applied filter or grouping looks pressed.
     expect(measurementPanelCss).toMatch(
-      /\.toolbarButton\s*\{[^}]*min-width:\s*var\(--control-height-compact\);[^}]*min-height:\s*var\(--control-height-compact\);[^}]*border:\s*var\(--border-width\) solid var\(--color-divider\);[^}]*background:\s*transparent;/s,
+      /\.toolbarButton\s*\{[^}]*min-width:\s*var\(--control-height-compact\);[^}]*min-height:\s*var\(--control-height-compact\);[^}]*border:\s*var\(--border-width\) solid transparent;[^}]*background:\s*transparent;/s,
     );
     expect(measurementPanelCss).not.toContain(".toolbarButton::after");
     expect(measurementPanelCss).toMatch(
-      /\.toolbarButton\.active\s*\{[^}]*border-color:\s*var\(--color-accent\);[^}]*background:\s*var\(--color-selection-surface\);[^}]*color:\s*var\(--color-accent\);/s,
+      /\.toolbarButton\.active\s*\{[^}]*background:\s*var\(--color-selection-surface\);[^}]*color:\s*var\(--color-accent\);/s,
     );
     // One toolbar row at every sidebar width: no wrap rule, no truncated trigger text.
     expect(measurementPanelCss).not.toMatch(
