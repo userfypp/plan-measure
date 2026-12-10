@@ -889,7 +889,7 @@ describe("JSON identifier namespaces", () => {
 });
 
 describe("JSON schema version precedence", () => {
-  const features = [2, 3, 4, 5, 6] as const;
+  const features = [2, 3, 4, 5, 6, 7] as const;
   type Feature = (typeof features)[number];
   const point = (x: number, y: number) => ({ x, y });
 
@@ -926,6 +926,14 @@ describe("JSON schema version precedence", () => {
         calibrationId: null,
         points: [point(0, 0), point(4, 0), point(0, 2)],
       },
+      7: {
+        ...base,
+        id: "named-count",
+        type: "count",
+        calibrationId: null,
+        points: [point(1, 1), point(2, 2)],
+        itemNames: ["Door A"],
+      },
     };
     page.measurements = active.flatMap((feature) => kinds[feature] ?? []);
     if (active.includes(6)) {
@@ -946,22 +954,26 @@ describe("JSON schema version precedence", () => {
 
   it("is 1 without any versioned feature and the feature's own version when alone", () => {
     expect(version([])).toBe(1);
-    expect(features.map((feature) => version([feature]))).toEqual([2, 3, 4, 5, 6]);
+    expect(features.map((feature) => version([feature]))).toEqual([2, 3, 4, 5, 6, 7]);
   });
 
-  // Doc: 2 Takeoff, 3 Count, 4 rectangle/ellipse, 5 cloud, 6 rates; the highest applicable wins.
+  // Doc: 2 Takeoff, 3 Count, 4 rectangle/ellipse, 5 cloud, 6 rates, 7 named Count items; highest wins.
   it.each([
     [[2, 3], 3],
     [[2, 4], 4],
     [[2, 5], 5],
     [[2, 6], 6],
+    [[2, 7], 7],
     [[3, 4], 4],
     [[3, 5], 5],
     [[3, 6], 6],
+    [[3, 7], 7],
     [[4, 5], 5],
     [[4, 6], 6],
     [[5, 6], 6],
+    [[6, 7], 7],
     [[2, 3, 4, 5, 6], 6],
+    [[2, 3, 4, 5, 6, 7], 7],
   ] as const)("uses the highest version when features %j combine", (active, expected) => {
     expect(version(active)).toBe(expected);
   });

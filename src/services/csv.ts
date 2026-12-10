@@ -27,6 +27,7 @@ import {
   practicalScaleRatioDenominator,
   scaleRatioDenominatorFromMillimetresPerPageUnit,
 } from "../utils/pdfUnits";
+import { countItemName } from "../utils/countItems";
 import { effectivePageLabel } from "../utils/pageLabels";
 import {
   fromMillimetres,
@@ -1045,4 +1046,94 @@ export function downloadClassificationAssignmentsCsv(
 ): void {
   const csv = buildClassificationAssignmentsCsv(session, pageLabels);
   downloadCsvFile(csv, exportFileName(session.pdf.name, "classifications", "csv"));
+}
+
+const COUNT_ITEM_HEADERS = [
+  "pdf_name",
+  "page",
+  "page_label",
+  "measurement_id",
+  "measurement_name",
+  "measurement_visible",
+  "item_index",
+  "item_name",
+] as const;
+
+const COUNT_ITEM_COLUMN_TYPES: readonly CsvColumnType[] = [
+  "text",
+  "number",
+  "text",
+  "text",
+  "text",
+  "text",
+  "number",
+  "text",
+];
+
+export function hasCountMeasurements(session: CurrentSession): boolean {
+  return Object.values(session.pages).some((page) =>
+    page.measurements.some((measurement) => measurement.type === "count"),
+  );
+}
+
+export function hasNamedCountItems(session: CurrentSession): boolean {
+  return Object.values(session.pages).some((page) =>
+    page.measurements.some(
+      (measurement) =>
+        measurement.type === "count" && Boolean(measurement.itemNames?.some(Boolean)),
+    ),
+  );
+}
+
+export function buildCountItemsTable(
+  session: CurrentSession,
+  pageLabels: readonly string[] | null = null,
+): ExportTable {
+  const rows: (string | number)[][] = [];
+  let measurementCount = 0;
+
+  for (let pageNumber = 1; pageNumber <= session.pageCount; pageNumber += 1) {
+    const page = session.pages[pageNumber];
+    if (!page) continue;
+    const label = effectivePageLabel(pageNumber, session.pageLabelOverrides, pageLabels);
+    for (const measurement of page.measurements) {
+      measurementCount += 1;
+      if (measurement.type !== "count") continue;
+      for (let index = 0; index < measurement.points.length; index += 1) {
+        rows.push([
+          session.pdf.name,
+          pageNumber,
+          label,
+          measurement.id,
+          measurement.name,
+          String(measurement.visible),
+          index + 1,
+          countItemName(measurement, index),
+        ]);
+      }
+    }
+  }
+
+  if (measurementCount === 0) throw new NoMeasurementsError();
+  return {
+    headers: [...COUNT_ITEM_HEADERS],
+    columnTypes: [...COUNT_ITEM_COLUMN_TYPES],
+    rows,
+  };
+}
+
+export function buildCountItemsCsv(
+  session: CurrentSession,
+  pageLabels: readonly string[] | null = null,
+): string {
+  const table = buildCountItemsTable(session, pageLabels);
+  return serializeCsv(table.headers, table.columnTypes, table.rows);
+}
+
+export function downloadCountItemsCsv(
+  session: CurrentSession,
+  pageLabels: readonly string[] | null = null,
+): void {
+  const csv = buildCountItemsCsv(session, pageLabels);
+  downloadCsvFile(csv, exportFileName(session.pdf.name, "count-items", "csv"));
 }

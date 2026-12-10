@@ -6,9 +6,11 @@ import type { CsvExportSettings, CurrentSession } from "../../types/domain";
 import {
   createCsvExportSettingsPreset,
   downloadClassificationAssignmentsCsv,
+  downloadCountItemsCsv,
   downloadCsv,
   downloadCsvInBatches,
   getCsvColumnDescriptors,
+  hasCountMeasurements,
   normalizeCsvExportSettings,
   setCsvColumnEnabled,
   type CsvColumnDescriptor,
@@ -60,12 +62,12 @@ const EXPORT_LABELS: Record<ExportFormat, string> = {
   json: "Export JSON",
   "annotated-pdf": "Export PDF",
 };
-type CsvDataset = "measurements" | "classification-assignments" | "takeoff";
+type CsvDataset = "measurements" | "classification-assignments" | "count-items" | "takeoff";
 
 const HELP = {
   format:
     "CSV, Excel and OpenDocument export tables for spreadsheets. JSON keeps all the data for other tools. Annotated PDF draws the visible measurements on the original plan.",
-  data: "Measurements: one row per measurement. Classification assignments: one row per assigned classification value (CSV only). Takeoff summary: quantity totals instead of measurement rows.",
+  data: "Measurements: one row per measurement. Classification assignments and Count items: separate CSV tables linked by measurement ID. Takeoff summary: quantity totals instead of measurement rows.",
   columns:
     "Choose the columns of the measurement table. Required columns identify each row and its units, so they cannot be turned off.",
   summaries:
@@ -215,12 +217,16 @@ export function ExportDialog({
           selection,
           pageLabels,
           draft,
-          dataset === "classification-assignments" ? "classification-assignments" : "measurements",
+          dataset === "classification-assignments" || dataset === "count-items"
+            ? dataset
+            : "measurements",
         );
         if (dataset === "measurements")
           updateSettings({ csvExport: normalizeCsvExportSettings(session, draft) });
       } else if (dataset === "classification-assignments") {
         downloadClassificationAssignmentsCsv(session, pageLabels);
+      } else if (dataset === "count-items") {
+        downloadCountItemsCsv(session, pageLabels);
       } else {
         if (
           Object.values(session.pages).reduce(
@@ -355,7 +361,8 @@ export function ExportDialog({
                     id={datasetId}
                     label="Data"
                     value={
-                      isWorkbook && dataset === "classification-assignments"
+                      isWorkbook &&
+                      (dataset === "classification-assignments" || dataset === "count-items")
                         ? "measurements"
                         : dataset
                     }
@@ -370,6 +377,14 @@ export function ExportDialog({
                               value: "classification-assignments" as const,
                               label: "Classification assignments",
                             },
+                            ...(hasCountMeasurements(session)
+                              ? [
+                                  {
+                                    value: "count-items" as const,
+                                    label: "Count items",
+                                  },
+                                ]
+                              : []),
                           ]
                         : []),
                       { value: "takeoff", label: "Takeoff summary" },

@@ -92,13 +92,13 @@ Older data is migrated when possible. If repair is required, autosave stays paus
 
 ## Exports
 
-| Format         | Contents                                                                                                                                        |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| CSV            | Measurements from all pages, including hidden ones, or classification assignments linked by `measurement_id`.                                   |
-| XLSX / ODS     | Both datasets in separate sheets; quantities are numeric cells.                                                                                 |
-| JSON           | All pages, geometry, scales, and classifications, including hidden measurements and archived entries. No PDF; see the [schema](export-json.md). |
-| Annotated PDF  | Original pages with visible measurements; labels follow the Labels setting. The source PDF is unchanged.                                        |
-| `.planmeasure` | PDF and editable project data, via **Projects → Export**.                                                                                       |
+| Format         | Contents                                                                                                                                                           |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| CSV            | Measurements from all pages, including hidden ones, classification assignments, or Count items linked by `measurement_id`.                                         |
+| XLSX / ODS     | Measurements and classification assignments in separate sheets (plus Count items when any count item is named); quantities are numeric cells.                      |
+| JSON           | All pages, geometry, scales, and classifications, including hidden measurements, archived entries, and Count item names. No PDF; see the [schema](export-json.md). |
+| Annotated PDF  | Original pages with visible measurements; labels (including named Count items) follow the Labels setting. The source PDF is unchanged.                             |
+| `.planmeasure` | PDF and editable project data, via **Projects → Export**.                                                                                                          |
 
 **Takeoff summaries:** select project totals, page/type breakdowns, or classification dimensions in Export. Use **Data → Takeoff summary** for a standalone CSV/XLSX/ODS; otherwise add them to the dataset. CSV bundles separate files in a ZIP; workbooks add sheets. Summaries include hidden measurements, excluded counts and quantity statuses. JSON uses mm/mm²/mm³; other formats use display units (decimal feet for ft-in). Derived area follows the area unit, derived volume uses cubic linear units (`volume_unit`), and cost is in the project `currency`; their columns (`derived_area`, `derived_volume`, `cost` and their statuses) come last and are blank when not applicable.
 
