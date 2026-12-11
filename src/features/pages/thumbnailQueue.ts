@@ -59,7 +59,7 @@ export function thumbnailFromRaster(source: HTMLCanvasElement, dpr: number) {
     return null;
   }
   context.imageSmoothingEnabled = true;
-  context.imageSmoothingQuality = "high";
+  context.imageSmoothingQuality = "medium";
   context.drawImage(source, 0, 0, canvas.width, canvas.height);
   return canvas;
 }

@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useId,
@@ -39,7 +40,25 @@ interface PageBrowserProps {
 }
 // Keep even an unusually tall viewport's visible rows and margin inside both cache limits.
 const MAX_LIST_HEIGHT = (MAX_THUMBNAIL_WINDOW - PAGE_OVERSCAN * 2 - 1) * PAGE_ROW_HEIGHT;
-function Thumbnail({ number, source }: { number: number; source?: HTMLCanvasElement }) {
+
+function sameThumbnailMap(
+  left: ReadonlyMap<number, HTMLCanvasElement>,
+  right: ReadonlyMap<number, HTMLCanvasElement>,
+): boolean {
+  if (left.size !== right.size) return false;
+  for (const [page, canvas] of left) {
+    if (right.get(page) !== canvas) return false;
+  }
+  return true;
+}
+
+const Thumbnail = memo(function Thumbnail({
+  number,
+  source,
+}: {
+  number: number;
+  source?: HTMLCanvasElement;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -61,7 +80,7 @@ function Thumbnail({ number, source }: { number: number; source?: HTMLCanvasElem
       )}
     </span>
   );
-}
+});
 export function PageBrowser({
   document,
   labels,
@@ -113,9 +132,28 @@ export function PageBrowser({
   const prioritizedPages = useMemo(
     () => [
       ...pages.slice(range.first, range.last),
-      ...mountedPages.filter((number) => !pages.slice(range.first, range.last).includes(number)),
+      ...pages.slice(range.start, range.first),
+      ...pages.slice(range.last, range.end),
     ],
-    [mountedPages, pages, range.first, range.last],
+    [pages, range.end, range.first, range.last, range.start],
+  );
+  const updateGeometry = useCallback(
+    (top: number, height: number) => {
+      setGeometry((current) => {
+        const prevWindow = pageWindow(pages.length, current.top, current.height);
+        const nextWindow = pageWindow(pages.length, top, height);
+        if (
+          prevWindow.start === nextWindow.start &&
+          prevWindow.end === nextWindow.end &&
+          prevWindow.first === nextWindow.first &&
+          prevWindow.last === nextWindow.last
+        ) {
+          return current;
+        }
+        return { top, height };
+      });
+    },
+    [pages.length],
   );
 
   useEffect(() => {
@@ -127,7 +165,13 @@ export function PageBrowser({
         // Keep wanted previews the most recent in the cache, but offer every cached one: rows
         // can mount before the wanted window catches up with the list's geometry.
         for (const number of wantedRef.current) queue.get(number);
-        setPreviews({ thumbnails: queue.cached(), deferred: queue.deferred });
+        const nextThumbnails = queue.cached();
+        const nextDeferred = queue.deferred;
+        setPreviews((current) =>
+          current.deferred === nextDeferred && sameThumbnailMap(current.thumbnails, nextThumbnails)
+            ? current
+            : { thumbnails: nextThumbnails, deferred: nextDeferred },
+        );
       },
       fileBytes,
     );
@@ -143,18 +187,21 @@ export function PageBrowser({
     queueRef.current?.setWindow(prioritizedPages);
   }, [prioritizedPages]);
 
-  const reveal = useCallback((index: number) => {
-    const list = listRef.current;
-    if (!list || index < 0) return;
-    const top = index * PAGE_ROW_HEIGHT;
-    // The bottom padding sits under the floating dock, so it does not count as visible.
-    const visible = list.clientHeight - (parseFloat(getComputedStyle(list).paddingBottom) || 0);
-    if (top < list.scrollTop) list.scrollTop = top;
-    else if (top + PAGE_ROW_HEIGHT > list.scrollTop + visible) {
-      list.scrollTop = Math.max(0, top + PAGE_ROW_HEIGHT - visible);
-    }
-    setGeometry({ top: list.scrollTop, height: list.clientHeight || 320 });
-  }, []);
+  const reveal = useCallback(
+    (index: number) => {
+      const list = listRef.current;
+      if (!list || index < 0) return;
+      const top = index * PAGE_ROW_HEIGHT;
+      // The bottom padding sits under the floating dock, so it does not count as visible.
+      const visible = list.clientHeight - (parseFloat(getComputedStyle(list).paddingBottom) || 0);
+      if (top < list.scrollTop) list.scrollTop = top;
+      else if (top + PAGE_ROW_HEIGHT > list.scrollTop + visible) {
+        list.scrollTop = Math.max(0, top + PAGE_ROW_HEIGHT - visible);
+      }
+      updateGeometry(list.scrollTop, list.clientHeight || 320);
+    },
+    [updateGeometry],
+  );
   useLayoutEffect(() => {
     reveal(pages.indexOf(currentPage));
   }, [currentPage, pages, reveal]);
@@ -162,12 +209,12 @@ export function PageBrowser({
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list) return;
-    const update = () => setGeometry({ top: list.scrollTop, height: list.clientHeight || 320 });
+    const update = () => updateGeometry(list.scrollTop, list.clientHeight || 320);
     const observer = new ResizeObserver(update);
     observer.observe(list);
     update();
     return () => observer.disconnect();
-  }, [empty]);
+  }, [empty, updateGeometry]);
   useEffect(() => {
     searchRef.current?.focus({ preventScroll: true });
     const outside = (event: PointerEvent) => {
@@ -374,10 +421,7 @@ export function PageBrowser({
           }}
           onKeyDown={listKey}
           onScroll={(event) =>
-            setGeometry({
-              top: event.currentTarget.scrollTop,
-              height: event.currentTarget.clientHeight || 320,
-            })
+            updateGeometry(event.currentTarget.scrollTop, event.currentTarget.clientHeight || 320)
           }
         >
           <div style={{ height: pages.length * PAGE_ROW_HEIGHT, position: "relative" }}>
