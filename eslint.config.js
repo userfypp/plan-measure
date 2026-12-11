@@ -5,7 +5,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig([
-  globalIgnores(["dist", "coverage"]),
+  globalIgnores(["dist", "coverage", "src-tauri/target", "src-tauri/gen"]),
   {
     // Node scripts (CI and release automation, sample PDF and performance tooling) get the same
     // baseline checks as the app.

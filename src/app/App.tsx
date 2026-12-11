@@ -1101,7 +1101,9 @@ function PlanMeasureApp() {
               canRetry={canRetryAutosave}
               linkedFileName={linkedFileName}
               onSaveToFile={
-                linkedFileName !== null || "showSaveFilePicker" in window
+                linkedFileName !== null ||
+                "showSaveFilePicker" in window ||
+                "__TAURI_INTERNALS__" in window
                   ? () => void exportProject(undefined, true)
                   : undefined
               }

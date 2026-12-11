@@ -14,6 +14,7 @@ type MockWindow = Window & {
   showOpenFilePicker?: ReturnType<typeof vi.fn>;
   showSaveFilePicker?: ReturnType<typeof vi.fn>;
   launchQueue?: { setConsumer: ReturnType<typeof vi.fn> };
+  __TAURI_INTERNALS__?: { invoke: ReturnType<typeof vi.fn> };
 };
 
 function makeHandle(
@@ -44,6 +45,7 @@ describe("platformFile adapter", () => {
     delete win.showOpenFilePicker;
     delete win.showSaveFilePicker;
     delete win.launchQueue;
+    delete win.__TAURI_INTERNALS__;
   });
 
   it("detects File System Access API support cleanly", () => {
@@ -121,5 +123,51 @@ describe("platformFile adapter", () => {
     const pdfHandle = makeHandle("floor.pdf", pdfFile);
     consumer!({ files: [pdfHandle] });
     await vi.waitFor(() => expect(onPdf).toHaveBeenCalledWith(pdfFile));
+  });
+
+  it("uses Tauri IPC for open, save, save-as, and OS file launches when available", async () => {
+    const invoke = vi.fn(async (cmd: string) => {
+      if (cmd === "open_project_file") {
+        return { path: "/plans/site.planmeasure", name: "site.planmeasure" };
+      }
+      if (cmd === "pick_save_project_path") {
+        return { path: "/plans/saved.planmeasure", name: "saved.planmeasure" };
+      }
+      if (cmd === "read_allowed_file") {
+        return new TextEncoder().encode("PLANMEASURE1").buffer;
+      }
+      if (cmd === "take_launched_file") {
+        return { path: "/plans/launched.pdf", name: "launched.pdf" };
+      }
+      return undefined;
+    });
+    win.__TAURI_INTERNALS__ = { invoke };
+
+    expect(supportsDirectFileOpen()).toBe(true);
+    expect(supportsDirectFileSave()).toBe(true);
+
+    const opened = await openDirectProjectFile();
+    expect(opened?.file.name).toBe("site.planmeasure");
+    expect(opened?.handle.name).toBe("site.planmeasure");
+    expect(await opened?.file.text()).toBe("PLANMEASURE1");
+
+    const saved = await saveDirectProjectFile(new Blob(["updated"]), "site.planmeasure", null);
+    expect(saved?.name).toBe("saved.planmeasure");
+    expect(invoke).toHaveBeenCalledWith("pick_save_project_path", {
+      suggestedName: "site.planmeasure",
+    });
+    expect(invoke).toHaveBeenCalledWith(
+      "write_allowed_file",
+      expect.any(Uint8Array),
+      expect.objectContaining({
+        headers: { "x-file-path": encodeURIComponent("/plans/saved.planmeasure") },
+      }),
+    );
+
+    const onProject = vi.fn();
+    const onPdf = vi.fn();
+    expect(installLaunchQueueConsumer(onProject, onPdf)).toBe(true);
+    await vi.waitFor(() => expect(onPdf).toHaveBeenCalledOnce());
+    expect(onPdf.mock.calls[0]?.[0]?.name).toBe("launched.pdf");
   });
 });

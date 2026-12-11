@@ -133,7 +133,10 @@ export function ProjectLibraryDialog({
         size="compact"
         disabled={opening}
         onClick={() => {
-          if (typeof window !== "undefined" && "showOpenFilePicker" in window) {
+          if (
+            typeof window !== "undefined" &&
+            ("showOpenFilePicker" in window || "__TAURI_INTERNALS__" in window)
+          ) {
             void import("../services/platformFile")
               .then(({ openDirectProjectFile }) => openDirectProjectFile())
               .then((opened) => {
