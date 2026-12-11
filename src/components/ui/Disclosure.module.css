@@ -44,10 +44,10 @@
   display: flex;
   flex: 1 1 auto;
   min-width: 0;
-  min-height: var(--target-current);
+  min-height: var(--control-height-compact);
   align-items: center;
   gap: var(--space-8);
-  padding: var(--space-4) var(--space-8);
+  padding: 0 var(--space-8);
   color: var(--color-text-primary);
   background: transparent;
   border: 0;
@@ -133,7 +133,7 @@
 .body {
   display: grid;
   gap: var(--space-8);
-  padding: 0 var(--space-8) var(--space-8);
+  padding: 0 var(--space-4) var(--space-4);
 }
 
 .body[data-flush] {

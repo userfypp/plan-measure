@@ -882,7 +882,7 @@ describe("App Takeoff source navigation", () => {
   });
   it("preserves a pending drawing when source navigation is attempted", async () => {
     await renderApp(sourceSession());
-    act(() => buttonByLabel("Show measurements in Project totals").click());
+    act(() => buttonByLabel("Inspect excluded measurements").click());
     act(() => buttonByText("Start pending drawing").click());
     expect(buttonByLabel("Open Hidden source on page 2").disabled).toBe(true);
     act(() => buttonByLabel("Open Hidden source on page 2").click());

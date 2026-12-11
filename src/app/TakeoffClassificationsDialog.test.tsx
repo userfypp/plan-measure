@@ -145,6 +145,7 @@ describe("TakeoffClassificationsDialog", () => {
     expect(container.textContent).toContain("Total area");
     expect(container.textContent).toContain("Estimated cost");
     expect(container.textContent).toContain("Distribution by Cost");
+    expect(container.textContent).toContain("Share");
 
     const livingToggle = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
       (button) => button.textContent?.includes("Living"),
@@ -157,6 +158,40 @@ describe("TakeoffClassificationsDialog", () => {
     act(() => sourceButton.click());
     expect(props.onClose).toHaveBeenCalledOnce();
     expect(props.onOpenMeasurement).toHaveBeenCalledWith(1, "m-1");
+  });
+
+  it("supports switching between Classification, Page, and Type breakdowns in Takeoff", () => {
+    const props = createProps();
+    act(() => root.render(<TakeoffClassificationsDialog {...props} />));
+
+    const groupByTrigger = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Group takeoff by"]',
+    )!;
+    expect(groupByTrigger.textContent).toBe("Classification");
+    act(() => groupByTrigger.click());
+    const typeOption = Array.from(
+      document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
+    ).find((option) => option.textContent === "Type")!;
+    act(() => typeOption.click());
+    expect(container.textContent).toContain("Rectangle");
+    expect(container.textContent).toContain("Line");
+  });
+
+  it("falls back to Page grouping when the last classification dimension is removed", () => {
+    const props = createProps();
+    act(() => root.render(<TakeoffClassificationsDialog {...props} />));
+    expect(
+      container.querySelector<HTMLButtonElement>('button[aria-label="Group takeoff by"]')!
+        .textContent,
+    ).toBe("Classification");
+
+    act(() =>
+      root.render(<TakeoffClassificationsDialog {...props} catalog={{ dimensions: [] }} />),
+    );
+    expect(
+      container.querySelector<HTMLButtonElement>('button[aria-label="Group takeoff by"]')!
+        .textContent,
+    ).toBe("Page");
   });
 
   it("switches tabs cleanly and supports dimension/value creation in Classifications", () => {

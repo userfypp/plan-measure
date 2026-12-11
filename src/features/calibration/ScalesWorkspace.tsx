@@ -648,14 +648,6 @@ export function ScalesWorkspace({
             {spatialDisabledReason}
           </p>
         )}
-
-        {page.calibrations.length > 0 && (
-          <p className={styles.note}>
-            {page.calibrations.length > 1
-              ? "Before drawing, switch the active scale from the Viewer Dock. Changing it does not relink measurements."
-              : "Changing the active scale does not relink measurements."}
-          </p>
-        )}
       </div>
 
       <Suspense fallback={null}>

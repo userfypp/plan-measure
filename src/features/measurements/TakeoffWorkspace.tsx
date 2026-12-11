@@ -1,14 +1,11 @@
 import { memo, useId, useMemo, useState } from "react";
 import { useNumberFormatKey } from "../../utils/appPreferences";
 import {
-  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  Disclosure,
   ExpandIcon,
   EyeIcon,
   IconButton,
-  Select,
 } from "../../components/ui";
 import type {
   AreaDisplay,
@@ -28,7 +25,6 @@ import {
 import {
   createMeasurementTotals,
   type MeasurementTotalGroup,
-  type MeasurementTotalsGrouping,
   type TotalQuantity,
   type TakeoffMeasurementSource,
   type TakeoffExclusionReason,
@@ -36,8 +32,6 @@ import {
 import { measurementPathSpecs } from "../../utils/geometry";
 import { ToolIcon } from "../viewer/ToolIcon";
 import styles from "./TakeoffWorkspace.module.css";
-
-type Breakdown = Exclude<MeasurementTotalsGrouping, "overall"> | "none";
 
 export interface TakeoffWorkspaceProps {
   pages: Readonly<Record<number, PageState>>;
@@ -71,7 +65,6 @@ interface QuantityRow {
   format: (value: number) => string;
 }
 
-/** What was measured, in the order the workspace has always read it. */
 function geometryRows(group: MeasurementTotalGroup, formats: QuantityFormats): QuantityRow[] {
   const { displayUnit, decimalPlaces, areaDisplay } = formats;
   const linear = (value: number) => formatLinearValue(value, displayUnit, decimalPlaces);
@@ -91,7 +84,6 @@ function geometryRows(group: MeasurementTotalGroup, formats: QuantityFormats): Q
   ];
 }
 
-/** What the classification rates add to it: derived quantities and the cost. */
 function computedRows(group: MeasurementTotalGroup, formats: QuantityFormats): QuantityRow[] {
   const { displayUnit, decimalPlaces, areaDisplay, currency } = formats;
   return [
@@ -112,14 +104,6 @@ function computedRows(group: MeasurementTotalGroup, formats: QuantityFormats): Q
 const shown = (rows: readonly QuantityRow[]) =>
   rows.filter((row) => row.quantity.kind !== "absent");
 
-/** The first row that has a figure, as the text of a closed row. */
-function headline(rows: readonly QuantityRow[]): string | undefined {
-  for (const { quantity, format } of rows) {
-    if (quantity.kind === "value") return format(quantity.value);
-  }
-  return undefined;
-}
-
 function Quantity({ row }: { row: QuantityRow }) {
   const { label, quantity, format } = row;
   if (quantity.kind === "absent") return null;
@@ -132,17 +116,11 @@ function Quantity({ row }: { row: QuantityRow }) {
   );
 }
 
-function Quantities({
-  rows,
-  summary = false,
-}: {
-  rows: readonly QuantityRow[];
-  summary?: boolean;
-}) {
+function Quantities({ rows }: { rows: readonly QuantityRow[] }) {
   const visible = shown(rows);
   if (visible.length === 0) return null;
   return (
-    <dl className={summary ? styles.summaryQuantities : styles.quantities}>
+    <dl className={styles.summaryQuantities}>
       {visible.map((row) => (
         <Quantity key={row.label} row={row} />
       ))}
@@ -158,13 +136,10 @@ export const TakeoffWorkspace = memo(function TakeoffWorkspace(props: TakeoffWor
     areaDisplay: props.areaDisplay,
     currency,
   };
-  useNumberFormatKey(); // re-render when separators change
-  const sourceListId = useId();
-  const [expandedSources, setExpandedSources] = useState<string | null>(null);
-  const toggleSources = (key: string) =>
-    setExpandedSources((current) => (current === key ? null : key));
-  const [breakdown, setBreakdown] = useState<Breakdown>("none");
-  const [dimensionId, setDimensionId] = useState<string | null>(null);
+  useNumberFormatKey();
+  const excludedListId = useId();
+  const [inspectExcluded, setInspectExcluded] = useState(false);
+
   const overall = useMemo(
     () =>
       createMeasurementTotals({
@@ -186,36 +161,7 @@ export const TakeoffWorkspace = memo(function TakeoffWorkspace(props: TakeoffWor
       props.sourcePageLabels,
     ],
   );
-  const activeDimensionId = props.catalog.dimensions.some(
-    (dimension) => dimension.id === dimensionId,
-  )
-    ? dimensionId
-    : (props.catalog.dimensions[0]?.id ?? null);
-  const grouped = useMemo(
-    () =>
-      breakdown === "none"
-        ? null
-        : createMeasurementTotals({
-            pages: props.pages,
-            catalog: props.catalog,
-            grouping: breakdown,
-            classificationDimensionId: breakdown === "classification" ? activeDimensionId : null,
-            pageLabelOverrides: props.pageLabelOverrides,
-            sourcePageLabels: props.sourcePageLabels,
-            measureClouds: props.measureClouds,
-            rates: props.classificationRates,
-          }),
-    [
-      activeDimensionId,
-      breakdown,
-      props.catalog,
-      props.classificationRates,
-      props.measureClouds,
-      props.pageLabelOverrides,
-      props.pages,
-      props.sourcePageLabels,
-    ],
-  );
+
   const overallGroup = overall.groups[0];
   const ratesAcrossDimensions = useMemo(() => {
     const ratedValueIds = new Set((props.classificationRates ?? []).map((entry) => entry.valueId));
@@ -225,31 +171,10 @@ export const TakeoffWorkspace = memo(function TakeoffWorkspace(props: TakeoffWor
       ).length > 1
     );
   }, [props.catalog, props.classificationRates]);
-  const sourceList = (key: string, sources: readonly TakeoffMeasurementSource[]) =>
-    expandedSources === key && sources.length > 0 ? (
-      <>
-        <SourceMeasurements
-          key={`${breakdown}:${activeDimensionId}:${key}`}
-          id={`${sourceListId}-${key}`}
-          sources={sources}
-          onOpen={props.onOpenMeasurement}
-          disabled={props.navigationBlocked}
-        />
-        {props.navigationBlocked && (
-          <p className={styles.bodyMessage}>
-            Finish or cancel the current edit to open a measurement.
-          </p>
-        )}
-      </>
-    ) : null;
+
   const projectGeometry = overallGroup ? geometryRows(overallGroup, formats) : [];
   const projectComputed = overallGroup ? computedRows(overallGroup, formats) : [];
   const projectComputedShown = shown(projectComputed);
-  // The cost speaks for the computed figures; without one the derived area does, then the volume.
-  const [derivedArea, derivedVolume, cost] = projectComputed;
-  const projectComputedHeadline = headline(
-    [cost, derivedArea, derivedVolume].filter((row): row is QuantityRow => row !== undefined),
-  );
 
   return (
     <section className={styles.workspace} aria-label="Takeoff workspace">
@@ -261,14 +186,21 @@ export const TakeoffWorkspace = memo(function TakeoffWorkspace(props: TakeoffWor
           </button>
         </div>
       )}
-      <section className={styles.block} aria-label="Project totals">
-        <Disclosure
-          title="Project totals"
-          subtitle={overall.measurementCount > 0 ? "All pages · Includes hidden" : undefined}
-          defaultOpen
-          flush
-        >
-          <Quantities rows={projectGeometry} summary />
+
+      <div className={styles.body}>
+        <section className={styles.block} aria-label="Project totals">
+          <header className={styles.blockHeader}>
+            <h2 className={styles.blockTitle}>Project totals</h2>
+            {overall.measurementCount > 0 && (
+              <span className={styles.blockMeta}>
+                {localizeNumberString(String(overall.measurementCount))}{" "}
+                {overall.measurementCount === 1 ? "measurement" : "measurements"}
+              </span>
+            )}
+          </header>
+
+          <Quantities rows={projectGeometry} />
+
           {overall.measurementCount === 0 && (
             <div className={styles.emptyState}>
               <span className={styles.emptyMark} aria-hidden="true">
@@ -278,182 +210,65 @@ export const TakeoffWorkspace = memo(function TakeoffWorkspace(props: TakeoffWor
               <p className={styles.message}>Draw a measurement to start your takeoff.</p>
             </div>
           )}
+
           {overall.measurementCount > 0 && shown(projectGeometry).length === 0 && (
             <p className={styles.bodyMessage}>No calculable quantities.</p>
           )}
-          {overall.measurementCount > 0 && (
-            <SourceToggle
-              count={overall.measurementCount}
-              label="Project totals"
-              expanded={expandedSources === "overall"}
-              controls={`${sourceListId}-overall`}
-              onClick={() => toggleSources("overall")}
-            />
-          )}
-          {sourceList("overall", overall.sourcesByGroup.get("overall") ?? [])}
-        </Disclosure>
-      </section>
-
-      {overall.excludedCount > 0 && (
-        <section className={styles.block} aria-label="Excluded measurements">
-          <div className={styles.notice}>
-            <p role="status">
-              {overall.excludedCount} measurement{overall.excludedCount === 1 ? " was" : "s were"}{" "}
-              excluded because {overall.excludedCount === 1 ? "it cannot" : "they cannot"} be
-              calculated.
-            </p>
-            <IconButton
-              icon={<EyeIcon />}
-              aria-label="Inspect excluded measurements"
-              tooltip="Inspect"
-              aria-expanded={expandedSources === "excluded"}
-              aria-controls={`${sourceListId}-excluded`}
-              onClick={() => toggleSources("excluded")}
-            />
-          </div>
-          {sourceList("excluded", overall.excludedMeasurements)}
         </section>
-      )}
 
-      {projectComputedShown.length > 0 && (
-        <section className={styles.block} aria-label="Derived and cost">
-          <Disclosure
-            title="Derived & cost"
-            subtitle={projectComputedShown.map((row) => row.label).join(" · ")}
-            summary={projectComputedHeadline}
-            flush
-          >
-            <Quantities rows={projectComputed} summary />
+        {overall.excludedCount > 0 && (
+          <section className={styles.block} aria-label="Excluded measurements">
+            <div className={styles.notice}>
+              <p role="status">
+                {overall.excludedCount} measurement
+                {overall.excludedCount === 1 ? " was" : "s were"} excluded because{" "}
+                {overall.excludedCount === 1 ? "it cannot" : "they cannot"} be calculated.
+              </p>
+              <IconButton
+                icon={<EyeIcon />}
+                aria-label="Inspect excluded measurements"
+                tooltip="Inspect"
+                aria-expanded={inspectExcluded}
+                aria-controls={excludedListId}
+                onClick={() => setInspectExcluded((open) => !open)}
+              />
+            </div>
+            {inspectExcluded && overall.excludedMeasurements.length > 0 && (
+              <>
+                <SourceMeasurements
+                  id={excludedListId}
+                  sources={overall.excludedMeasurements}
+                  onOpen={props.onOpenMeasurement}
+                  disabled={props.navigationBlocked}
+                />
+                {props.navigationBlocked && (
+                  <p className={styles.bodyMessage}>
+                    Finish or cancel the current edit to open a measurement.
+                  </p>
+                )}
+              </>
+            )}
+          </section>
+        )}
+
+        {projectComputedShown.length > 0 && (
+          <section className={styles.block} aria-label="Derived and cost">
+            <header className={styles.blockHeader}>
+              <h2 className={styles.blockTitle}>Derived &amp; cost</h2>
+            </header>
+            <Quantities rows={projectComputed} />
             {ratesAcrossDimensions && (
               <p className={styles.bodyMessage}>
                 Derived quantities and costs from several classification dimensions are added
                 together.
               </p>
             )}
-          </Disclosure>
-        </section>
-      )}
-
-      <section className={styles.breakdownControls} aria-label="Breakdown controls">
-        <span className={styles.breakdownLabel}>Breakdown</span>
-        <Select<Breakdown>
-          id="takeoff-breakdown"
-          label="Breakdown"
-          triggerProps={{ "data-viewer-shortcuts": "enabled" }}
-          value={breakdown}
-          options={[
-            { value: "none", label: "None" },
-            { value: "page", label: "Page" },
-            { value: "type", label: "Type" },
-            { value: "classification", label: "Classification" },
-          ]}
-          onChange={(nextBreakdown) => {
-            setBreakdown(nextBreakdown);
-            setExpandedSources(null);
-          }}
-        />
-        {breakdown === "classification" && (
-          <div className={styles.dimension}>
-            <span>Dimension</span>
-            <Select
-              label="Dimension"
-              triggerProps={{ "data-viewer-shortcuts": "enabled" }}
-              value={activeDimensionId ?? ""}
-              options={props.catalog.dimensions.map((dimension) => ({
-                value: dimension.id,
-                label: `${dimension.name}${dimension.archived ? " (archived)" : ""}`,
-              }))}
-              onChange={(nextDimensionId) => {
-                setDimensionId(nextDimensionId || null);
-                setExpandedSources(null);
-              }}
-            />
-          </div>
+          </section>
         )}
-      </section>
-
-      {breakdown === "none" && overall.measurementCount > 0 && (
-        <p className={styles.breakdownHint}>Choose a breakdown to compare totals.</p>
-      )}
-
-      {grouped && (
-        <section className={styles.breakdownResults} aria-label={`Breakdown by ${breakdown}`}>
-          {grouped.groups.length > 0 && (
-            <p className={styles.resultsMeta}>
-              {grouped.groups.length} group{grouped.groups.length === 1 ? "" : "s"}
-            </p>
-          )}
-          {grouped.groups.map((group) => {
-            const geometry = geometryRows(group, formats);
-            return (
-              <section
-                key={`${breakdown}:${activeDimensionId}:${group.key}`}
-                className={styles.block}
-                aria-label={`${group.label}${group.archived ? " (archived)" : ""} totals`}
-              >
-                <Disclosure
-                  title={group.label}
-                  subtitle={group.archived ? "Archived" : undefined}
-                  summary={headline(geometry.filter((row) => row.label !== "Perimeter"))}
-                  flush
-                >
-                  <Quantities rows={geometry} />
-                  <Quantities rows={computedRows(group, formats)} />
-                  {shown(geometry).length === 0 && (
-                    <p className={styles.bodyMessage}>No calculable quantities.</p>
-                  )}
-                  <SourceToggle
-                    count={group.measurementCount}
-                    label={group.label}
-                    expanded={expandedSources === group.key}
-                    controls={`${sourceListId}-${group.key}`}
-                    onClick={() => toggleSources(group.key)}
-                  />
-                  {sourceList(group.key, grouped.sourcesByGroup.get(group.key) ?? [])}
-                </Disclosure>
-              </section>
-            );
-          })}
-          {breakdown === "classification" && !activeDimensionId && (
-            <p className={styles.message}>No classification dimensions.</p>
-          )}
-        </section>
-      )}
+      </div>
     </section>
   );
 });
-
-function SourceToggle({
-  count,
-  label,
-  expanded,
-  controls,
-  onClick,
-}: {
-  count: number;
-  label: string;
-  expanded: boolean;
-  controls: string;
-  onClick: () => void;
-}) {
-  return (
-    <div className={styles.sourceRow}>
-      <button
-        type="button"
-        className={styles.sourceToggle}
-        aria-label={`${expanded ? "Hide" : "Show"} measurements in ${label}`}
-        aria-expanded={expanded}
-        aria-controls={controls}
-        onClick={onClick}
-      >
-        <span>
-          {count} measurement{count === 1 ? "" : "s"}
-        </span>
-        <ChevronDownIcon className={styles.chevron} />
-      </button>
-    </div>
-  );
-}
 
 const exclusionMessages: Record<TakeoffExclusionReason, string> = {
   "missing-scale": "Assigned scale is missing.",

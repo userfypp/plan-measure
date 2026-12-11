@@ -241,6 +241,37 @@ describe("template library interactions", () => {
     expect(readClassificationTemplates().templates).toEqual([other]);
   });
 
+  it("renames a saved template inline and rejects duplicate names", () => {
+    render();
+    save("Residential");
+    save("Commercial");
+
+    click("Rename template Residential");
+    const renameInput = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Rename template Residential"]',
+    )!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+
+    act(() => {
+      setter.call(renameInput, "commercial");
+      renameInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    click("Save template name");
+    expect(container.querySelector('[role="alert"]')!.textContent).toContain("unique");
+
+    act(() => {
+      setter.call(renameInput, "Housing");
+      renameInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    click("Save template name");
+
+    expect(readClassificationTemplates().templates.map((item) => item.name)).toEqual([
+      "Housing",
+      "Commercial",
+    ]);
+    expect(container.querySelector('[role="status"]')!.textContent).toContain("Housing");
+  });
+
   it("saves, previews, reloads on another project, applies and deletes with confirmation", () => {
     render();
     expect(container.textContent).toContain("No templates yet");

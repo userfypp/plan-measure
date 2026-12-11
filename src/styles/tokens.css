@@ -214,7 +214,7 @@
   --geometry-count-badge-size: 18px;
   --geometry-panel-gutter: var(--space-8);
   --geometry-tree-inset-start: var(--space-8);
-  --geometry-tree-inset-end: var(--space-8);
+  --geometry-tree-inset-end: var(--space-4);
   --geometry-tree-count-min-width: var(--geometry-count-badge-size);
   --geometry-swatch-size: 20px;
   --geometry-scale-row-height: 64px;
@@ -338,13 +338,16 @@
     calc((100dvh - var(--geometry-export-dialog-height)) / 2)
   );
   --dialog-width-export: 1040px;
-  --geometry-studio-dialog-width: 1040px;
-  --geometry-studio-dialog-height: 680px;
-  --geometry-studio-sidebar-width: 240px;
+  --geometry-studio-dialog-width: 1080px;
+  --geometry-studio-dialog-height: 820px;
+  --geometry-studio-sidebar-width: 248px;
+  --geometry-studio-chart-max-height: 184px;
   --geometry-studio-bar-height: 6px;
   --geometry-studio-kpi-min-width: 152px;
-  --geometry-studio-bar-label-width: 148px;
-  --geometry-studio-bar-value-width: 120px;
+  --geometry-studio-bar-label-width: 156px;
+  --geometry-studio-bar-value-width: 112px;
+  --geometry-studio-bar-percent-width: 48px;
+  --geometry-studio-template-col-min-width: 220px;
 
   /* Transitional V1 aliases. Remove as each surface migrates to V2 semantic roles. */
   --color-surface: var(--color-surface-panel);

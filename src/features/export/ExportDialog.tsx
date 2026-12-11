@@ -332,6 +332,7 @@ export function ExportDialog({
                 <Select<ExportFormat>
                   id={formatId}
                   label="Format"
+                  className={styles.primarySelect}
                   describedBy={formatDescription ? descriptionId : undefined}
                   value={format}
                   options={(Object.entries(FORMAT_LABELS) as Array<[ExportFormat, string]>).map(
@@ -360,6 +361,7 @@ export function ExportDialog({
                   <Select<CsvDataset>
                     id={datasetId}
                     label="Data"
+                    className={styles.primarySelect}
                     value={
                       isWorkbook &&
                       (dataset === "classification-assignments" || dataset === "count-items")

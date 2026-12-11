@@ -35,7 +35,7 @@
   grid-template-columns:
     var(--target-current) minmax(0, 1fr)
     minmax(var(--geometry-tree-count-min-width), auto)
-    calc(var(--target-current) + var(--tree-edge-end, 0px));
+    calc(var(--control-height-compact) + var(--tree-edge-end, 0px));
   align-items: center;
   gap: 0;
   padding-block: 0;
@@ -223,8 +223,8 @@
 }
 
 .visibilityControl {
-  width: var(--target-current);
-  height: var(--target-current);
+  width: var(--control-height-compact);
+  height: var(--control-height-compact);
   border-color: transparent;
 }
 

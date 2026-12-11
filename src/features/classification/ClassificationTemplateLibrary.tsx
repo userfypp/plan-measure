@@ -2,11 +2,13 @@ import { useId, useState, type FormEvent } from "react";
 import {
   Button,
   CheckIcon,
+  CloseIcon,
   Dialog,
   Disclosure,
   IconButton,
   ImportIcon,
   InlineField,
+  PencilIcon,
   SaveIcon,
   TrashIcon,
 } from "../../components/ui";
@@ -44,11 +46,14 @@ export function ClassificationTemplateLibrary({
   currency,
   disabled,
   search = "",
+  variant = "panel",
   onApply,
 }: {
   catalog: ClassificationCatalog;
   /** The workspace header's search: templates are filtered by it. */
   search?: string;
+  /** `studio` adapts card padding, multi-column preview, and scoped list scrolling for the wide dialog. */
+  variant?: "panel" | "studio";
   rates: ClassificationValueRates[];
   currency: string | null;
   disabled: boolean;
@@ -61,12 +66,16 @@ export function ClassificationTemplateLibrary({
   const [status, setStatus] = useState("");
   const [applied, setApplied] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [renameError, setRenameError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<{
     template: ClassificationTemplate;
     conflicts: TemplateConflict[];
     pricesSkipped: boolean;
   } | null>(null);
   const descriptionId = useId();
+  const isStudio = variant === "studio";
   const dimensions = templateDimensions(catalog, rates);
   const canSave = validTemplateDimensions(dimensions);
   const searchTerm = classificationSearchKey(search).trim();
@@ -101,6 +110,8 @@ export function ClassificationTemplateLibrary({
       setStatus("");
       setApplied(null);
       setDeleting(null);
+      setRenaming(null);
+      setRenameError(null);
       return false;
     }
     const failure = writeClassificationTemplates(templates);
@@ -170,8 +181,46 @@ export function ClassificationTemplateLibrary({
       setName("");
   }
 
-  return (
-    <section className={styles.library} aria-label="Classification templates">
+  function submitRename(template: ClassificationTemplate, event: FormEvent) {
+    event.preventDefault();
+    if (disabled || library.error) return;
+    const trimmed = renameDraft.trim();
+    if (!trimmed) {
+      setRenameError("Enter a template name.");
+      return;
+    }
+    if (
+      library.templates.some(
+        (candidate) =>
+          candidate.id !== template.id &&
+          classificationNameKey(candidate.name) === classificationNameKey(trimmed),
+      )
+    ) {
+      setRenameError("Template names must be unique. Choose another name.");
+      return;
+    }
+    if (trimmed === template.name) {
+      setRenaming(null);
+      setRenameError(null);
+      return;
+    }
+    clearErrors();
+    if (
+      persist(
+        library.templates.map((item) =>
+          item.id === template.id ? { ...item, name: trimmed } : item,
+        ),
+        `Template renamed to “${trimmed}”.`,
+        setRenameError,
+      )
+    ) {
+      setRenaming(null);
+      setRenameError(null);
+    }
+  }
+
+  const templateListContent = (
+    <>
       {library.error && (
         <p className={styles.feedback} role="alert">
           {library.error}
@@ -186,7 +235,7 @@ export function ClassificationTemplateLibrary({
         {status}
       </p>
       {!library.error && !library.templates.length && (
-        <div className={styles.emptyState}>
+        <div className={isStudio ? styles.studioEmptyState : styles.emptyState}>
           <h3>No templates yet</h3>
           <p className={styles.note}>
             Save this project's classifications to reuse them on your next plan.
@@ -194,51 +243,132 @@ export function ClassificationTemplateLibrary({
         </div>
       )}
       {shownTemplates.length === 0 && library.templates.length > 0 && (
-        <p className={styles.noMatches} role="status">
+        <p className={isStudio ? styles.studioNoMatches : styles.noMatches} role="status">
           No template matches
         </p>
       )}
       {shownTemplates.length > 0 && (
-        <ul className={styles.templates} aria-label="Saved classification templates">
+        <ul
+          className={isStudio ? styles.studioTemplates : styles.templates}
+          aria-label="Saved classification templates"
+        >
           {shownTemplates.map((template) => {
             const valueCount = template.dimensions.reduce(
               (total, dimension) => total + dimension.values.length,
               0,
             );
+            const isRenaming = renaming === template.id;
+            const isDeleting = deleting === template.id;
             return (
-              <li className={styles.template} key={template.id}>
-                <Disclosure
-                  title={template.name}
-                  subtitle={
-                    <>
-                      {template.dimensions.length}{" "}
-                      {template.dimensions.length === 1 ? "dimension" : "dimensions"} · {valueCount}{" "}
-                      {valueCount === 1 ? "value" : "values"}
-                    </>
-                  }
-                  actions={
-                    <IconButton
-                      icon={applied === template.id ? <CheckIcon /> : <ImportIcon />}
-                      tooltip={applied === template.id ? "Applied" : APPLY_NOTE}
+              <li
+                className={isStudio ? styles.studioTemplate : styles.template}
+                key={template.id}
+              >
+                {isRenaming ? (
+                  <div className={isStudio ? styles.studioRenameRow : styles.renameRow}>
+                    <InlineField
+                      aria-label={`Rename template ${template.name}`}
+                      value={renameDraft}
+                      error={renameError}
+                      autoFocus
                       disabled={disabled}
-                      aria-label={`Apply template ${template.name}`}
-                      onClick={() => requestApply(template)}
+                      onChange={(event) => {
+                        setRenameDraft(event.target.value);
+                        setRenameError(null);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") {
+                          event.stopPropagation();
+                          setRenaming(null);
+                          setRenameError(null);
+                        }
+                      }}
+                      onSubmit={(event) => submitRename(template, event)}
+                      actions={
+                        <>
+                          <IconButton
+                            icon={<CloseIcon />}
+                            tooltip="Cancel"
+                            aria-label="Cancel rename"
+                            onClick={() => {
+                              setRenaming(null);
+                              setRenameError(null);
+                            }}
+                          />
+                          <IconButton
+                            type="submit"
+                            tone="primary"
+                            icon={<SaveIcon />}
+                            tooltip="Save"
+                            aria-label="Save template name"
+                            disabled={disabled}
+                          />
+                        </>
+                      }
                     />
-                  }
-                >
-                  <dl className={styles.preview}>
-                    {template.dimensions.map((dimension) => (
-                      <div key={dimension.name}>
-                        <dt>{dimension.name}</dt>
-                        <dd>{dimension.values.join(", ") || "No values"}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                  {deleting === template.id ? (
-                    <div className={`${styles.templateActions} ${styles.confirm}`}>
-                      <p className={styles.note}>
-                        Delete this template? Applied classifications are kept.
-                      </p>
+                  </div>
+                ) : (
+                  <Disclosure
+                    title={template.name}
+                    subtitle={
+                      <>
+                        {template.dimensions.length}{" "}
+                        {template.dimensions.length === 1 ? "dimension" : "dimensions"} ·{" "}
+                        {valueCount} {valueCount === 1 ? "value" : "values"}
+                      </>
+                    }
+                    actions={
+                      <>
+                        <IconButton
+                          icon={applied === template.id ? <CheckIcon /> : <ImportIcon />}
+                          tooltip={applied === template.id ? "Applied" : APPLY_NOTE}
+                          disabled={disabled}
+                          aria-label={`Apply template ${template.name}`}
+                          onClick={() => requestApply(template)}
+                        />
+                        <IconButton
+                          icon={<PencilIcon />}
+                          tooltip="Rename"
+                          disabled={disabled}
+                          aria-label={`Rename template ${template.name}`}
+                          onClick={() => {
+                            setDeleting(null);
+                            setRenaming(template.id);
+                            setRenameDraft(template.name);
+                            setRenameError(null);
+                          }}
+                        />
+                        <IconButton
+                          icon={<TrashIcon />}
+                          tone="danger"
+                          tooltip="Delete"
+                          disabled={disabled}
+                          aria-label={`Delete template ${template.name}`}
+                          onClick={() => {
+                            setRenaming(null);
+                            setRenameError(null);
+                            setDeleting(isDeleting ? null : template.id);
+                          }}
+                        />
+                      </>
+                    }
+                  >
+                    <dl className={isStudio ? styles.studioPreview : styles.preview}>
+                      {template.dimensions.map((dimension) => (
+                        <div key={dimension.name}>
+                          <dt>{dimension.name}</dt>
+                          <dd>{dimension.values.join(", ") || "No values"}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </Disclosure>
+                )}
+                {isDeleting && (
+                  <div className={isStudio ? styles.studioConfirmBar : styles.confirmBar}>
+                    <p className={styles.note}>
+                      Delete this template? Applied classifications are kept.
+                    </p>
+                    <div className={styles.confirmActions}>
                       <Button size="compact" variant="ghost" onClick={() => setDeleting(null)}>
                         Cancel
                       </Button>
@@ -261,50 +391,61 @@ export function ClassificationTemplateLibrary({
                         Delete template
                       </Button>
                     </div>
-                  ) : (
-                    <div className={styles.templateActions}>
-                      <IconButton
-                        icon={<TrashIcon />}
-                        tone="danger"
-                        tooltip="Delete"
-                        disabled={disabled}
-                        aria-label={`Delete template ${template.name}`}
-                        onClick={() => setDeleting(template.id)}
-                      />
-                    </div>
-                  )}
-                </Disclosure>
+                  </div>
+                )}
               </li>
             );
           })}
         </ul>
       )}
-      <InlineField
-        variant="row"
-        label="Save project as template"
-        value={name}
-        error={saveError}
-        disabled={disabled || !!library.error || !canSave}
-        placeholder="Template name"
-        onChange={(event) => {
-          setName(event.target.value);
-          setSaveError(null);
-        }}
-        onSubmit={save}
-        actions={
-          <IconButton
-            type="submit"
-            tone="primary"
-            icon={<SaveIcon />}
-            tooltip={SAVE_NOTE}
-            aria-label="Save template"
-            disabled={disabled || !!library.error || !canSave || !name.trim()}
-            disabledReason={
-              canSave ? undefined : "Create an active dimension with unique names before saving."
-            }
-          />
-        }
-      />
+    </>
+  );
+
+  const saveField = (
+    <InlineField
+      variant={isStudio ? "inline" : "row"}
+      label="Save project as template"
+      value={name}
+      error={saveError}
+      disabled={disabled || !!library.error || !canSave}
+      placeholder="Template name"
+      onChange={(event) => {
+        setName(event.target.value);
+        setSaveError(null);
+      }}
+      onSubmit={save}
+      actions={
+        <IconButton
+          type="submit"
+          tone="primary"
+          icon={<SaveIcon />}
+          tooltip={SAVE_NOTE}
+          aria-label="Save template"
+          disabled={disabled || !!library.error || !canSave || !name.trim()}
+          disabledReason={
+            canSave ? undefined : "Create an active dimension with unique names before saving."
+          }
+        />
+      }
+    />
+  );
+
+  return (
+    <section
+      className={isStudio ? styles.libraryStudio : styles.library}
+      aria-label="Classification templates"
+    >
+      {isStudio ? (
+        <>
+          <div className={styles.studioListScroll}>{templateListContent}</div>
+          <div className={styles.studioSaveCard}>{saveField}</div>
+        </>
+      ) : (
+        <>
+          {templateListContent}
+          {saveField}
+        </>
+      )}
       {conflict && (
         <Dialog
           open

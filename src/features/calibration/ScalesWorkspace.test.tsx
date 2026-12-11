@@ -376,9 +376,7 @@ describe("ScalesWorkspace", () => {
     expect(active.getAttribute("aria-expanded")).toBe("false");
     expect(inactive.getAttribute("aria-expanded")).toBe("false");
     expect(active.querySelector("svg")).toBeTruthy();
-    expect(container?.textContent).toContain(
-      "Before drawing, switch the active scale from the Viewer Dock. Changing it does not relink measurements.",
-    );
+    expect(container?.textContent).not.toContain("relink measurements");
   });
 
   it("closes the list with a borderless Add scale trigger that reveals its surface on hover", () => {
@@ -427,9 +425,7 @@ describe("ScalesWorkspace", () => {
       }),
     );
     expect(scaleToggle("Ground floor")).toBeTruthy();
-    expect(container?.textContent).toContain(
-      "Changing the active scale does not relink measurements.",
-    );
+    expect(container?.textContent).not.toContain("Changing the active scale");
     expect(container?.textContent).not.toContain("Viewer Dock");
   });
 
@@ -482,7 +478,7 @@ describe("ScalesWorkspace", () => {
       /\.rows\s*\{[^}]*grid-template-columns:\s*max-content minmax\(0, 1fr\);/s,
     );
     expect(scalesCss).toMatch(/\.row\s*\{[^}]*grid-template-columns:\s*subgrid;/s);
-    expect(scalesCss).toMatch(/\.label\s*\{[^}]*padding-inline-start:\s*var\(--space-4\);/s);
+    expect(scalesCss).toMatch(/\.label\s*\{[^}]*padding-inline-start:\s*var\(--space-8\);/s);
     expect(scalesCss).not.toMatch(/\.rows\s*\{[^}]*padding/s);
     expect(scalesCss).not.toMatch(
       /\.(renameForm|renameActions|recalibrateControl|recalibrateButton|deleteScaleControl|detailRows?)\b/,

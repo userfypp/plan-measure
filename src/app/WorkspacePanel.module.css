@@ -25,11 +25,11 @@
   min-width: 0;
   min-height: var(--target-current);
   flex: 1 1 auto;
-  /* A panel title that opens the module menu: no box at rest; the hover box sits 4px from every header edge
-   * and the title keeps the x of the app name above it (4 + 12). */
+  /* A panel title that opens the module menu: no box at rest; the hover box sits 4px from every header edge,
+   * the title keeps the x of the app name above it (4 + 12), and the chevron shares the 20px right icon axis (4 + 8 + 8). */
   border: 0;
   border-radius: var(--radius-control);
-  padding: 0 var(--space-12);
+  padding: 0 var(--space-8) 0 var(--space-12);
   background: transparent;
   color: var(--color-text-primary);
   font-size: var(--font-size-identity);

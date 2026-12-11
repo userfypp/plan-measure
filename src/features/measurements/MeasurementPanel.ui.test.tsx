@@ -241,54 +241,6 @@ describe("MeasurementPanel and TakeoffWorkspace", () => {
     expect(container!.querySelector('[aria-label="Group by Trade"]')).not.toBeNull();
   });
 
-  it("uses an available Takeoff dimension after the selected dimension is deleted", () => {
-    const currentSession = session({ 1: page([measurement()]) });
-    currentSession.classificationCatalog.dimensions.push({
-      id: "status",
-      name: "Status",
-      archived: false,
-      values: [],
-    });
-    container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
-    const render = () =>
-      act(() =>
-        root!.render(
-          <TakeoffWorkspace
-            pages={currentSession.pages}
-            catalog={currentSession.classificationCatalog}
-            displayUnit="m"
-            decimalPlaces={2}
-            areaDisplay="auto"
-            pageLabelOverrides={{}}
-            sourcePageLabels={null}
-          />,
-        ),
-      );
-    render();
-    chooseSelectOption(
-      container.querySelector<HTMLButtonElement>("#takeoff-breakdown")!,
-      "Classification",
-    );
-    chooseSelectOption(
-      container.querySelector<HTMLButtonElement>('[aria-label="Dimension"]')!,
-      "Status",
-    );
-    currentSession.classificationCatalog = {
-      dimensions: currentSession.classificationCatalog.dimensions.filter(
-        (item) => item.id !== "status",
-      ),
-    };
-    render();
-    expect(
-      container.querySelector<HTMLButtonElement>('[aria-label="Dimension"]')!.textContent,
-    ).toBe("Trade");
-    currentSession.classificationCatalog = { dimensions: [] };
-    render();
-    expect(container.textContent).toContain("No classification dimensions.");
-  });
-
   it("sets the visibility of a group spanning several pages in a single call", () => {
     const firstPage = page([measurement({ classificationValueIds: ["electrical"] })]);
     const secondPage = {
@@ -673,6 +625,7 @@ describe("MeasurementPanel and TakeoffWorkspace", () => {
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
+    const onOpenStudio = vi.fn();
     act(() => {
       root!.render(
         <TakeoffWorkspace
@@ -683,38 +636,19 @@ describe("MeasurementPanel and TakeoffWorkspace", () => {
           areaDisplay="auto"
           pageLabelOverrides={{}}
           sourcePageLabels={null}
+          onOpenStudio={onOpenStudio}
         />,
       );
     });
     expect(container?.querySelector('[aria-label="Takeoff workspace"]')).not.toBeNull();
     expect(container?.textContent).toContain("Project totals");
-    const breakdown = container?.querySelector("#takeoff-breakdown") as HTMLButtonElement;
-    expect(breakdown.getAttribute("aria-label")).toBe("Breakdown");
-    expect(breakdown.textContent).toBe("None");
-    expect(breakdown.dataset.viewerShortcuts).toBe("enabled");
-    expect(container?.querySelector('[aria-label^="Breakdown by"]')).toBeNull();
-    expect(selectOptionLabels(breakdown)).toEqual(["None", "Page", "Type", "Classification"]);
-    chooseSelectOption(breakdown, "Page");
-    expect(container?.textContent).toContain("Project totals");
-    expect(container?.querySelector('[aria-label="Breakdown by page"]')).not.toBeNull();
-    chooseSelectOption(breakdown, "Type");
-    const typeBreakdown = container?.querySelector('[aria-label="Breakdown by type"]');
-    expect(typeBreakdown).not.toBeNull();
-    const lineGroup = typeBreakdown?.querySelector('[aria-label="Line totals"]');
-    // A group starts folded, its headline figure on the row; opening it lists the figures.
-    const lineToggle = lineGroup?.querySelector<HTMLButtonElement>("button[aria-expanded]");
-    expect(lineToggle?.getAttribute("aria-expanded")).toBe("false");
-    expect(lineGroup?.textContent).toBe("Line1.00 m");
-    act(() => lineToggle?.click());
-    expect(lineGroup?.textContent).toContain("Length");
-    expect(lineGroup?.textContent).not.toContain("Perimeter");
-    expect(lineGroup?.textContent).not.toContain("Area");
-    chooseSelectOption(breakdown, "Classification");
-    const dimension = container?.querySelector<HTMLButtonElement>('button[aria-label="Dimension"]');
-    expect(dimension).not.toBeNull();
-    expect(dimension?.dataset.viewerShortcuts).toBe("enabled");
-    chooseSelectOption(breakdown, "None");
-    expect(container?.querySelector('button[aria-label="Dimension"]')).toBeNull();
+    expect(container?.textContent).toContain("1.00 m");
+    const openFullButton = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+      (button) => button.textContent?.includes("Open full workspace"),
+    );
+    expect(openFullButton).toBeDefined();
+    act(() => openFullButton!.click());
+    expect(onOpenStudio).toHaveBeenCalledOnce();
   });
 
   it("reformats project totals when unit, precision, and area preferences change", () => {

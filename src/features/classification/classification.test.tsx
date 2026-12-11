@@ -122,7 +122,7 @@ describe("classification surfaces", () => {
       /\.valueActions\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*center;/s,
     );
     expect(managerCss).toMatch(
-      /\.valueOpen,\s*\.valueStatic\s*\{[^}]*min-height:\s*var\(--target-current\);[^}]*padding:\s*var\(--space-4\) var\(--space-8\) var\(--space-4\) calc\(var\(--space-24\) - var\(--border-width\)\);/s,
+      /\.valueOpen,\s*\.valueStatic\s*\{[^}]*min-height:\s*var\(--control-height-compact\);[^}]*padding:\s*var\(--space-4\) var\(--space-8\) var\(--space-4\) calc\(var\(--space-24\) - var\(--border-width\)\);/s,
     );
     // One line per value: the name, then its rule right-aligned, so rows share one height.
     expect(managerCss).toMatch(
@@ -148,15 +148,15 @@ describe("classification surfaces", () => {
     }
     expect(managerCss).not.toContain("@container");
     expect(inlineFieldCss).toMatch(
-      /\.row\s*\{[^}]*padding:\s*var\(--space-8\);[^}]*border-block:\s*var\(--border-width\) solid var\(--color-divider\);[^}]*background:\s*var\(--color-surface-panel\);/s,
+      /\.row\s*\{[^}]*padding:\s*var\(--space-4\);[^}]*border-block:\s*var\(--border-width\) solid var\(--color-divider\);[^}]*background:\s*var\(--color-surface-panel\);/s,
     );
     expect(inlineFieldCss).toMatch(
-      /\.row label\s*\{[^}]*padding-inline:\s*var\(--space-4\);[^}]*font-size:\s*var\(--font-size-heading\);[^}]*font-weight:\s*var\(--font-weight-semibold\);/s,
+      /\.row label\s*\{[^}]*padding-inline:\s*var\(--space-8\);[^}]*font-size:\s*var\(--font-size-heading\);[^}]*font-weight:\s*var\(--font-weight-semibold\);/s,
     );
-    // Text in a body sits on the 12px text edge; its controls keep the 8px edge.
-    expect(managerCss).toMatch(/\.archivedNote\s*\{[^}]*padding-inline:\s*var\(--space-4\);/s);
+    // Text in a body sits on the 12px text edge; its controls keep the 4px edge.
+    expect(managerCss).toMatch(/\.archivedNote\s*\{[^}]*padding-inline:\s*var\(--space-8\);/s);
     expect(workspaceCss).toMatch(/\.preview\s*\{[^}]*padding-inline:\s*var\(--space-4\);/s);
-    expect(workspaceCss).toMatch(/\.confirm > p\s*\{[^}]*padding-inline:\s*var\(--space-4\);/s);
+    expect(workspaceCss).toMatch(/\.confirmBar\s*\{[^}]*padding:\s*var\(--space-8\) var\(--space-12\);/s);
     // The empty state is a block of the panel titled like a list item and a composer.
     expect(workspaceCss).toMatch(
       /\.emptyState\s*\{[^}]*border-block:\s*var\(--border-width\) solid var\(--color-divider\);[^}]*background:\s*var\(--color-surface-panel\);/s,

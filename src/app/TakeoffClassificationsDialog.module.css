@@ -11,25 +11,43 @@ dialog.dialog {
   overflow: hidden;
 }
 
-.tabBar {
-  flex: none;
-  display: flex;
+.visuallyHidden {
+  composes: visuallyHidden from global;
+}
+
+.dialogHeader {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-8) var(--space-16);
+}
+
+.tabTrack {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, auto);
   align-items: center;
   gap: var(--space-4);
-  padding: 0 var(--space-16);
-  border-bottom: var(--border-width) solid var(--color-divider);
-  background: var(--color-surface-raised);
+  padding: var(--space-4);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-shell);
+}
+
+:global(:root[data-contrast="more"]) .tabTrack {
+  border-color: var(--color-divider);
 }
 
 .tab {
   composes: focusRing from global;
-  position: relative;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-8);
-  min-height: var(--control-height-regular);
-  padding: 0 var(--space-12);
-  border: 0;
+  min-height: var(--control-height-compact);
+  padding: 0 var(--space-16);
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--color-text-secondary);
@@ -37,24 +55,19 @@ dialog.dialog {
   font-size: var(--font-size-base);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-base);
+  white-space: nowrap;
   cursor: pointer;
   transition: var(--transition-interactive);
 }
 
 .tab:hover {
+  background: var(--color-control-hover-surface);
   color: var(--color-text-primary);
 }
 
 .tab[aria-selected="true"] {
+  background: var(--color-selection-surface);
   color: var(--color-text-primary);
-}
-
-.tab[aria-selected="true"]::after {
-  position: absolute;
-  inset: auto var(--space-12) 0;
-  height: var(--geometry-selection-indicator-width);
-  background: var(--color-accent);
-  content: "";
 }
 
 .tabCount {
@@ -64,13 +77,17 @@ dialog.dialog {
   line-height: var(--line-height-secondary);
 }
 
-.tabPanel {
-  composes: scrollSurface overlayScroll from global;
+/* Takeoff and Templates hold chrome/summary fixed and scroll only their data region. */
+.tabPanelTakeoff,
+.tabPanelTemplates {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
   padding: var(--space-16);
+  overflow: hidden;
 }
 
 /* Classifications tab owns its own two-column scrollers with zero outer padding. */
@@ -84,18 +101,14 @@ dialog.dialog {
 }
 
 .footerExport {
+  margin-inline-start: calc(-1 * var(--space-8));
   margin-inline-end: auto;
 }
 
 /* ---- Takeoff tab ---- */
 
-.takeoffLayout {
-  display: grid;
-  gap: var(--space-12);
-  min-width: 0;
-}
-
 .kpiGrid {
+  flex: none;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(var(--geometry-studio-kpi-min-width), 1fr));
   gap: var(--space-12);
@@ -106,7 +119,7 @@ dialog.dialog {
   align-content: start;
   gap: var(--space-4);
   min-width: 0;
-  padding: var(--space-12);
+  padding: var(--space-12) var(--space-16);
   border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
   background: var(--color-surface-shell);
@@ -116,11 +129,30 @@ dialog.dialog {
   border-color: var(--color-divider);
 }
 
+.kpiHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
 .kpiLabel {
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-secondary);
+  white-space: nowrap;
+}
+
+.kpiMeta {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  line-height: var(--line-height-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .kpiValue {
@@ -135,17 +167,12 @@ dialog.dialog {
   white-space: nowrap;
 }
 
-.kpiMeta {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-secondary);
-  line-height: var(--line-height-secondary);
-}
-
 .notice {
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  padding: var(--space-8) var(--space-12);
+  padding: var(--space-8) var(--space-16);
   border-left: var(--geometry-measurement-notice-bar-width) solid var(--color-status-warning);
   border-radius: var(--radius-control);
   background: var(--color-status-warning-surface);
@@ -154,17 +181,46 @@ dialog.dialog {
   line-height: var(--line-height-secondary);
 }
 
-.controlsRow {
+.chartSection {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-shell);
+  overflow: hidden;
+}
+
+:global(:root[data-contrast="more"]) .chartSection {
+  border-color: var(--color-divider);
+}
+
+.chartHeader {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-12);
+  padding: var(--space-8) var(--space-16);
+  border-bottom: var(--border-width) solid var(--color-divider);
+}
+
+.chartSection > .chartHeader:only-child {
+  border-bottom: 0;
+}
+
+.chartControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-16);
 }
 
 .controlGroup {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-8);
+  gap: var(--space-4);
 }
 
 .controlLabel {
@@ -176,14 +232,15 @@ dialog.dialog {
 }
 
 .controlSelect {
-  width: var(--geometry-select-width);
+  width: auto;
+  max-width: var(--geometry-select-width);
 }
 
 .metricTabs {
-  margin-inline-start: auto;
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
+  margin-inline-end: calc(-1 * var(--space-8));
 }
 
 .metricButton {
@@ -212,24 +269,26 @@ dialog.dialog {
   color: var(--color-text-primary);
 }
 
-.chartSection {
-  display: grid;
-  gap: var(--space-8);
-  padding: var(--space-12) var(--space-16);
-  border: var(--border-width) solid transparent;
-  border-radius: var(--radius-control);
-  background: var(--color-surface-shell);
-}
-
-:global(:root[data-contrast="more"]) .chartSection {
-  border-color: var(--color-divider);
-}
-
-.sectionHeader {
+.barArea {
   display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.barColumnsHeader,
+.barRow {
+  display: grid;
+  grid-template-columns:
+    minmax(0, var(--geometry-studio-bar-label-width))
+    minmax(0, 1fr)
+    var(--geometry-studio-bar-value-width)
+    var(--geometry-studio-bar-percent-width);
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-8);
+  gap: var(--space-16);
+}
+
+.barColumnsHeader {
+  padding: var(--space-8) var(--space-16) var(--space-4);
 }
 
 .sectionTitle {
@@ -238,24 +297,27 @@ dialog.dialog {
   font-size: var(--font-size-secondary);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-secondary);
+  white-space: nowrap;
+}
+
+.barColumnLabel {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-secondary);
+  text-align: right;
+  white-space: nowrap;
 }
 
 .barList {
+  composes: scrollSurface overlayScroll from global;
   display: grid;
   gap: var(--space-8);
+  max-height: var(--geometry-studio-chart-max-height);
+  overflow-y: auto;
   margin: 0;
-  padding: 0;
+  padding: var(--space-4) var(--space-16) var(--space-12);
   list-style: none;
-}
-
-.barRow {
-  display: grid;
-  grid-template-columns:
-    minmax(0, var(--geometry-studio-bar-label-width))
-    minmax(0, 1fr)
-    var(--geometry-studio-bar-value-width);
-  align-items: center;
-  gap: var(--space-12);
 }
 
 .barLabel {
@@ -283,44 +345,55 @@ dialog.dialog {
   transition: var(--transition-transform);
 }
 
-.barValue {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-8);
+.barAmount {
   color: var(--color-text-primary);
   font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium);
   font-variant-numeric: var(--font-variant-numeric-quantities);
   line-height: var(--line-height-secondary);
+  text-align: right;
   white-space: nowrap;
 }
 
 .barPercent {
   color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  line-height: var(--line-height-secondary);
+  text-align: right;
+  white-space: nowrap;
 }
 
-.tableWrap {
+.takeoffTableWrap {
   composes: scrollSurface overlayScroll from global;
+  flex: 0 1 auto;
   min-width: 0;
-  overflow-x: auto;
+  min-height: 0;
+  overflow: auto;
   border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
   background: var(--color-surface-shell);
 }
 
-:global(:root[data-contrast="more"]) .tableWrap {
+:global(:root[data-contrast="more"]) .takeoffTableWrap {
   border-color: var(--color-divider);
 }
 
 .table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: var(--font-size-base);
   line-height: var(--line-height-base);
 }
 
-.table th {
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   padding: var(--space-8) var(--space-12);
   border-bottom: var(--border-width) solid var(--color-divider);
+  background: var(--color-surface-shell);
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
   font-weight: var(--font-weight-medium);
@@ -336,7 +409,7 @@ dialog.dialog {
   white-space: nowrap;
 }
 
-.table td {
+.table tbody td {
   padding: var(--space-8) var(--space-12);
   border-bottom: var(--border-width) solid var(--color-divider);
   color: var(--color-text-primary);
@@ -348,8 +421,12 @@ dialog.dialog {
 }
 
 .table tfoot td {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   padding: var(--space-8) var(--space-12);
   border-top: var(--border-width) solid var(--color-divider);
+  background: var(--color-surface-shell);
   color: var(--color-text-primary);
   font-weight: var(--font-weight-semibold);
 }
@@ -401,7 +478,7 @@ dialog.dialog {
 .sourcesList {
   display: grid;
   margin: 0;
-  padding: var(--space-4) var(--space-12);
+  padding: var(--space-4) var(--space-16);
   list-style: none;
 }
 
@@ -412,9 +489,10 @@ dialog.dialog {
   gap: var(--space-12);
   min-height: var(--control-height-compact);
   padding: var(--space-4) var(--space-8);
+  margin-inline: calc(-1 * var(--space-8));
+  width: calc(100% + var(--space-16));
   border: 0;
   border-radius: var(--radius-control);
-  width: 100%;
   background: transparent;
   color: var(--color-text-primary);
   font: inherit;
@@ -473,7 +551,7 @@ dialog.dialog {
   min-width: 0;
   min-height: 0;
   border-right: var(--border-width) solid var(--color-divider);
-  background: var(--color-surface-panel);
+  background: transparent;
 }
 
 .dimSearch {
@@ -551,22 +629,24 @@ dialog.dialog {
 }
 
 .dimMain {
-  composes: scrollSurface overlayScroll from global;
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
-  padding: var(--space-16);
   display: flex;
   flex-direction: column;
-  gap: var(--space-16);
+  overflow: hidden;
 }
 
+/* Matches .dimSearch's exact height (32px control + 16px padding + 1px border) so the rule runs uninterrupted. */
 .dimHeader {
+  flex: none;
+  min-height: calc(var(--control-height-compact) + var(--space-16) + var(--border-width));
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  border-bottom: var(--border-width) solid var(--color-divider);
 }
 
 .dimHeaderTitle {
@@ -589,6 +669,58 @@ dialog.dialog {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
+  margin-inline-end: calc(-1 * var(--space-4));
+}
+
+.dimContent {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-12);
+  overflow: hidden;
+}
+
+.valuesCard {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-shell);
+  overflow: hidden;
+}
+
+:global(:root[data-contrast="more"]) .valuesCard {
+  border-color: var(--color-divider);
+}
+
+.valuesTableScroll {
+  composes: scrollSurface overlayScroll from global;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Value rows hold 32px action buttons, so 4px vertical cell padding keeps row height tight at 40px. */
+.valuesTableScroll .table tbody td {
+  padding-block: var(--space-4);
+}
+
+.emptyValues {
+  padding: var(--space-16) var(--space-12);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-base);
+}
+
+.emptyValues p {
+  margin: 0;
 }
 
 .valueActionsCell {
@@ -596,6 +728,7 @@ dialog.dialog {
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-4);
+  margin-inline-end: calc(-1 * var(--space-4));
 }
 
 .valueMenuTrigger {
@@ -624,6 +757,12 @@ dialog.dialog {
   fill: currentColor;
 }
 
+.addValueFooter {
+  flex: none;
+  padding: var(--space-8);
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
 .addValueRow {
   max-width: var(--dialog-width-small);
 }
@@ -648,47 +787,36 @@ dialog.dialog {
 
 /* ---- Templates tab ---- */
 
-.templatesLayout {
-  display: grid;
-  gap: var(--space-12);
-  min-width: 0;
-}
-
 .templatesSearch {
+  flex: none;
   max-width: var(--dialog-width-small);
 }
 
-/* Adapt the shared ClassificationTemplateLibrary blocks cleanly to the raised studio dialog surface. */
-.templatesBody {
-  min-width: 0;
-}
+@media (max-height: 640px), (max-width: 760px) {
+  .tabPanelTakeoff,
+  .tabPanelTemplates {
+    overflow-y: auto;
+  }
 
-.templatesBody > section {
-  padding-block: 0;
-  gap: var(--space-12);
-  background: transparent;
-  overflow: visible;
-}
-
-.templatesBody > section > *,
-.templatesBody > section li {
-  border-radius: var(--radius-control);
-  border-block: var(--border-width) solid transparent;
-  background: var(--color-surface-shell);
-}
-
-.templatesBody > section > ul {
-  background: transparent;
-  border-block: 0;
-  border-radius: 0;
-}
-
-:global(:root[data-contrast="more"]) .templatesBody > section > *:not(ul),
-:global(:root[data-contrast="more"]) .templatesBody > section li {
-  border-color: var(--color-divider);
+  .takeoffTableWrap {
+    flex: none;
+    overflow-x: auto;
+    overflow-y: visible;
+  }
 }
 
 @media (max-width: 760px) {
+  .dialogHeader {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+    padding: var(--space-8) var(--space-16);
+  }
+
+  .tabTrack {
+    width: 100%;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+
   .tabPanelFlush {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
@@ -710,12 +838,16 @@ dialog.dialog {
     white-space: nowrap;
   }
 
+  .barColumnsHeader {
+    display: none;
+  }
+
   .barRow {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
   }
 
   .barTrack {
     grid-column: 1 / -1;
-    order: 3;
+    order: 4;
   }
 }

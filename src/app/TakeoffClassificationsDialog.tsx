@@ -529,8 +529,39 @@ export default function TakeoffClassificationsDialog({
         open
         title="Takeoff & Classifications"
         className={styles.dialog}
+        headerClassName={styles.dialogHeader}
         bodyClassName={styles.dialogBody}
         onClose={onClose}
+        headerContent={
+          <div
+            role="tablist"
+            aria-label="Workspace sections"
+            className={styles.tabTrack}
+            onKeyDown={handleTabKeyDown}
+          >
+            {STUDIO_TABS.map((tab, index) => (
+              <button
+                key={tab.id}
+                ref={(node) => {
+                  tabRefs.current[index] = node;
+                }}
+                id={`studio-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                className={styles.tab}
+                aria-selected={activeTab === tab.id}
+                aria-controls={`studio-panel-${tab.id}`}
+                tabIndex={activeTab === tab.id ? 0 : -1}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                <span>{tab.label}</span>
+                {tab.id === "classifications" && catalog.dimensions.length > 0 && (
+                  <span className={styles.tabCount}>{catalog.dimensions.length}</span>
+                )}
+              </button>
+            ))}
+          </div>
+        }
         actions={
           <>
             {onExport && (
@@ -552,56 +583,29 @@ export default function TakeoffClassificationsDialog({
           </>
         }
       >
-        <div
-          role="tablist"
-          aria-label="Workspace sections"
-          className={styles.tabBar}
-          onKeyDown={handleTabKeyDown}
-        >
-          {STUDIO_TABS.map((tab, index) => (
-            <button
-              key={tab.id}
-              ref={(node) => {
-                tabRefs.current[index] = node;
-              }}
-              id={`studio-tab-${tab.id}`}
-              type="button"
-              role="tab"
-              className={styles.tab}
-              aria-selected={activeTab === tab.id}
-              aria-controls={`studio-panel-${tab.id}`}
-              tabIndex={activeTab === tab.id ? 0 : -1}
-              onClick={() => setActiveTab(tab.id)}
-            >
-              <span>{tab.label}</span>
-              {tab.id === "classifications" && catalog.dimensions.length > 0 && (
-                <span className={styles.tabCount}>{catalog.dimensions.length}</span>
-              )}
-            </button>
-          ))}
-        </div>
-
         {activeTab === "takeoff" && (
           <div
             id="studio-panel-takeoff"
             role="tabpanel"
             aria-labelledby="studio-tab-takeoff"
-            className={styles.tabPanel}
+            className={styles.tabPanelTakeoff}
           >
             {overall.measurementCount === 0 ? (
               <div className={styles.emptyPane}>
                 <p>No measurements in this project yet. Draw on a plan to see your takeoff here.</p>
               </div>
             ) : (
-              <div className={styles.takeoffLayout}>
+              <>
                 <div className={styles.kpiGrid}>
                   {kpiCards.map((card) => (
                     <div key={card.label} className={styles.kpiCard}>
-                      <span className={styles.kpiLabel}>{card.label}</span>
+                      <div className={styles.kpiHeader}>
+                        <span className={styles.kpiLabel}>{card.label}</span>
+                        {card.meta && <span className={styles.kpiMeta}>{card.meta}</span>}
+                      </div>
                       <span className={styles.kpiValue} title={card.value}>
                         {card.value}
                       </span>
-                      {card.meta && <span className={styles.kpiMeta}>{card.meta}</span>}
                     </div>
                   ))}
                 </div>
@@ -614,89 +618,98 @@ export default function TakeoffClassificationsDialog({
                   </div>
                 )}
 
-                <div className={styles.controlsRow}>
-                  <div className={styles.controlGroup}>
-                    <span className={styles.controlLabel}>Group by</span>
-                    <Select<Breakdown>
-                      label="Group takeoff by"
-                      className={styles.controlSelect}
-                      value={effectiveBreakdown}
-                      options={[
-                        ...(catalog.dimensions.length > 0
-                          ? [{ value: "classification" as const, label: "Classification" }]
-                          : []),
-                        { value: "page", label: "Page" },
-                        { value: "type", label: "Type" },
-                      ]}
-                      onChange={(next) => {
-                        setBreakdown(next);
-                        setExpandedGroupKey(null);
-                      }}
-                    />
+                <section className={styles.chartSection} aria-label="Takeoff distribution">
+                  <div className={styles.chartHeader}>
+                    <div className={styles.chartControls}>
+                      <div className={styles.controlGroup}>
+                        <span className={styles.controlLabel}>Group by</span>
+                        <Select<Breakdown>
+                          label="Group takeoff by"
+                          className={styles.controlSelect}
+                          value={effectiveBreakdown}
+                          options={[
+                            ...(catalog.dimensions.length > 0
+                              ? [{ value: "classification" as const, label: "Classification" }]
+                              : []),
+                            { value: "page", label: "Page" },
+                            { value: "type", label: "Type" },
+                          ]}
+                          onChange={(next) => {
+                            setBreakdown(next);
+                            setExpandedGroupKey(null);
+                          }}
+                        />
+                      </div>
+                      {effectiveBreakdown === "classification" && catalog.dimensions.length > 0 && (
+                        <div className={styles.controlGroup}>
+                          <span className={styles.controlLabel}>Dimension</span>
+                          <Select
+                            label="Classification dimension"
+                            className={styles.controlSelect}
+                            value={activeBreakdownDimId ?? ""}
+                            options={catalog.dimensions.map((dimension) => ({
+                              value: dimension.id,
+                              label: `${dimension.name}${dimension.archived ? " (archived)" : ""}`,
+                            }))}
+                            onChange={(next) => {
+                              setDimensionId(next || null);
+                              setExpandedGroupKey(null);
+                            }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                    {availableMetrics.length > 1 && (
+                      <div className={styles.metricTabs} role="group" aria-label="Chart metric">
+                        {availableMetrics.map((metric) => (
+                          <button
+                            key={metric.id}
+                            type="button"
+                            className={styles.metricButton}
+                            aria-pressed={activeMetric?.id === metric.id}
+                            onClick={() => setPreferredMetric(metric.id)}
+                          >
+                            {metric.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  {effectiveBreakdown === "classification" && catalog.dimensions.length > 0 && (
-                    <div className={styles.controlGroup}>
-                      <span className={styles.controlLabel}>Dimension</span>
-                      <Select
-                        label="Classification dimension"
-                        className={styles.controlSelect}
-                        value={activeBreakdownDimId ?? ""}
-                        options={catalog.dimensions.map((dimension) => ({
-                          value: dimension.id,
-                          label: `${dimension.name}${dimension.archived ? " (archived)" : ""}`,
-                        }))}
-                        onChange={(next) => {
-                          setDimensionId(next || null);
-                          setExpandedGroupKey(null);
-                        }}
-                      />
-                    </div>
-                  )}
-                  {availableMetrics.length > 1 && (
-                    <div className={styles.metricTabs} role="group" aria-label="Chart metric">
-                      {availableMetrics.map((metric) => (
-                        <button
-                          key={metric.id}
-                          type="button"
-                          className={styles.metricButton}
-                          aria-pressed={activeMetric?.id === metric.id}
-                          onClick={() => setPreferredMetric(metric.id)}
-                        >
-                          {metric.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
 
-                {activeMetric && chartBars.length > 0 && (
-                  <section className={styles.chartSection} aria-label="Takeoff distribution">
-                    <div className={styles.sectionHeader}>
-                      <h3 className={styles.sectionTitle}>Distribution by {activeMetric.label}</h3>
-                    </div>
-                    <ul className={styles.barList}>
-                      {chartBars.map((bar) => (
-                        <li key={bar.key} className={styles.barRow}>
-                          <span className={styles.barLabel} title={bar.label}>
-                            {bar.label}
-                          </span>
-                          <div className={styles.barTrack} aria-hidden="true">
-                            <div
-                              className={styles.barFill}
-                              style={{ width: `${bar.widthPercent}%` }}
-                            />
-                          </div>
-                          <span className={styles.barValue}>
-                            <span>{activeMetric.format(bar.value)}</span>
+                  {activeMetric && chartBars.length > 0 && (
+                    <div className={styles.barArea}>
+                      <div className={styles.barColumnsHeader}>
+                        <h3 className={styles.sectionTitle}>
+                          Distribution by {activeMetric.label}
+                        </h3>
+                        <span aria-hidden="true" />
+                        <span className={styles.barColumnLabel}>{activeMetric.label}</span>
+                        <span className={styles.barColumnLabel}>Share</span>
+                      </div>
+                      <ul className={styles.barList}>
+                        {chartBars.map((bar) => (
+                          <li key={bar.key} className={styles.barRow}>
+                            <span className={styles.barLabel} title={bar.label}>
+                              {bar.label}
+                            </span>
+                            <div className={styles.barTrack} aria-hidden="true">
+                              <div
+                                className={styles.barFill}
+                                style={{ width: `${bar.widthPercent}%` }}
+                              />
+                            </div>
+                            <span className={styles.barAmount}>
+                              {activeMetric.format(bar.value)}
+                            </span>
                             <span className={styles.barPercent}>{bar.percent}%</span>
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </section>
 
-                <div className={styles.tableWrap}>
+                <div className={styles.takeoffTableWrap}>
                   <table className={styles.table}>
                     <thead>
                       <tr>
@@ -854,7 +867,7 @@ export default function TakeoffClassificationsDialog({
                     )}
                   </table>
                 </div>
-              </div>
+              </>
             )}
           </div>
         )}
@@ -1046,209 +1059,221 @@ export default function TakeoffClassificationsDialog({
                     </div>
                   </header>
 
-                  {selectedDimension.values.length > 0 ? (
-                    <div className={styles.tableWrap}>
-                      <table className={styles.table}>
-                        <thead>
-                          <tr>
-                            <th scope="col">Value</th>
-                            <th scope="col">Derivation</th>
-                            <th scope="col">Adjustments</th>
-                            <th scope="col" className={styles.num}>
-                              Unit price
-                            </th>
-                            <th scope="col" className={styles.num}>
-                              Actions
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {selectedDimension.values.map((value) => {
-                            const valueRates = ratesByValueId.get(value.id);
-                            const derivationText = formatDerivationCell(
-                              valueRates,
-                              linearUnit,
-                              decimalPlaces,
-                            );
-                            const adjustmentsText = formatAdjustmentsCell(valueRates);
-                            const priceText = formatPriceCell(valueRates, currency);
-                            const canEditRates =
-                              Boolean(onSetValueRates) &&
-                              !selectedDimension.archived &&
-                              !value.archived &&
-                              !disabled;
-                            const rowMenuItems: AnchoredMenuItem[] = value.archived
-                              ? [
-                                  {
-                                    id: "restore",
-                                    label: "Restore",
-                                    disabled,
-                                    onSelect: () => onRestoreValue(selectedDimension.id, value.id),
-                                  },
-                                  {
-                                    id: "delete",
-                                    label: "Delete",
-                                    disabled,
-                                    onSelect: () => onDeleteValue(selectedDimension.id, value.id),
-                                  },
-                                ]
-                              : [
-                                  {
-                                    id: "rename",
-                                    label: "Rename",
-                                    disabled,
-                                    onSelect: () => {
-                                      setRenamingValueId(value.id);
-                                      setRenamingDimensionId(null);
-                                      setRenameDraft(value.name);
-                                      setRenameError(null);
-                                    },
-                                  },
-                                  {
-                                    id: "archive",
-                                    label: "Archive",
-                                    disabled,
-                                    onSelect: () => onArchiveValue(selectedDimension.id, value.id),
-                                  },
-                                  {
-                                    id: "delete",
-                                    label: "Delete",
-                                    disabled,
-                                    onSelect: () => onDeleteValue(selectedDimension.id, value.id),
-                                  },
-                                ];
-
-                            return (
-                              <tr key={value.id}>
-                                <td>
-                                  {renamingValueId === value.id ? (
-                                    <InlineField
-                                      aria-label="Rename value"
-                                      value={renameDraft}
-                                      error={renameError}
-                                      autoFocus
-                                      disabled={disabled}
-                                      onChange={(event) => {
-                                        setRenameDraft(event.target.value);
-                                        setRenameError(null);
-                                      }}
-                                      onKeyDown={(event) => {
-                                        if (event.key === "Escape") {
-                                          event.stopPropagation();
-                                          setRenamingValueId(null);
+                  <div className={styles.dimContent}>
+                    <div className={styles.valuesCard}>
+                      {selectedDimension.values.length > 0 ? (
+                        <div className={styles.valuesTableScroll}>
+                          <table className={styles.table}>
+                            <thead>
+                              <tr>
+                                <th scope="col">Value</th>
+                                <th scope="col">Derivation</th>
+                                <th scope="col">Adjustments</th>
+                                <th scope="col" className={styles.num}>
+                                  Unit price
+                                </th>
+                                <th scope="col" className={styles.num}>
+                                  <span className={styles.visuallyHidden}>Actions</span>
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {selectedDimension.values.map((value) => {
+                                const valueRates = ratesByValueId.get(value.id);
+                                const derivationText = formatDerivationCell(
+                                  valueRates,
+                                  linearUnit,
+                                  decimalPlaces,
+                                );
+                                const adjustmentsText = formatAdjustmentsCell(valueRates);
+                                const priceText = formatPriceCell(valueRates, currency);
+                                const canEditRates =
+                                  Boolean(onSetValueRates) &&
+                                  !selectedDimension.archived &&
+                                  !value.archived &&
+                                  !disabled;
+                                const rowMenuItems: AnchoredMenuItem[] = value.archived
+                                  ? [
+                                      {
+                                        id: "restore",
+                                        label: "Restore",
+                                        disabled,
+                                        onSelect: () =>
+                                          onRestoreValue(selectedDimension.id, value.id),
+                                      },
+                                      {
+                                        id: "delete",
+                                        label: "Delete",
+                                        disabled,
+                                        onSelect: () =>
+                                          onDeleteValue(selectedDimension.id, value.id),
+                                      },
+                                    ]
+                                  : [
+                                      {
+                                        id: "rename",
+                                        label: "Rename",
+                                        disabled,
+                                        onSelect: () => {
+                                          setRenamingValueId(value.id);
+                                          setRenamingDimensionId(null);
+                                          setRenameDraft(value.name);
                                           setRenameError(null);
-                                        }
-                                      }}
-                                      onSubmit={(event) => {
-                                        event.preventDefault();
-                                        submitRenameValue(selectedDimension, value);
-                                      }}
-                                      actions={
-                                        <>
-                                          <IconButton
-                                            icon={<CloseIcon />}
-                                            aria-label="Cancel"
-                                            tooltip="Cancel"
-                                            onClick={() => {
+                                        },
+                                      },
+                                      {
+                                        id: "archive",
+                                        label: "Archive",
+                                        disabled,
+                                        onSelect: () =>
+                                          onArchiveValue(selectedDimension.id, value.id),
+                                      },
+                                      {
+                                        id: "delete",
+                                        label: "Delete",
+                                        disabled,
+                                        onSelect: () =>
+                                          onDeleteValue(selectedDimension.id, value.id),
+                                      },
+                                    ];
+
+                                return (
+                                  <tr key={value.id}>
+                                    <td>
+                                      {renamingValueId === value.id ? (
+                                        <InlineField
+                                          aria-label="Rename value"
+                                          value={renameDraft}
+                                          error={renameError}
+                                          autoFocus
+                                          disabled={disabled}
+                                          onChange={(event) => {
+                                            setRenameDraft(event.target.value);
+                                            setRenameError(null);
+                                          }}
+                                          onKeyDown={(event) => {
+                                            if (event.key === "Escape") {
+                                              event.stopPropagation();
                                               setRenamingValueId(null);
                                               setRenameError(null);
-                                            }}
-                                          />
-                                          <IconButton
-                                            type="submit"
-                                            tone="primary"
-                                            icon={<SaveIcon />}
-                                            aria-label="Save"
-                                            tooltip="Save"
-                                            disabled={disabled}
-                                          />
-                                        </>
-                                      }
-                                    />
-                                  ) : (
-                                    <span className={styles.dimHeaderTitle}>
-                                      <span>{value.name}</span>
-                                      {value.archived && <Badge>Archived</Badge>}
-                                    </span>
-                                  )}
-                                </td>
-                                <td className={derivationText === "—" ? styles.muted : undefined}>
-                                  {derivationText}
-                                </td>
-                                <td className={adjustmentsText === "—" ? styles.muted : undefined}>
-                                  {adjustmentsText}
-                                </td>
-                                <td
-                                  className={`${styles.num} ${priceText === "—" ? styles.muted : ""}`}
-                                >
-                                  {priceText}
-                                </td>
-                                <td>
-                                  <div className={styles.valueActionsCell}>
-                                    {canEditRates && (
-                                      <Button
-                                        size="compact"
-                                        variant="ghost"
-                                        onClick={() =>
-                                          setRatesTarget({ dimension: selectedDimension, value })
-                                        }
-                                      >
-                                        {valueRates ? "Edit rates" : "Set rates"}
-                                      </Button>
-                                    )}
-                                    <AnchoredMenu
-                                      trigger={<MoreActionsIcon />}
-                                      triggerProps={{
-                                        className: styles.valueMenuTrigger,
-                                        "aria-label": `Actions for ${value.name}`,
-                                        disabled,
-                                      }}
-                                      label={`Actions for ${value.name}`}
-                                      items={rowMenuItems}
-                                      placement="bottom-end"
-                                    />
-                                  </div>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <div className={styles.emptyPane}>
-                      <p>No values in {selectedDimension.name} yet.</p>
-                    </div>
-                  )}
+                                            }
+                                          }}
+                                          onSubmit={(event) => {
+                                            event.preventDefault();
+                                            submitRenameValue(selectedDimension, value);
+                                          }}
+                                          actions={
+                                            <>
+                                              <IconButton
+                                                icon={<CloseIcon />}
+                                                aria-label="Cancel"
+                                                tooltip="Cancel"
+                                                onClick={() => {
+                                                  setRenamingValueId(null);
+                                                  setRenameError(null);
+                                                }}
+                                              />
+                                              <IconButton
+                                                type="submit"
+                                                tone="primary"
+                                                icon={<SaveIcon />}
+                                                aria-label="Save"
+                                                tooltip="Save"
+                                                disabled={disabled}
+                                              />
+                                            </>
+                                          }
+                                        />
+                                      ) : (
+                                        <span className={styles.dimHeaderTitle}>
+                                          <span>{value.name}</span>
+                                          {value.archived && <Badge>Archived</Badge>}
+                                        </span>
+                                      )}
+                                    </td>
+                                    <td className={derivationText === "—" ? styles.muted : undefined}>
+                                      {derivationText}
+                                    </td>
+                                    <td
+                                      className={adjustmentsText === "—" ? styles.muted : undefined}
+                                    >
+                                      {adjustmentsText}
+                                    </td>
+                                    <td
+                                      className={`${styles.num} ${priceText === "—" ? styles.muted : ""}`}
+                                    >
+                                      {priceText}
+                                    </td>
+                                    <td>
+                                      <div className={styles.valueActionsCell}>
+                                        {canEditRates && (
+                                          <Button
+                                            size="compact"
+                                            variant="ghost"
+                                            onClick={() =>
+                                              setRatesTarget({ dimension: selectedDimension, value })
+                                            }
+                                          >
+                                            {valueRates ? "Edit rates" : "Set rates"}
+                                          </Button>
+                                        )}
+                                        <AnchoredMenu
+                                          trigger={<MoreActionsIcon />}
+                                          triggerProps={{
+                                            className: styles.valueMenuTrigger,
+                                            "aria-label": `Actions for ${value.name}`,
+                                            disabled,
+                                          }}
+                                          label={`Actions for ${value.name}`}
+                                          items={rowMenuItems}
+                                          placement="bottom-end"
+                                        />
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : (
+                        <div className={styles.emptyValues}>
+                          <p>No values in {selectedDimension.name} yet.</p>
+                        </div>
+                      )}
 
-                  {!selectedDimension.archived && (
-                    <div className={styles.addValueRow}>
-                      <InlineField
-                        aria-label={`Add value to ${selectedDimension.name}`}
-                        placeholder="Add value"
-                        value={newValueName}
-                        error={newValueError}
-                        disabled={disabled}
-                        onChange={(event) => {
-                          setNewValueName(event.target.value);
-                          setNewValueError(null);
-                        }}
-                        onSubmit={(event) => {
-                          event.preventDefault();
-                          submitNewValue(selectedDimension);
-                        }}
-                        actions={
-                          <IconButton
-                            type="submit"
-                            icon={<PlusIcon />}
-                            aria-label="Add value"
-                            tooltip="Add value"
-                            disabled={disabled}
-                          />
-                        }
-                      />
+                      {!selectedDimension.archived && (
+                        <div className={styles.addValueFooter}>
+                          <div className={styles.addValueRow}>
+                            <InlineField
+                              aria-label={`Add value to ${selectedDimension.name}`}
+                              placeholder="Add value"
+                              value={newValueName}
+                              error={newValueError}
+                              disabled={disabled}
+                              onChange={(event) => {
+                                setNewValueName(event.target.value);
+                                setNewValueError(null);
+                              }}
+                              onSubmit={(event) => {
+                                event.preventDefault();
+                                submitNewValue(selectedDimension);
+                              }}
+                              actions={
+                                <IconButton
+                                  type="submit"
+                                  icon={<PlusIcon />}
+                                  aria-label="Add value"
+                                  tooltip="Add value"
+                                  disabled={disabled}
+                                />
+                              }
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  )}
+                  </div>
                 </>
               )}
             </div>
@@ -1260,10 +1285,10 @@ export default function TakeoffClassificationsDialog({
             id="studio-panel-templates"
             role="tabpanel"
             aria-labelledby="studio-tab-templates"
-            className={styles.tabPanel}
+            className={styles.tabPanelTemplates}
           >
             {onApplyTemplate ? (
-              <div className={styles.templatesLayout}>
+              <>
                 <div className={styles.templatesSearch}>
                   <Input
                     type="search"
@@ -1275,17 +1300,16 @@ export default function TakeoffClassificationsDialog({
                     onClear={() => setTemplateSearch("")}
                   />
                 </div>
-                <div className={styles.templatesBody}>
-                  <ClassificationTemplateLibrary
-                    catalog={catalog}
-                    rates={rates}
-                    currency={currency}
-                    disabled={disabled}
-                    search={templateSearch}
-                    onApply={onApplyTemplate}
-                  />
-                </div>
-              </div>
+                <ClassificationTemplateLibrary
+                  variant="studio"
+                  catalog={catalog}
+                  rates={rates}
+                  currency={currency}
+                  disabled={disabled}
+                  search={templateSearch}
+                  onApply={onApplyTemplate}
+                />
+              </>
             ) : (
               <div className={styles.emptyPane}>
                 <p>Templates are unavailable for this project.</p>

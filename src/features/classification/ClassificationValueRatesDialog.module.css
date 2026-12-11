@@ -12,16 +12,52 @@
   overflow-wrap: anywhere;
 }
 
-.hint {
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-secondary);
-  line-height: var(--line-height-secondary);
+.section {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.section + .section {
+  padding-top: var(--space-16);
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.singleCol {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.twoCol {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-12);
+}
+
+.priceRow {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-12);
+}
+
+.currencyCol {
+  display: grid;
+  gap: var(--space-4);
 }
 
 .field {
   display: grid;
+  align-content: start;
   gap: var(--space-4);
+  min-width: 0;
+}
+
+.labelRow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--line-height-base);
 }
 
 .label {
@@ -31,7 +67,23 @@
   line-height: var(--line-height-base);
 }
 
-.form > .error {
+/* Match form selects to the tonal surface of adjacent inputs without adding borders. */
+.fieldSelect {
+  background-color: var(--color-surface-field);
+}
+
+.fieldSelect:disabled {
+  background-color: var(--color-surface-field);
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  line-height: var(--line-height-secondary);
+}
+
+.error {
   margin: 0;
   color: var(--color-danger-semantic);
   font-size: var(--font-size-secondary);
@@ -41,4 +93,11 @@
 
 .visuallyHidden {
   composes: visuallyHidden from global;
+}
+
+@media (max-width: 440px) {
+  .twoCol,
+  .priceRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

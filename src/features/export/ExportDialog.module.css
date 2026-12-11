@@ -40,6 +40,23 @@ dialog.dialog {
   line-height: var(--line-height-base);
 }
 
+/* Format and Data are primary top-level selectors: keep an explicit hairline border and surface. */
+.primarySelect {
+  border-color: var(--color-divider);
+  background-color: var(--color-surface-panel);
+}
+
+.primarySelect:hover:not(:disabled) {
+  border-color: var(--color-control-hover-border);
+  background-color: var(--color-control-hover-surface);
+}
+
+.primarySelect:active:not(:disabled),
+.primarySelect[aria-expanded="true"]:not(:disabled) {
+  border-color: var(--color-control-active-border);
+  background-color: var(--color-control-active-surface);
+}
+
 .formatDescription {
   font-size: var(--font-size-secondary);
 }

@@ -27,11 +27,14 @@ export type DialogSize = "small" | "medium" | "large";
 export interface DialogProps {
   open: boolean;
   title: ReactNode;
+  /** Optional control rendered in the header bar alongside the title. */
+  headerContent?: ReactNode;
   children: ReactNode;
   actions?: ReactNode;
   onClose: () => void;
   size?: DialogSize;
   className?: string;
+  headerClassName?: string;
   bodyClassName?: string;
   initialFocus?: RefObject<HTMLElement | null>;
   descriptionId?: string;
@@ -102,11 +105,13 @@ function getInitialFocus(
 export function Dialog({
   open,
   title,
+  headerContent,
   children,
   actions,
   onClose,
   size = "medium",
   className,
+  headerClassName,
   bodyClassName,
   initialFocus,
   descriptionId,
@@ -283,10 +288,11 @@ export function Dialog({
       }}
       onClose={handleNativeClose}
     >
-      <header className={styles.header}>
+      <header className={[styles.header, headerClassName].filter(Boolean).join(" ")}>
         <h2 id={titleId} className={styles.title}>
           {title}
         </h2>
+        {headerContent}
       </header>
       <div className={[styles.body, bodyClassName].filter(Boolean).join(" ")}>{children}</div>
       {actions && <div className={styles.actions}>{actions}</div>}
