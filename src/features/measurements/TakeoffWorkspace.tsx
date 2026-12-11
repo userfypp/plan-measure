@@ -5,6 +5,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   Disclosure,
+  ExpandIcon,
   EyeIcon,
   IconButton,
   Select,
@@ -53,6 +54,7 @@ export interface TakeoffWorkspaceProps {
   pageLabelOverrides: Readonly<Record<number, string>>;
   sourcePageLabels: readonly string[] | null;
   onOpenMeasurement?: (pageNumber: number, measurementId: string) => void;
+  onOpenStudio?: () => void;
   navigationBlocked?: boolean;
 }
 
@@ -251,6 +253,14 @@ export const TakeoffWorkspace = memo(function TakeoffWorkspace(props: TakeoffWor
 
   return (
     <section className={styles.workspace} aria-label="Takeoff workspace">
+      {props.onOpenStudio && (
+        <div className={styles.studioBar}>
+          <button type="button" className={styles.studioTrigger} onClick={props.onOpenStudio}>
+            <span>Open full workspace</span>
+            <ExpandIcon />
+          </button>
+        </div>
+      )}
       <section className={styles.block} aria-label="Project totals">
         <Disclosure
           title="Project totals"

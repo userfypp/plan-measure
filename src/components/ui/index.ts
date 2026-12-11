@@ -21,6 +21,7 @@ export {
   CloseIcon,
   CopyIcon,
   EditPointsIcon,
+  ExpandIcon,
   EyeIcon,
   ImportIcon,
   MoveToIcon,

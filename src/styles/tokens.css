@@ -338,6 +338,13 @@
     calc((100dvh - var(--geometry-export-dialog-height)) / 2)
   );
   --dialog-width-export: 1040px;
+  --geometry-studio-dialog-width: 1040px;
+  --geometry-studio-dialog-height: 680px;
+  --geometry-studio-sidebar-width: 240px;
+  --geometry-studio-bar-height: 6px;
+  --geometry-studio-kpi-min-width: 152px;
+  --geometry-studio-bar-label-width: 148px;
+  --geometry-studio-bar-value-width: 120px;
 
   /* Transitional V1 aliases. Remove as each surface migrates to V2 semantic roles. */
   --color-surface: var(--color-surface-panel);

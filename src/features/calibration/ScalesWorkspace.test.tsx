@@ -381,13 +381,13 @@ describe("ScalesWorkspace", () => {
     );
   });
 
-  it("closes the list with a tonal borderless Add scale button consistent with other actions", () => {
+  it("closes the list with a borderless Add scale trigger that reveals its surface on hover", () => {
     renderScales(createProps());
 
     const add = buttonByLabel("Add scale");
     expect(add.parentElement?.className).toContain("addScale");
     expect(scalesCss).toMatch(
-      /\.addScaleTrigger\s*\{[^}]*width:\s*100%;[^}]*min-height:\s*var\(--control-height-compact\);[^}]*border:\s*var\(--border-width\) solid transparent;[^}]*border-radius:\s*var\(--radius-control\);[^}]*background:\s*var\(--color-surface-field\);/s,
+      /\.addScaleTrigger\s*\{[^}]*width:\s*100%;[^}]*min-height:\s*var\(--control-height-compact\);[^}]*border:\s*var\(--border-width\) solid transparent;[^}]*border-radius:\s*var\(--radius-control\);[^}]*background:\s*transparent;/s,
     );
     expect(scalesCss).toMatch(
       /\.addScaleTrigger svg\s*\{[^}]*width:\s*var\(--geometry-icon-size-small\);[^}]*stroke-width:\s*var\(--icon-stroke-width\);/s,

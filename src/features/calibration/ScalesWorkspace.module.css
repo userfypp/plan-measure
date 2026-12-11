@@ -31,11 +31,8 @@
 }
 
 .scale {
-  background: var(--color-surface-panel);
-}
-
-:global(:root[data-contrast="more"]) .scale {
   border-block: var(--border-width) solid var(--color-divider);
+  background: var(--color-surface-panel);
 }
 
 .details {
@@ -100,7 +97,7 @@
   border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
   padding: 0 var(--space-8) 0 var(--space-12);
-  background: var(--color-surface-field);
+  background: transparent;
   color: var(--color-text-primary);
   font-family: var(--font-family-sans);
   font-size: var(--font-size-base);
@@ -146,7 +143,7 @@
   border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
   padding: 0 var(--space-12);
-  background: var(--color-surface-field);
+  background: transparent;
   color: var(--color-text-primary);
   font-family: var(--font-family-sans);
   font-size: var(--font-size-base);
