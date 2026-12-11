@@ -392,7 +392,7 @@ describe("measurement grouping surfaces", () => {
       /\.panel\s*\{[^}]*grid-template-rows:\s*auto minmax\(0, 1fr\);/s,
     );
     expect(measurementPanelCss).toMatch(
-      /\.toolbar\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);[^}]*grid-auto-columns:\s*auto;[^}]*grid-auto-flow:\s*column;[^}]*gap:\s*var\(--space-8\);[^}]*padding:\s*var\(--space-8\);[^}]*padding-inline-end:[^;]*var\(--geometry-tree-inset-end\)/s,
+      /\.toolbar\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);[^}]*grid-auto-columns:\s*auto;[^}]*grid-auto-flow:\s*column;[^}]*gap:\s*var\(--space-4\);[^}]*padding:\s*var\(--space-4\);/s,
     );
     // Icon-only triggers with IconButton geometry; an applied filter or grouping looks pressed.
     expect(measurementPanelCss).toMatch(
@@ -577,18 +577,16 @@ describe("measurement grouping surfaces", () => {
     );
     expect(measurementCollectionCss).not.toContain("edge-reserve");
     expect(measurementGroupCss).not.toMatch(/\.list\s*\{[^}]*border-left:/s);
-    // The body sits on the viewer tone and its blocks are the panel's surface, set apart by 8px of it.
+    // The measurements list sits flush on the panel surface right under the search toolbar.
     expect(measurementCollectionCss).toMatch(
-      /\.collection\s*\{[^}]*background:\s*var\(--color-surface-viewer\);/s,
+      /\.collection\s*\{[^}]*background:\s*var\(--color-surface-panel\);/s,
+    );
+    expect(measurementCollectionCss).not.toMatch(/\.list\s*\{[^}]*margin-top:/s);
+    expect(measurementCollectionCss).toMatch(
+      /\.list\s*\{[^}]*background:\s*var\(--color-surface-panel\);/s,
     );
     expect(measurementCollectionCss).toMatch(
-      /\.collection::after\s*\{[^}]*display:\s*block;[^}]*height:\s*var\(--space-8\);[^}]*content:\s*"";/s,
-    );
-    expect(measurementCollectionCss).toMatch(
-      /\.list\s*\{[^}]*margin-top:\s*var\(--space-8\);[^}]*border-top:\s*var\(--border-width\) solid var\(--color-divider\);[^}]*background:\s*var\(--color-surface-panel\);/s,
-    );
-    expect(measurementCollectionCss).toMatch(
-      /\.empty\s*\{[^}]*margin:\s*var\(--space-8\) 0 0;[^}]*border-block:\s*var\(--border-width\) solid var\(--color-divider\);[^}]*background:\s*var\(--color-surface-panel\);/s,
+      /\.empty\s*\{[^}]*margin:\s*0;[^}]*background:\s*var\(--color-surface-panel\);/s,
     );
     // A root group is one panel block; the groups' own lists are transparent and its closing
     // hairline lies behind the rows (a row's own hairline is that line when a row ends the block).

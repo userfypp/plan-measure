@@ -18,12 +18,8 @@
   grid-auto-columns: auto;
   grid-auto-flow: column;
   align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-8);
-  /* The buttons centre on the same column as the eyes of the group headers and rows. */
-  padding-inline-end: calc(
-    var(--geometry-tree-inset-end) + (var(--target-current) - var(--control-height-compact)) / 2
-  );
+  gap: var(--space-4);
+  padding: var(--space-4);
   border-bottom: var(--border-width) solid var(--color-divider);
   background: var(--color-surface-panel);
 }

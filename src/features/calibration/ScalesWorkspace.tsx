@@ -2,6 +2,7 @@ import { Suspense, useEffect, useLayoutEffect, useRef, useState, type FormEvent 
 import { useNumberFormatKey } from "../../utils/appPreferences";
 import {
   AnchoredMenu,
+  Badge,
   CloseIcon,
   CopyIcon,
   Disclosure,
@@ -300,13 +301,8 @@ export function ScalesWorkspace({
               <li key={calibration.id} className={styles.scale}>
                 <Disclosure
                   title={calibration.name}
-                  subtitle={
-                    <>
-                      {metadata.detailLabel}
-                      {active && <span className={styles.visuallyHidden}>, active</span>}
-                    </>
-                  }
-                  selected={active}
+                  badge={active ? <Badge variant="info">Active</Badge> : undefined}
+                  subtitle={metadata.detailLabel}
                   open={inspected}
                   onOpenChange={() => toggleScale(calibration.id, inspected)}
                   actions={

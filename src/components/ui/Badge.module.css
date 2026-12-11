@@ -1,4 +1,5 @@
 .badge {
+  flex: none;
   display: inline-flex;
   min-height: var(--badge-min-height);
   align-items: center;

@@ -64,6 +64,14 @@
   pointer-events: none;
 }
 
+.rootGroup:first-child .header[data-group-depth="0"] {
+  border-top: 0;
+}
+
+.rootGroup:first-child .header[data-group-depth="0"]::before {
+  display: none;
+}
+
 .toggle {
   composes: focusRing from global;
   display: grid;

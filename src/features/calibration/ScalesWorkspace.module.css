@@ -8,7 +8,6 @@
   background: var(--color-surface-panel);
 }
 
-/* The workspace tone behind the list: its blocks are the panel's own surface, set apart by 8px of it. */
 .body {
   composes: scrollSurface overlayScroll from global;
   min-width: 0;
@@ -16,18 +15,23 @@
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
-  padding-block: var(--space-8);
+  gap: 0;
+  padding-block: 0;
   overflow-y: auto;
-  background: var(--color-surface-viewer);
+  background: var(--color-surface-panel);
 }
 
 .list {
-  composes: list from "../../components/ui/Disclosure.module.css";
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .scale {
-  composes: item from "../../components/ui/Disclosure.module.css";
+  border-bottom: var(--border-width) solid var(--color-divider);
+  background: var(--color-surface-panel);
 }
 
 .details {
@@ -80,54 +84,44 @@
   gap: var(--space-8);
   min-width: 0;
   padding-top: var(--space-4);
-  border-top: var(--border-width) solid var(--color-divider);
 }
 
 .deleteScale {
   margin-inline-start: auto;
 }
 
-/* The add-row closes the list as a block of its own, built like a scale's header: the plus sits on the
- * chevron's axis, and the whole block takes the hover, press and open surfaces. */
 .addScale {
-  composes: item from "../../components/ui/Disclosure.module.css";
-  transition: var(--transition-interactive);
-}
-
-.addScale:has(> .addScaleTrigger:hover:not([aria-disabled="true"])) {
-  background-color: var(--color-control-hover-surface);
-}
-
-.addScale:has(> .addScaleTrigger:active:not([aria-disabled="true"])) {
-  background-color: var(--color-control-active-surface);
-}
-
-.addScale:has(> .addScaleTrigger[aria-expanded="true"]:not([aria-disabled="true"])) {
-  background-color: var(--color-selection-surface);
+  padding: var(--space-12) var(--space-8) var(--space-8);
 }
 
 .addScaleTrigger {
-  composes: focusRing from global;
+  composes: focusRing disabledSurface from global;
   width: 100%;
-  min-height: var(--target-current);
-  display: flex;
+  min-height: var(--control-height-compact);
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-8);
-  border: 0;
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
-  padding: 0 var(--space-8);
-  background: transparent;
+  padding: 0 var(--space-12);
+  background: var(--color-surface-field);
   color: var(--color-text-primary);
+  font-family: var(--font-family-sans);
   font-size: var(--font-size-base);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-base);
-  text-align: left;
   cursor: pointer;
+  transition: var(--transition-interactive);
 }
 
-/* Inset like a scale's toggle, and outranking the shared ring in any sheet order. */
-.addScale > .addScaleTrigger:focus-visible {
-  outline-offset: calc(-1 * var(--focus-offset));
+.addScaleTrigger:hover:not([aria-disabled="true"]) {
+  background: var(--color-control-hover-surface);
+}
+
+.addScaleTrigger:active:not([aria-disabled="true"]),
+.addScaleTrigger[aria-expanded="true"]:not([aria-disabled="true"]) {
+  background: var(--color-control-active-surface);
 }
 
 .addScaleTrigger svg {
@@ -142,8 +136,13 @@
 }
 
 .addScaleTrigger[aria-disabled="true"] {
+  background: transparent;
   color: var(--color-text-disabled);
   cursor: not-allowed;
+}
+
+:global(:root[data-contrast="more"]) .addScaleTrigger {
+  border-color: var(--color-divider);
 }
 
 .addScaleMenu[role="menu"] {
@@ -190,10 +189,12 @@
   line-height: var(--line-height-secondary);
 }
 
-/* The message is a block of the panel; the note is a footer on the workspace tone. */
+.note {
+  padding-block-end: var(--space-12);
+}
+
 .empty {
   padding-block: var(--space-16);
-  border-block: var(--border-width) solid var(--color-divider);
   background: var(--color-surface-panel);
 }
 

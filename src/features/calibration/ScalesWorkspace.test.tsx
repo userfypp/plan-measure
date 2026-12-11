@@ -333,7 +333,7 @@ describe("ScalesWorkspace", () => {
     }
   });
 
-  it("lists page scales, marks active status structurally, and keeps administration separate from switching", () => {
+  it("lists page scales, marks active status with an Active badge, and keeps administration separate from switching", () => {
     renderScales(createProps());
 
     const active = scaleToggle("Ground floor");
@@ -342,15 +342,13 @@ describe("ScalesWorkspace", () => {
     const inactiveRow = inactive.closest<HTMLElement>("li");
     if (!activeRow) throw new Error("Active scale row was not rendered.");
     if (!inactiveRow) throw new Error("Inactive scale row was not rendered.");
-    expect(activeRow.querySelector("[data-selected]")).not.toBeNull();
+    expect(activeRow.querySelector("[data-selected]")).toBeNull();
     expect(inactiveRow.querySelector("[data-selected]")).toBeNull();
-    expect(active.textContent).toContain(", active");
-    expect(inactive.textContent).not.toContain("active");
-    expect(activeRow.textContent).not.toContain("Active");
+    expect(active.textContent).toContain("Active");
+    expect(inactive.textContent).not.toContain("Active");
     expect(activeRow.textContent).not.toContain("✓");
     expect(activeRow.textContent).not.toContain("···");
     expect(activeRow.textContent).toContain("Ground floor");
-    expect(inactiveRow.textContent).not.toContain("Active");
     expect(container?.textContent).toContain(scaleDisplayMetadata(uniform).detailLabel);
     expect(container?.textContent).toContain(scaleDisplayMetadata(xy).detailLabel);
     expect(active.getAttribute("aria-expanded")).toBe("false");
@@ -359,43 +357,28 @@ describe("ScalesWorkspace", () => {
     expect(container?.textContent).toContain(
       "Before drawing, switch the active scale from the Viewer Dock. Changing it does not relink measurements.",
     );
-    expect(scalesCss).toMatch(
-      /\.scale\s*\{[^}]*composes:\s*item from "\.\.\/\.\.\/components\/ui\/Disclosure\.module\.css";/s,
-    );
   });
 
-  it("closes the list with an Add scale block built like a scale header, not a loose button", () => {
+  it("closes the list with a tonal borderless Add scale button consistent with other actions", () => {
     renderScales(createProps());
 
     const add = buttonByLabel("Add scale");
     expect(add.parentElement?.className).toContain("addScale");
     expect(scalesCss).toMatch(
-      /\.addScale\s*\{[^}]*composes:\s*item from "\.\.\/\.\.\/components\/ui\/Disclosure\.module\.css";/s,
-    );
-    expect(scalesCss).toMatch(
-      /\.addScaleTrigger\s*\{[^}]*width:\s*100%;[^}]*min-height:\s*var\(--target-current\);[^}]*gap:\s*var\(--space-8\);[^}]*border:\s*0;[^}]*padding:\s*0 var\(--space-8\);[^}]*background:\s*transparent;/s,
+      /\.addScaleTrigger\s*\{[^}]*width:\s*100%;[^}]*min-height:\s*var\(--control-height-compact\);[^}]*border:\s*var\(--border-width\) solid transparent;[^}]*border-radius:\s*var\(--radius-control\);[^}]*background:\s*var\(--color-surface-field\);/s,
     );
     expect(scalesCss).toMatch(
       /\.addScaleTrigger svg\s*\{[^}]*width:\s*var\(--geometry-icon-size-small\);[^}]*stroke-width:\s*var\(--icon-stroke-width\);/s,
     );
-    // The block, not the button, takes the surfaces, as a scale's header does.
     expect(scalesCss).toMatch(
-      /\.addScale:has\(> \.addScaleTrigger:hover:not\(\[aria-disabled="true"\]\)\)\s*\{[^}]*background-color:\s*var\(--color-control-hover-surface\);/s,
+      /\.addScaleTrigger:hover:not\(\[aria-disabled="true"\]\)\s*\{[^}]*background:\s*var\(--color-control-hover-surface\);/s,
     );
     expect(scalesCss).toMatch(
-      /\.addScale:has\(> \.addScaleTrigger:active:not\(\[aria-disabled="true"\]\)\)\s*\{[^}]*background-color:\s*var\(--color-control-active-surface\);/s,
-    );
-    expect(scalesCss).toMatch(
-      /\.addScale:has\(> \.addScaleTrigger\[aria-expanded="true"\]:not\(\[aria-disabled="true"\]\)\)\s*\{[^}]*background-color:\s*var\(--color-selection-surface\);/s,
+      /\.addScaleTrigger:active:not\(\[aria-disabled="true"\]\),\s*\.addScaleTrigger\[aria-expanded="true"\]:not\(\[aria-disabled="true"\]\)\s*\{[^}]*background:\s*var\(--color-control-active-surface\);/s,
     );
     expect(scalesCss).toMatch(
       /\.addScaleTrigger\[aria-disabled="true"\]\s*\{[^}]*color:\s*var\(--color-text-disabled\);[^}]*cursor:\s*not-allowed;/s,
     );
-    // Inset like a scale's toggle, with a selector that outranks the shared ring in any sheet order.
-    expect(scalesCss).toMatch(
-      /\.addScale > \.addScaleTrigger:focus-visible\s*\{[^}]*outline-offset:\s*calc\(-1 \* var\(--focus-offset\)\);/s,
-    );
-    expect(scalesCss).not.toMatch(/(^|\n)\.addScaleTrigger:focus-visible/);
   });
 
   it("keeps zero- and one-scale pages clear without suggesting a switch that is not available", () => {

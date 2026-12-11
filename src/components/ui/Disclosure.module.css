@@ -88,7 +88,15 @@
   min-width: 0;
 }
 
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
 .title {
+  min-width: 0;
   overflow: hidden;
   color: var(--color-text-primary);
   font-size: var(--font-size-heading);

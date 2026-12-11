@@ -10,15 +10,15 @@
   --color-surface-field: #efefed;
   --color-divider: #e2e2df;
   --color-field-border: #82827e;
-  --color-scrollbar-thumb: rgb(0 0 0 / 0.24);
-  --color-scrollbar-thumb-overlay: rgb(0 0 0 / 0.16);
+  --color-scrollbar-thumb: rgb(0 0 0 / 0.22);
+  --color-scrollbar-thumb-overlay: rgb(0 0 0 / 0.1);
 
   --color-text-primary: #1c1c1e;
   --color-text-secondary: #5c5c60;
   --color-text-disabled: #8c8c90;
 
   --color-accent: #2c5e6b;
-  --color-selection-surface: #e8eff1;
+  --color-selection-surface: #e8eef0;
   --color-danger-semantic: #a8323b;
   --color-focus-semantic: #2c5e6b;
 
@@ -74,15 +74,15 @@
   --color-surface-field: #2e2e32;
   --color-divider: #333338;
   --color-field-border: #7e7e85;
-  --color-scrollbar-thumb: rgb(255 255 255 / 0.28);
-  --color-scrollbar-thumb-overlay: rgb(255 255 255 / 0.18);
+  --color-scrollbar-thumb: rgb(255 255 255 / 0.22);
+  --color-scrollbar-thumb-overlay: rgb(255 255 255 / 0.1);
 
   --color-text-primary: #ececee;
   --color-text-secondary: #a8a8b0;
   --color-text-disabled: #75757d;
 
   --color-accent: #86b6c4;
-  --color-selection-surface: #253034;
+  --color-selection-surface: #30393d;
   --color-danger-semantic: #e89298;
   --color-focus-semantic: #95c2d0;
 
@@ -308,8 +308,9 @@
   --dialog-width-default: 480px;
   --dialog-width-large: 720px;
   --dialog-body-chrome: 146px;
-  /* End padding of a scroller that holds controls: the overlay thumb's bar is --space-4 wide at the edge, so this leaves --space-4 clear. */
+  /* End padding of a scroller that holds controls: the overlay thumb's bar sits at the edge. */
   --scroll-inset: var(--space-8);
+  --scrollbar-thumb-thickness: 2px;
   --tooltip-max-width: 240px;
 
   /* Feature geometry (classification, calibration, pages, export). */
