@@ -13,3 +13,9 @@ declare module "virtual:release-notes" {
   const releases: import("./types/releaseNotes").ReleaseNote[];
   export default releases;
 }
+
+/** The newest user-facing release version, or null when the changelog has none. */
+declare module "virtual:latest-release" {
+  const latestRelease: string | null;
+  export default latestRelease;
+}
