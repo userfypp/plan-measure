@@ -199,14 +199,14 @@ describe("AppBar", () => {
     expect(ready.onRedo).not.toHaveBeenCalled();
   });
 
-  it("uses the primary variant for Export", () => {
+  it("uses the ghost variant for Export alongside Projects", () => {
     renderAppBar();
     const actions = Array.from(container!.querySelectorAll<HTMLButtonElement>("header button"));
     const exportButton = actions.find((button) => button.textContent === "Export");
     if (!exportButton) throw new Error("App Bar document actions were not rendered.");
 
-    expect(exportButton.classList.contains(buttonStyles.primary!)).toBe(true);
-    expect(exportButton.classList.contains(buttonStyles.ghost!)).toBe(false);
+    expect(exportButton.classList.contains(buttonStyles.ghost!)).toBe(true);
+    expect(exportButton.classList.contains(buttonStyles.primary!)).toBe(false);
     expect(actions.some((button) => button.textContent === "Open PDF")).toBe(false);
   });
 

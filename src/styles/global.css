@@ -1,3 +1,4 @@
+@import "./fonts.css";
 @import "./tokens.css";
 /* Classes that CSS modules share through `composes: … from global`. Composing them from their own
  * module made postcss-modules copy their rules into every composing module, so each lazy chunk

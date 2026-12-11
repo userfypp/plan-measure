@@ -220,7 +220,7 @@ export function AppBar({
         <div className={styles.group}>
           {canExport && (
             <Button
-              variant="primary"
+              variant="ghost"
               size="compact"
               className={styles.exportAction}
               aria-keyshortcuts={exportKeys || undefined}
