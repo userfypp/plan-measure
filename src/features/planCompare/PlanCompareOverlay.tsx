@@ -30,8 +30,8 @@ export function readPalette(): PlanDiffPalette {
   return {
     paper: tokenColor(style, "--color-surface-panel"),
     common: tokenColor(style, "--color-text-secondary"),
-    added: tokenColor(style, "--color-success"),
-    removed: tokenColor(style, "--color-danger"),
+    added: tokenColor(style, "--color-status-success"),
+    removed: tokenColor(style, "--color-danger-semantic"),
   };
 }
 

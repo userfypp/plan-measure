@@ -72,8 +72,9 @@ import { boxFromCorners } from "../../utils/quickShapesCore";
 import { buildDraftPreviewPoints } from "./draftPreview";
 import { drawMeasurementOutlineScene } from "./annotationKonva";
 import { flushBatchDraw } from "./konvaRuntime";
-import { useKeyboardGeometry } from "./useKeyboardGeometry";
-import { KeyboardGeometryHelp } from "./KeyboardGeometryHelp";
+import type { KeyboardAuthoringActions, KeyboardAuthoringSnapshot } from "./KeyboardAuthoringHost";
+import { recoverableLazy } from "../../app/recoverableLazy";
+import { retryableImport } from "../../app/retryableImport";
 import { toolRegistry } from "./toolRegistry";
 import { useToolShortcutHint } from "./useToolShortcutHint";
 import {
@@ -147,6 +148,23 @@ import {
 
 // The dock only renders once this viewer has registered its navigation, so it ships in this chunk.
 export { ViewerDock } from "./ViewerDock";
+
+const KeyboardAuthoringHost = recoverableLazy(
+  retryableImport(() =>
+    import("./KeyboardAuthoringHost").then((module) => ({
+      default: module.KeyboardAuthoringHost,
+    })),
+  ),
+  "keyboard authoring",
+);
+export const preloadKeyboardAuthoring = KeyboardAuthoringHost.preload;
+
+const IDLE_KEYBOARD_SNAPSHOT: KeyboardAuthoringSnapshot = {
+  editing: false,
+  cursor: null,
+  announcement: "",
+  previewPage: null,
+};
 
 // With many measurements, wheel zoom only scales the page group: the annotations keep their last
 // settled zoom (and, when the whole page is visible, a cached bitmap) until the wheel has been
@@ -941,41 +959,31 @@ export function PdfViewer({
     !pageLoadFailed && displayedRaster?.page.document === document ? displayedRaster.page : null;
   const isPresentedTarget = showPage && canvasPageData === pageRenderData;
 
-  const keyboardGeometry = useKeyboardGeometry({
-    document,
-    page,
-    bounds,
-    transform: viewTransform,
-    screenCenter: safeViewer.center ?? { x: 0, y: 0 },
-    visibleSize: {
-      width: safeViewer.size.width - authoringCapability.rightObstruction,
-      height: safeViewer.size.height,
-    },
-    tool: activeTool,
-    draft: workspaceDraft,
-    selectedIds: selectedMeasurementIds,
-    disabled:
-      !keyboardAuthoringEnabled ||
-      precisionAuthoringBlocked ||
-      !pageReady ||
-      pageRenderData?.document !== document ||
-      pageRenderData?.pageNumber !== page.pageNumber,
-    editingBlocked: measurementEditingBlocked || Boolean(activeMeasurementEditId),
-    showMeasurements,
-    snap,
-    orthogonal,
-    targets: snapTargets,
-    referenceEdit: calibrationReferenceEdit,
-    onReferenceChange: onCalibrationReferencePointsChange,
-    onReferenceSave: onCalibrationReferenceEditSave,
-    onReferenceCancel: onCalibrationReferenceEditCancel,
-    placePoint: placeDrawingPoint,
-    previewPoint: (pointer, previewTransform) => {
-      setPlacementPointer(pointer);
-      if (activeTool === "calibrate" && bounds)
-        setDraftPointer(screenToPage(pointer, previewTransform));
-    },
-    revealPoint: (point) => {
+  const keyboardActionsRef = useRef<KeyboardAuthoringActions>({
+    cancel: () => undefined,
+    handleKeyDown: () => false,
+    handleKeyUp: () => undefined,
+  });
+  const [keyboardState, setKeyboardState] =
+    useState<KeyboardAuthoringSnapshot>(IDLE_KEYBOARD_SNAPSHOT);
+  const handleKeyboardActionsChange = useCallback((actions: KeyboardAuthoringActions) => {
+    keyboardActionsRef.current = actions;
+  }, []);
+  const handleKeyboardSnapshotChange = useCallback((next: KeyboardAuthoringSnapshot) => {
+    setKeyboardState((prev) =>
+      prev.editing === next.editing &&
+      prev.cursor === next.cursor &&
+      prev.announcement === next.announcement &&
+      prev.previewPage === next.previewPage
+        ? prev
+        : next,
+    );
+  }, []);
+  const cancelKeyboardGeometry = useCallback(() => {
+    keyboardActionsRef.current.cancel();
+  }, []);
+  const revealKeyboardPoint = useCallback(
+    (point: Point) => {
       const effectivePoint =
         resolveDrawingPreview({
           tool: activeTool,
@@ -1015,29 +1023,49 @@ export function PdfViewer({
       commitTransform(next);
       return next;
     },
-    select: selectWorkspaceMeasurement,
-    cancelPointerEdit: () => {
-      cancelActiveWholeMeasurementDrag();
-      cancelActiveVertexDrag();
-      cancelActiveCalibrationReferenceDrag();
-    },
-    commit: updateMeasurements,
-    reportError: setError,
-  });
-  const { cancel: cancelKeyboardGeometry, editing: keyboardEditing } = keyboardGeometry;
-
-  const revealKeyboardCursorAfterHelpChange = useEffectEvent(() =>
-    keyboardGeometry.ensureCursorVisible(),
+    [
+      activeMeasurementEditId,
+      activeTool,
+      authoringCapability.rightObstruction,
+      bounds,
+      calibrationReferenceEdit,
+      commitTransform,
+      isPanning,
+      orthogonal,
+      safeViewer.size.height,
+      safeViewer.size.width,
+      snap,
+      snapTargets,
+      spacePan,
+      viewTransform,
+      workspaceDraft,
+    ],
   );
-  useLayoutEffect(() => {
-    // The help changes height when an edit starts; measure the committed card before revealing its cursor.
-    revealKeyboardCursorAfterHelpChange();
+  const keyboardEditing = keyboardAuthoringEnabled && keyboardState.editing;
+  const keyboardCursor = keyboardAuthoringEnabled ? keyboardState.cursor : null;
+  const keyboardAnnouncement = keyboardAuthoringEnabled ? keyboardState.announcement : "";
+  const keyboardPreviewPage = keyboardEditing ? (keyboardState.previewPage ?? page) : page;
+
+  const cancelKeyboardPointerEdit = useCallback(() => {
+    cancelActiveWholeMeasurementDrag();
+    cancelActiveVertexDrag();
+    cancelActiveCalibrationReferenceDrag();
   }, [
-    keyboardEditing,
-    keyboardGeometry.editTarget,
-    keyboardGeometry.editableMeasurement?.name,
-    calibrationReferenceEdit,
+    cancelActiveCalibrationReferenceDrag,
+    cancelActiveVertexDrag,
+    cancelActiveWholeMeasurementDrag,
   ]);
+  const previewKeyboardPoint = useCallback(
+    (pointer: Point, previewTransform: ViewTransform) => {
+      setPlacementPointer(pointer);
+      if (activeTool === "calibrate" && bounds)
+        setDraftPointer(screenToPage(pointer, previewTransform));
+    },
+    [activeTool, bounds],
+  );
+  const returnFocusToViewer = useCallback(() => {
+    viewerRef.current?.focus({ preventScroll: true });
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -1466,7 +1494,7 @@ export function PdfViewer({
       });
       return;
     }
-    if (viewerRef.current === event.target && keyboardGeometry.handleKeyDown(event)) {
+    if (viewerRef.current === event.target && keyboardActionsRef.current.handleKeyDown(event)) {
       event.preventDefault();
       return;
     }
@@ -1510,7 +1538,7 @@ export function PdfViewer({
   });
 
   const handleKeyboardGeometryKeyUp = useEffectEvent((event: KeyboardEvent) =>
-    keyboardGeometry.handleKeyUp(event),
+    keyboardActionsRef.current.handleKeyUp(event),
   );
 
   useEffect(() => {
@@ -1614,7 +1642,7 @@ export function PdfViewer({
 
   function handleMouseMove(event: KonvaEventObject<MouseEvent>) {
     updateShapeConstrain(Boolean(event.evt?.shiftKey));
-    if (keyboardGeometry.cursor) return;
+    if (keyboardCursor) return;
     const pointer = stagePointer(event);
     if (!pointer) return;
     const panDrag = panDragRef.current;
@@ -1976,8 +2004,8 @@ export function PdfViewer({
     return resolveDrawingPreview({
       tool: activeTool,
       draft: workspaceDraft,
-      rawPointerScreen: keyboardGeometry.cursor
-        ? pageToScreen(keyboardGeometry.cursor, viewTransform)
+      rawPointerScreen: keyboardCursor
+        ? pageToScreen(keyboardCursor, viewTransform)
         : placementPointer,
       transform: viewTransform,
       bounds,
@@ -1995,7 +2023,7 @@ export function PdfViewer({
     bounds,
     calibrationReferenceEdit,
     isPanning,
-    keyboardGeometry.cursor,
+    keyboardCursor,
     orthogonal,
     placementPointer,
     precisionAuthoringBlocked,
@@ -2008,9 +2036,7 @@ export function PdfViewer({
   const draftPreviewPointer =
     workspaceDraft?.type === "path" ? (placementResolution?.point ?? null) : draftPointer;
   const keyboardCursorPoint =
-    keyboardGeometry.cursor && placementResolution
-      ? placementResolution.point
-      : keyboardGeometry.cursor;
+    keyboardCursor && placementResolution ? placementResolution.point : keyboardCursor;
   const closedDraftPreviewPoints = useMemo(
     () =>
       workspaceDraft?.type === "path" && measurementPathSpecs[workspaceDraft.measurementType].closed
@@ -2464,8 +2490,8 @@ export function PdfViewer({
           and Escape cancels.
         </span>
         <span role="status" aria-live="polite" className={styles.keyboardHelp}>
-          {keyboardGeometry.announcement}
-          {keyboardGeometry.cursor && placementResolution?.snapMatch
+          {keyboardAnnouncement}
+          {keyboardCursor && placementResolution?.snapMatch
             ? ` Snapped to X ${placementResolution.point.x.toFixed(2)}, Y ${placementResolution.point.y.toFixed(2)}.`
             : ""}
         </span>
@@ -2481,25 +2507,50 @@ export function PdfViewer({
           />
         )}
         {keyboardAuthoringEnabled && (
-          <KeyboardGeometryHelp
-            helpRef={keyboardHelpRef}
-            hidden={precisionAuthoringBlocked}
-            referenceEditing={Boolean(calibrationReferenceEdit)}
-            shapeTool={activeTool === "rectangle" || activeTool === "ellipse" ? activeTool : null}
-            editing={keyboardGeometry.editing}
-            measurement={keyboardGeometry.editableMeasurement}
-            target={
-              calibrationReferenceEdit
-                ? keyboardGeometry.referenceTarget
-                : keyboardGeometry.editTarget
-            }
-            onTargetChange={
-              calibrationReferenceEdit
-                ? keyboardGeometry.chooseReferenceTarget
-                : keyboardGeometry.chooseEditTarget
-            }
-            onReturnToViewer={() => viewerRef.current?.focus({ preventScroll: true })}
-          />
+          <Suspense fallback={null}>
+            <KeyboardAuthoringHost
+              document={document}
+              page={page}
+              bounds={bounds}
+              transform={viewTransform}
+              screenCenter={safeViewer.center ?? { x: 0, y: 0 }}
+              visibleSize={{
+                width: safeViewer.size.width - authoringCapability.rightObstruction,
+                height: safeViewer.size.height,
+              }}
+              tool={activeTool}
+              draft={workspaceDraft}
+              selectedIds={selectedMeasurementIds}
+              disabled={
+                precisionAuthoringBlocked ||
+                !pageReady ||
+                pageRenderData?.document !== document ||
+                pageRenderData?.pageNumber !== page.pageNumber
+              }
+              editingBlocked={measurementEditingBlocked || Boolean(activeMeasurementEditId)}
+              showMeasurements={showMeasurements}
+              snap={snap}
+              orthogonal={orthogonal}
+              targets={snapTargets}
+              referenceEdit={calibrationReferenceEdit}
+              onReferenceChange={onCalibrationReferencePointsChange}
+              onReferenceSave={onCalibrationReferenceEditSave}
+              onReferenceCancel={onCalibrationReferenceEditCancel}
+              placePoint={placeDrawingPoint}
+              previewPoint={previewKeyboardPoint}
+              revealPoint={revealKeyboardPoint}
+              select={selectWorkspaceMeasurement}
+              cancelPointerEdit={cancelKeyboardPointerEdit}
+              commit={updateMeasurements}
+              reportError={setError}
+              onActionsChange={handleKeyboardActionsChange}
+              onSnapshotChange={handleKeyboardSnapshotChange}
+              helpRef={keyboardHelpRef}
+              hidden={precisionAuthoringBlocked}
+              activeTool={activeTool}
+              onReturnToViewer={returnFocusToViewer}
+            />
+          </Suspense>
         )}
         {softwareCursor && (
           <div
@@ -2599,8 +2650,8 @@ export function PdfViewer({
                 />
                 <PdfAnnotationLayer
                   page={
-                    stage.presented && isPresentedTarget && keyboardGeometry.editing
-                      ? keyboardGeometry.previewPage
+                    stage.presented && isPresentedTarget && keyboardEditing
+                      ? keyboardPreviewPage
                       : stage.page
                   }
                   bounds={stage.data.bounds}
@@ -2622,7 +2673,7 @@ export function PdfViewer({
                   selectedMeasurementIds={selectedMeasurementIds}
                   activeMeasurementEditId={activeMeasurementEditId}
                   calibrationReferenceEdit={calibrationReferenceEdit}
-                  measurementEditingBlocked={measurementEditingBlocked || keyboardGeometry.editing}
+                  measurementEditingBlocked={measurementEditingBlocked || keyboardEditing}
                   precisionAuthoringAvailable={
                     !precisionAuthoringBlocked && authoringCapability.finePointer
                   }
