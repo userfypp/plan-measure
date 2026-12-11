@@ -30,6 +30,7 @@ import type {
 import { lineLengthMm, polygonResultsMm } from "../utils/geometry";
 import {
   beginSessionMetadataSaveOnPageExit,
+  copyPdfBlob,
   discardSavedSession,
   activateSavedProject,
   closeActiveSession,
@@ -3715,4 +3716,14 @@ describe("prepared autosave snapshots", () => {
       expect(await restored?.pdfBlob.text()).toBe("pdf");
     },
   );
+
+  it("reuses an already-copied in-memory PDF blob without copying its bytes again", async () => {
+    const source = new Blob(["%PDF-1.7 test"], { type: "application/pdf" });
+    const firstCopy = await copyPdfBlob(source);
+    expect(firstCopy).not.toBe(source);
+    const spy = vi.spyOn(firstCopy, "arrayBuffer");
+    const secondCopy = await copyPdfBlob(firstCopy);
+    expect(secondCopy).toBe(firstCopy);
+    expect(spy).not.toHaveBeenCalled();
+  });
 });

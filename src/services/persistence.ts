@@ -223,7 +223,10 @@ function storedFileIdentityMatches(blob: Blob, sessionPdf: PdfMetadata): boolean
   return storedPdf && pdfMetadataMatches(sessionPdf, storedPdf);
 }
 
+const copiedPdfBlobs = new WeakSet<Blob>();
+
 export async function copyPdfBlob(blob: Blob): Promise<Blob> {
+  if (copiedPdfBlobs.has(blob)) return blob;
   const bytes =
     typeof blob.arrayBuffer === "function"
       ? await blob.arrayBuffer()
@@ -233,7 +236,9 @@ export async function copyPdfBlob(blob: Blob): Promise<Blob> {
           reader.onerror = () => reject(reader.error);
           reader.readAsArrayBuffer(blob);
         });
-  return new Blob([bytes], { type: blob.type });
+  const copy = new Blob([bytes], { type: blob.type });
+  copiedPdfBlobs.add(copy);
+  return copy;
 }
 
 function canAdoptLegacyPair(sessionRecord: SessionRecord, pdfRecord: PdfRecord): boolean {
