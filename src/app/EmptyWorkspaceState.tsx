@@ -68,7 +68,7 @@ export function EmptyWorkspaceState({
           <Button size="compact" onClick={onOpenPdf} disabled={disabled}>
             Open PDF
           </Button>
-          <Button variant="ghost" size="compact" onClick={onOpenSample} disabled={disabled}>
+          <Button variant="secondary" size="compact" onClick={onOpenSample} disabled={disabled}>
             Try a sample
           </Button>
           {whatsNewReady && <LazyWhatsNew />}

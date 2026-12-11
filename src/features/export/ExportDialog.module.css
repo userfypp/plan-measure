@@ -49,7 +49,7 @@ dialog.dialog {
 .summaries {
   min-width: 0;
   border: var(--border-width) solid var(--color-divider);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-overlay);
   background: var(--color-surface-panel);
 }
 
@@ -60,7 +60,7 @@ dialog.dialog {
   --band-height: calc(var(--control-height-compact) + 2 * var(--space-4));
   min-height: calc(var(--band-height) + var(--border-width));
   border-bottom: var(--border-width) solid var(--color-divider);
-  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
   background: var(--color-surface-shell);
 }
 
@@ -316,7 +316,7 @@ dialog.dialog {
   margin: 0;
   display: grid;
   place-content: center;
-  border: var(--border-width) solid var(--color-divider);
+  border: var(--border-width) solid var(--color-field-border);
   border-radius: var(--radius-control);
   background: var(--color-surface-panel);
   cursor: pointer;
@@ -328,7 +328,7 @@ dialog.dialog {
   width: calc(var(--geometry-checkbox-size) - 2 * var(--border-width));
   height: calc(var(--geometry-checkbox-size) - 2 * var(--border-width));
   content: "";
-  background-color: var(--color-surface-panel);
+  background-color: var(--color-on-accent);
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 10.5 3.5 3.5 7.5-8'/%3E%3C/svg%3E")
     center / 100% 100% no-repeat;
   opacity: 0;
@@ -345,8 +345,8 @@ dialog.dialog {
 }
 
 .columnOption input:checked {
-  border-color: var(--color-accent);
-  background: var(--color-accent);
+  border-color: var(--color-accent-fill);
+  background: var(--color-accent-fill);
 }
 
 .columnOption input:checked::before {

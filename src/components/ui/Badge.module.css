@@ -3,7 +3,7 @@
   min-height: var(--badge-min-height);
   align-items: center;
   padding: 0 var(--space-8);
-  border: var(--border-width) solid var(--color-divider);
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
   font-family: var(--font-family-sans);
   font-size: var(--font-size-secondary);
@@ -15,29 +15,32 @@
 .neutral {
   color: var(--color-text-secondary);
   background-color: var(--color-surface-field);
-  border-color: var(--color-divider);
 }
 
 .info {
   color: var(--color-status-info);
   background-color: var(--color-status-info-surface);
-  border-color: var(--color-status-info);
 }
 
 .warning {
   color: var(--color-status-warning);
   background-color: var(--color-status-warning-surface);
-  border-color: var(--color-status-warning);
 }
 
 .success {
   color: var(--color-status-success);
   background-color: var(--color-status-success-surface);
-  border-color: var(--color-status-success);
 }
 
 .danger {
   color: var(--color-danger-semantic);
   background-color: var(--color-status-danger-surface);
-  border-color: var(--color-danger-semantic);
+}
+
+:global(:root[data-contrast="more"]) .badge {
+  border-color: currentColor;
+}
+
+:global(:root[data-contrast="more"]) .neutral {
+  border-color: var(--color-divider);
 }

@@ -358,7 +358,9 @@ export function MeasurementDetails({
                     );
                   })}
                 </ul>
-              ) : null}
+              ) : (
+                <p className={styles.emptyCutouts}>No cutouts</p>
+              )}
             </section>
           )}
 
