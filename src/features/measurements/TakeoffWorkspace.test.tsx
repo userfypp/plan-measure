@@ -74,12 +74,7 @@ function rowsOf(selector: string) {
   ]);
 }
 
-function render(
-  session = fixture(),
-  blocked = false,
-  onOpen = vi.fn(),
-  onOpenStudio?: () => void,
-) {
+function render(session = fixture(), blocked = false, onOpen = vi.fn(), onOpenStudio?: () => void) {
   act(() =>
     root.render(
       <TakeoffWorkspace

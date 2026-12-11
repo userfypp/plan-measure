@@ -263,10 +263,7 @@ export function ClassificationTemplateLibrary({
             const isRenaming = renaming === template.id;
             const isDeleting = deleting === template.id;
             return (
-              <li
-                className={isStudio ? styles.studioTemplate : styles.template}
-                key={template.id}
-              >
+              <li className={isStudio ? styles.studioTemplate : styles.template} key={template.id}>
                 {isRenaming ? (
                   <div className={isStudio ? styles.studioRenameRow : styles.renameRow}>
                     <InlineField

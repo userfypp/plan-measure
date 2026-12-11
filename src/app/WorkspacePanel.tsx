@@ -29,12 +29,7 @@ const WorkspaceModulePane = memo(
     (previous.active === next.active && previous.children === next.children),
 );
 
-export function WorkspacePanel({
-  measurements,
-  takeoff,
-  scales,
-  details,
-}: WorkspacePanelProps) {
+export function WorkspacePanel({ measurements, takeoff, scales, details }: WorkspacePanelProps) {
   const drawer = useWorkspaceDrawerPresentation();
   const { workspaceModule, measurementDetailsOpen, setWorkspaceModule } = useWorkspaceState();
   const activeLabel = workspaceModuleLabel(workspaceModule);

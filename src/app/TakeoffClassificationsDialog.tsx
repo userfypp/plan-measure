@@ -1176,7 +1176,9 @@ export default function TakeoffClassificationsDialog({
                                         </span>
                                       )}
                                     </td>
-                                    <td className={derivationText === "—" ? styles.muted : undefined}>
+                                    <td
+                                      className={derivationText === "—" ? styles.muted : undefined}
+                                    >
                                       {derivationText}
                                     </td>
                                     <td
@@ -1196,7 +1198,10 @@ export default function TakeoffClassificationsDialog({
                                             size="compact"
                                             variant="ghost"
                                             onClick={() =>
-                                              setRatesTarget({ dimension: selectedDimension, value })
+                                              setRatesTarget({
+                                                dimension: selectedDimension,
+                                                value,
+                                              })
                                             }
                                           >
                                             {valueRates ? "Edit rates" : "Set rates"}

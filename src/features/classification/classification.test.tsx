@@ -156,7 +156,9 @@ describe("classification surfaces", () => {
     // Text in a body sits on the 12px text edge; its controls keep the 4px edge.
     expect(managerCss).toMatch(/\.archivedNote\s*\{[^}]*padding-inline:\s*var\(--space-8\);/s);
     expect(workspaceCss).toMatch(/\.preview\s*\{[^}]*padding-inline:\s*var\(--space-4\);/s);
-    expect(workspaceCss).toMatch(/\.confirmBar\s*\{[^}]*padding:\s*var\(--space-8\) var\(--space-12\);/s);
+    expect(workspaceCss).toMatch(
+      /\.confirmBar\s*\{[^}]*padding:\s*var\(--space-8\) var\(--space-12\);/s,
+    );
     // The empty state is a block of the panel titled like a list item and a composer.
     expect(workspaceCss).toMatch(
       /\.emptyState\s*\{[^}]*border-block:\s*var\(--border-width\) solid var\(--color-divider\);[^}]*background:\s*var\(--color-surface-panel\);/s,

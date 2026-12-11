@@ -40,6 +40,8 @@ export default function WhatsNew() {
         size="compact"
         className={styles.whatsNewTrigger}
         aria-haspopup="dialog"
+        onPointerEnter={() => LazyWhatsNewDialog.preload()}
+        onFocus={() => LazyWhatsNewDialog.preload()}
         onClick={() => {
           setHighlightLatest(unseen);
           setHasOpened(true);

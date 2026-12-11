@@ -134,7 +134,9 @@ describe("shared interactive-state contract", () => {
       /\.toggle:hover\s*\{[^}]*background-color:\s*var\(--color-control-hover-surface\);/s,
     );
     expect(disclosureCss).not.toContain(".root:has(> .header:hover)");
-    expect(disclosureCss).toMatch(/\.toggle\s*\{[^}]*min-height:\s*var\(--control-height-compact\);/s);
+    expect(disclosureCss).toMatch(
+      /\.toggle\s*\{[^}]*min-height:\s*var\(--control-height-compact\);/s,
+    );
   });
 
   it("insets a disclosure toggle's focus ring with a selector that outranks the shared ring", () => {
@@ -150,9 +152,7 @@ describe("shared interactive-state contract", () => {
       /\.item\s*\{[^}]*border-block:\s*var\(--border-width\) solid var\(--color-divider\);[^}]*background:\s*var\(--color-surface-panel\);/s,
     );
     expect(disclosureCss).not.toMatch(/\.root\s*\{[^}]*border-radius/s);
-    expect(disclosureCss).toMatch(
-      /\.toggle\s*\{[^}]*padding:\s*0 var\(--space-8\);/s,
-    );
+    expect(disclosureCss).toMatch(/\.toggle\s*\{[^}]*padding:\s*0 var\(--space-8\);/s);
     expect(disclosureCss).toMatch(
       /\.body\s*\{[^}]*display:\s*grid;[^}]*gap:\s*var\(--space-8\);[^}]*padding:\s*0 var\(--space-4\) var\(--space-4\);/s,
     );
