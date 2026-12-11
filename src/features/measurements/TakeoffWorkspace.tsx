@@ -1,6 +1,8 @@
 import { memo, useId, useMemo, useState } from "react";
 import { useNumberFormatKey } from "../../utils/appPreferences";
 import {
+  Badge,
+  Button,
   ChevronLeftIcon,
   ChevronRightIcon,
   ExpandIcon,
@@ -48,7 +50,10 @@ export interface TakeoffWorkspaceProps {
   pageLabelOverrides: Readonly<Record<number, string>>;
   sourcePageLabels: readonly string[] | null;
   onOpenMeasurement?: (pageNumber: number, measurementId: string) => void;
-  onOpenStudio?: () => void;
+  onOpenStudio?: (
+    tab?: "takeoff" | "classifications" | "templates",
+    dimensionId?: string | null,
+  ) => void;
   navigationBlocked?: boolean;
 }
 
@@ -180,7 +185,11 @@ export const TakeoffWorkspace = memo(function TakeoffWorkspace(props: TakeoffWor
     <section className={styles.workspace} aria-label="Takeoff workspace">
       {props.onOpenStudio && (
         <div className={styles.studioBar}>
-          <button type="button" className={styles.studioTrigger} onClick={props.onOpenStudio}>
+          <button
+            type="button"
+            className={styles.studioTrigger}
+            onClick={() => props.onOpenStudio?.("takeoff")}
+          >
             <span>Open full workspace</span>
             <ExpandIcon />
           </button>
@@ -265,6 +274,54 @@ export const TakeoffWorkspace = memo(function TakeoffWorkspace(props: TakeoffWor
             )}
           </section>
         )}
+
+        <section className={styles.block} aria-label="Classifications">
+          <header className={styles.blockHeader}>
+            <h2 className={styles.blockTitle}>Classifications</h2>
+            {props.onOpenStudio && (
+              <Button
+                size="compact"
+                variant="ghost"
+                className={styles.blockAction}
+                onClick={() => props.onOpenStudio?.("classifications")}
+              >
+                Manage
+              </Button>
+            )}
+          </header>
+          {props.catalog.dimensions.length === 0 ? (
+            <p className={styles.bodyMessage}>No classifications yet.</p>
+          ) : (
+            <ul className={styles.classificationList} aria-label="Project classifications">
+              {props.catalog.dimensions.map((dimension) => {
+                const valueNames = dimension.values.map((value) => value.name).join(", ");
+                return (
+                  <li key={dimension.id}>
+                    <button
+                      type="button"
+                      className={styles.classificationRow}
+                      disabled={!props.onOpenStudio}
+                      onClick={() => props.onOpenStudio?.("classifications", dimension.id)}
+                    >
+                      <span className={styles.classificationTop}>
+                        <span className={styles.classificationName}>
+                          <span>{dimension.name}</span>
+                          {dimension.archived && <Badge>Archived</Badge>}
+                        </span>
+                        <span className={styles.classificationCount}>
+                          {localizeNumberString(String(dimension.values.length))}
+                        </span>
+                      </span>
+                      <span className={styles.classificationValues}>
+                        {valueNames || "No values"}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
       </div>
     </section>
   );

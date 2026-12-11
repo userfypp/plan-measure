@@ -61,6 +61,7 @@ type ChartMetric = "cost" | "area" | "length" | "count";
 
 export interface TakeoffClassificationsDialogProps {
   initialTab: StudioTab;
+  initialDimensionId?: string | null;
   pages: Readonly<Record<number, PageState>>;
   catalog: ClassificationCatalog;
   rates: ClassificationValueRates[];
@@ -162,6 +163,7 @@ function formatPriceCell(
 
 export default function TakeoffClassificationsDialog({
   initialTab,
+  initialDimensionId = null,
   pages,
   catalog,
   rates,
@@ -333,7 +335,7 @@ export default function TakeoffClassificationsDialog({
   // ---- Classifications studio state ----
   const [dimSearch, setDimSearch] = useState("");
   const [selectedDimId, setSelectedDimId] = useState<string | null>(
-    catalog.dimensions[0]?.id ?? null,
+    initialDimensionId ?? catalog.dimensions[0]?.id ?? null,
   );
   const [newDimensionName, setNewDimensionName] = useState("");
   const [newDimensionError, setNewDimensionError] = useState<string | null>(null);

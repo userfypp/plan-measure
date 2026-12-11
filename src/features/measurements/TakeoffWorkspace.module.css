@@ -87,10 +87,15 @@
 
 .blockHeader {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-8);
-  padding: var(--space-8) var(--text-edge);
+  min-height: calc(var(--control-height-compact) + var(--space-8));
+  padding: var(--space-4) var(--text-edge);
+}
+
+.blockAction {
+  margin-inline-end: calc(-1 * var(--space-8));
 }
 
 .blockTitle {
@@ -323,4 +328,87 @@
   font-size: var(--font-size-secondary);
   font-variant-numeric: var(--font-variant-numeric-quantities);
   line-height: var(--line-height-secondary);
+}
+
+.classificationList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.classificationList > li {
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.classificationRow {
+  composes: focusRing from global;
+  display: grid;
+  gap: var(--space-4);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-8) var(--text-edge);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-sans);
+  text-align: left;
+  cursor: pointer;
+  transition: var(--transition-interactive);
+}
+
+.classificationRow:hover:not(:disabled) {
+  background: var(--color-control-hover-surface);
+}
+
+.classificationRow:active:not(:disabled) {
+  background: var(--color-control-active-surface);
+}
+
+.classificationRow:disabled {
+  cursor: default;
+}
+
+.classificationTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.classificationName {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-base);
+}
+
+.classificationName > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.classificationCount {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  line-height: var(--line-height-secondary);
+}
+
+.classificationValues {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  line-height: var(--line-height-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

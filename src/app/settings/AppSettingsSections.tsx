@@ -41,7 +41,6 @@ const RECOVERED_PLAN_STARTUP_OPTIONS: Array<{
   { value: "scales", label: "Scales" },
   { value: "measurements", label: "Measurements" },
   { value: "takeoff", label: "Takeoff" },
-  { value: "classifications", label: "Classifications" },
 ];
 
 const PROJECTS_SHOWN_OPTIONS = [

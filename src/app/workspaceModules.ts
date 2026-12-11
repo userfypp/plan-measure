@@ -5,7 +5,6 @@ import type { WorkspaceModule } from "./workspaceState";
 export const WORKSPACE_MODULES: Array<{ id: WorkspaceModule; label: string }> = [
   { id: "measurements", label: "Measurements" },
   { id: "takeoff", label: "Takeoff" },
-  { id: "classifications", label: "Classifications" },
   { id: "scales", label: "Scales" },
 ];
 

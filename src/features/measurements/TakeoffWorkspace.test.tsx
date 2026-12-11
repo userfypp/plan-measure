@@ -345,7 +345,29 @@ describe("TakeoffWorkspace", () => {
       (btn) => btn.textContent?.includes("Open full workspace"),
     )!;
     act(() => trigger.click());
-    expect(onOpenStudio).toHaveBeenCalledOnce();
+    expect(onOpenStudio).toHaveBeenCalledWith("takeoff");
+  });
+
+  it("summarizes project classifications and jumps directly into the Classifications tab", () => {
+    const session = fixture();
+    const onOpenStudio = vi.fn();
+    render(session, false, vi.fn(), onOpenStudio);
+
+    const section = container.querySelector('[aria-label="Classifications"]')!;
+    expect(section.textContent).toContain("Trade");
+    expect(section.textContent).toContain("Old");
+
+    const manageButton = Array.from(section.querySelectorAll<HTMLButtonElement>("button")).find(
+      (btn) => btn.textContent?.trim() === "Manage",
+    )!;
+    act(() => manageButton.click());
+    expect(onOpenStudio).toHaveBeenCalledWith("classifications");
+
+    const dimButton = Array.from(section.querySelectorAll<HTMLButtonElement>("button")).find(
+      (btn) => btn.textContent?.includes("Trade"),
+    )!;
+    act(() => dimButton.click());
+    expect(onOpenStudio).toHaveBeenCalledWith("classifications", "trade");
   });
 
   it("aligns the studio trigger to the 4px header frame and separates summary blocks cleanly", () => {

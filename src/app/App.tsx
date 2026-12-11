@@ -102,14 +102,6 @@ const ScaleCheckPanel = recoverableLazy(
   "scale check",
 );
 
-const loadClassifications = retryableImport(
-  () => import("../features/classification/ClassificationWorkspace"),
-);
-const ClassificationWorkspace = recoverableLazy(
-  () => loadClassifications().then((module) => ({ default: module.ClassificationWorkspace })),
-  "classifications",
-);
-
 const loadTakeoff = retryableImport(() => import("../features/measurements/TakeoffWorkspace"));
 const TakeoffWorkspace = recoverableLazy(
   () => loadTakeoff().then((module) => ({ default: module.TakeoffWorkspace })),
@@ -337,9 +329,10 @@ function PlanMeasureApp() {
     );
   }, [ExportDialog, setError]);
   const [projectLibraryOpen, setProjectLibraryOpen] = useState(false);
-  const [studioTab, setStudioTab] = useState<"takeoff" | "classifications" | "templates" | null>(
-    null,
-  );
+  const [studioLaunch, setStudioLaunch] = useState<{
+    tab: "takeoff" | "classifications" | "templates";
+    dimensionId?: string | null;
+  } | null>(null);
   const [pendingDiscardProjectId, setPendingDiscardProjectId] = useState<string | null>(null);
   const [confirmingCloseProject, setConfirmingCloseProject] = useState(false);
   const [keyboardAuthoringEnabled, setKeyboardAuthoringEnabledState] = useState(
@@ -502,7 +495,6 @@ function PlanMeasureApp() {
       preloadMeasurementFilters,
       preloadPageBrowser,
       TakeoffWorkspace.preload,
-      ClassificationWorkspace.preload,
       CalibrationDialog.preload,
       preloadCustomRatioDialog,
       loadExportDialog,
@@ -743,6 +735,7 @@ function PlanMeasureApp() {
     workspaceModule,
     openExportDialog,
     openProjectLibrary,
+    openClassifications: () => setStudioLaunch({ tab: "classifications" }),
     setWorkspaceModule,
   });
 
@@ -1361,7 +1354,9 @@ function PlanMeasureApp() {
                         classificationRates={session.classificationRates}
                         currency={session.settings.currency}
                         onOpenMeasurement={openTakeoffMeasurement}
-                        onOpenStudio={() => setStudioTab("takeoff")}
+                        onOpenStudio={(tab = "takeoff", dimensionId = null) =>
+                          setStudioLaunch({ tab, dimensionId })
+                        }
                         navigationBlocked={summaryExportBlocked}
                         displayUnit={session.settings.displayUnit}
                         decimalPlaces={session.settings.measurementDecimalPlaces}
@@ -1369,21 +1364,6 @@ function PlanMeasureApp() {
                         measureClouds={session.settings.measureClouds}
                         pageLabelOverrides={session.pageLabelOverrides}
                         sourcePageLabels={sourcePageLabels}
-                      />
-                    </Suspense>
-                  }
-                  classifications={
-                    <Suspense fallback={null}>
-                      <ClassificationWorkspace
-                        key={workspaceVersion}
-                        catalog={session.classificationCatalog}
-                        rates={session.classificationRates}
-                        currency={session.settings.currency}
-                        displayUnit={session.settings.displayUnit}
-                        decimalPlaces={session.settings.measurementDecimalPlaces}
-                        disabled={classificationDisabled}
-                        onOpenStudio={() => setStudioTab("classifications")}
-                        {...classificationHandlers!}
                       />
                     </Suspense>
                   }
@@ -1755,10 +1735,11 @@ function PlanMeasureApp() {
           </Suspense>
         )}
 
-        {studioTab && session && classificationHandlers && (
+        {studioLaunch && session && classificationHandlers && (
           <Suspense fallback={null}>
             <TakeoffClassificationsDialog
-              initialTab={studioTab}
+              initialTab={studioLaunch.tab}
+              initialDimensionId={studioLaunch.dimensionId}
               pages={previewPages ?? session.pages}
               catalog={session.classificationCatalog}
               rates={session.classificationRates}
@@ -1773,7 +1754,7 @@ function PlanMeasureApp() {
               navigationBlocked={summaryExportBlocked}
               onOpenMeasurement={openTakeoffMeasurement}
               onExport={openExportDialog}
-              onClose={() => setStudioTab(null)}
+              onClose={() => setStudioLaunch(null)}
               {...classificationHandlers}
             />
           </Suspense>

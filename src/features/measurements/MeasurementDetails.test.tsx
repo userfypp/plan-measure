@@ -84,7 +84,7 @@ function createProps(overrides: Partial<MeasurementDetailsProps> = {}): Measurem
     areaDisplay: "auto",
     measurementDecimalPlaces: 2,
     catalog,
-    returnModule: "classifications",
+    returnModule: "takeoff",
     onBack: vi.fn(),
     onSaveNote: vi.fn(),
     onAssignClassification: vi.fn(),
@@ -441,7 +441,7 @@ describe("MeasurementDetails", () => {
     expect(
       container?.querySelector('section[aria-label="Classification assignment"] select'),
     ).toBeNull();
-    const backButton = buttonByLabel("Back to classifications");
+    const backButton = buttonByLabel("Back to takeoff");
     expect(backButton.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
     expect(backButton.hasAttribute("data-measurement-details-back")).toBe(true);
   });
@@ -542,7 +542,7 @@ describe("MeasurementDetails", () => {
     const props = createProps();
     renderDetails(props);
 
-    act(() => buttonByLabel("Back to classifications").click());
+    act(() => buttonByLabel("Back to takeoff").click());
     const assignment = classificationTrigger();
     act(() => assignment.click());
     const unclassified = Array.from(
