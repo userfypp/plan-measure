@@ -790,7 +790,7 @@ describe("ClassificationManager search", () => {
     expect(container!.querySelector('[role="status"]')).toBeNull();
 
     renderWorkspace(createProps({ catalog: searchCatalog }));
-    expect(inputByLabel("Search classifications").placeholder).toBe("Search classifications");
+    expect(inputByLabel("Search classifications").placeholder).toBe("Search");
   });
 
   it("shows only the values that match, under their dimension", () => {

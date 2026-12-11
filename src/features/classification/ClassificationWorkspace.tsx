@@ -90,7 +90,7 @@ export function ClassificationWorkspace({
             onChange={(event) => setSearch(event.target.value)}
             onClear={() => setSearch("")}
             leading={<SearchIcon />}
-            placeholder="Search classifications"
+            placeholder="Search"
           />
         </div>
         {onApplyTemplate &&

@@ -55,7 +55,7 @@ describe("ClassificationWorkspace header", () => {
     const button = (label: string) =>
       container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
     const search = searchInput();
-    expect(search.placeholder).toBe("Search classifications");
+    expect(search.placeholder).toBe("Search");
     expect(container.querySelector("h2")).toBeNull();
     expect(button("Templates")).not.toBeNull();
     expect(button("Back to project")).toBeNull();

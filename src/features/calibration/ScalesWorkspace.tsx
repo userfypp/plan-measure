@@ -3,19 +3,16 @@ import { useNumberFormatKey } from "../../utils/appPreferences";
 import {
   AnchoredMenu,
   Badge,
+  ChevronDownIcon,
   CloseIcon,
   CopyIcon,
   Disclosure,
-  EditPointsIcon,
   IconButton,
   InlineField,
-  PencilIcon,
   PlusIcon,
-  RatioIcon,
-  RefreshIcon,
   SaveIcon,
   ScaleCheckIcon,
-  TrashIcon,
+  type AnchoredMenuItem,
 } from "../../components/ui";
 import type {
   CalibrationReferenceKey,
@@ -125,18 +122,10 @@ function ReferenceRow({
   label,
   hiddenLabel,
   value,
-  actionLabel,
-  disabled,
-  disabledReason,
-  onEdit,
 }: {
   label: string;
   hiddenLabel: string;
   value: string;
-  actionLabel: string;
-  disabled: boolean;
-  disabledReason?: string;
-  onEdit: () => void;
 }) {
   return (
     <div className={styles.row}>
@@ -147,14 +136,6 @@ function ReferenceRow({
         <span className={styles.visuallyHidden}>{hiddenLabel}</span>
         {value}
       </span>
-      <IconButton
-        icon={<EditPointsIcon />}
-        aria-label={actionLabel}
-        tooltip="Edit points"
-        disabled={disabled}
-        disabledReason={disabledReason}
-        onClick={onEdit}
-      />
     </div>
   );
 }
@@ -203,7 +184,7 @@ export function ScalesWorkspace({
     returnFocusScaleIdRef.current = null;
     footerRefs.current
       .get(scaleId)
-      ?.querySelector<HTMLButtonElement>('button[aria-label^="Rename scale"]')
+      ?.querySelector<HTMLButtonElement>('button[aria-label^="Edit scale"]')
       ?.focus({ preventScroll: true });
   }, [renameState]);
 
@@ -297,16 +278,154 @@ export function ScalesWorkspace({
             const measurementCount = page.measurements.filter(
               (measurement) => measurement.calibrationId === calibration.id,
             ).length;
+            const deleteDisabled = actionsDisabled || measurementCount > 0;
+            const deleteReason = actionsDisabled
+              ? WORKFLOW_DISABLED_REASON
+              : measurementCount > 0
+                ? scaleInUseReason(measurementCount)
+                : undefined;
+            const editScaleItems: AnchoredMenuItem[] = [
+              {
+                id: "rename",
+                label: (
+                  <>
+                    Rename
+                    {actionsDisabled && (
+                      <span className={styles.visuallyHidden}>{WORKFLOW_DISABLED_REASON}</span>
+                    )}
+                  </>
+                ),
+                disabled: actionsDisabled,
+                tooltip: actionsDisabled ? WORKFLOW_DISABLED_REASON : undefined,
+                onSelect: () =>
+                  setRenameState({
+                    calibrationId: calibration.id,
+                    draftName: calibration.name,
+                    error: null,
+                  }),
+              },
+              {
+                id: "set-ratio",
+                label: (
+                  <>
+                    Set ratio
+                    {actionsDisabled && (
+                      <span className={styles.visuallyHidden}>{WORKFLOW_DISABLED_REASON}</span>
+                    )}
+                  </>
+                ),
+                disabled: actionsDisabled,
+                tooltip: actionsDisabled ? WORKFLOW_DISABLED_REASON : undefined,
+                onSelect: () => setSetRatioScaleId(calibration.id),
+              },
+              ...(calibration.mode === "uniform"
+                ? [
+                    {
+                      id: "edit-reference",
+                      label: (
+                        <>
+                          Edit reference points
+                          {spatialActionsDisabled && (
+                            <span className={styles.visuallyHidden}>{spatialDisabledReason}</span>
+                          )}
+                        </>
+                      ),
+                      disabled: spatialActionsDisabled,
+                      tooltip: spatialActionsDisabled ? spatialDisabledReason : undefined,
+                      onSelect: () =>
+                        workspace.requestPrecisionAuthoring(() =>
+                          onEditReference(calibration, "uniform"),
+                        ),
+                    } satisfies AnchoredMenuItem,
+                  ]
+                : [
+                    {
+                      id: "edit-x-reference",
+                      label: (
+                        <>
+                          Edit X reference points
+                          {spatialActionsDisabled && (
+                            <span className={styles.visuallyHidden}>{spatialDisabledReason}</span>
+                          )}
+                        </>
+                      ),
+                      disabled: spatialActionsDisabled,
+                      tooltip: spatialActionsDisabled ? spatialDisabledReason : undefined,
+                      onSelect: () =>
+                        workspace.requestPrecisionAuthoring(() =>
+                          onEditReference(calibration, "x"),
+                        ),
+                    } satisfies AnchoredMenuItem,
+                    {
+                      id: "edit-y-reference",
+                      label: (
+                        <>
+                          Edit Y reference points
+                          {spatialActionsDisabled && (
+                            <span className={styles.visuallyHidden}>{spatialDisabledReason}</span>
+                          )}
+                        </>
+                      ),
+                      disabled: spatialActionsDisabled,
+                      tooltip: spatialActionsDisabled ? spatialDisabledReason : undefined,
+                      onSelect: () =>
+                        workspace.requestPrecisionAuthoring(() =>
+                          onEditReference(calibration, "y"),
+                        ),
+                    } satisfies AnchoredMenuItem,
+                  ]),
+              {
+                id: "recalibrate",
+                label: (
+                  <>
+                    Recalibrate
+                    {spatialActionsDisabled && (
+                      <span className={styles.visuallyHidden}>{spatialDisabledReason}</span>
+                    )}
+                  </>
+                ),
+                disabled: spatialActionsDisabled,
+                tooltip: spatialActionsDisabled ? spatialDisabledReason : undefined,
+                onSelect: () =>
+                  workspace.requestPrecisionAuthoring(() => onRecalibrate(calibration.id)),
+              },
+              ...(onDeleteScale
+                ? [
+                    {
+                      id: "delete",
+                      label: (
+                        <span className={deleteDisabled ? undefined : styles.dangerMenuLabel}>
+                          Delete
+                          {deleteReason && (
+                            <span className={styles.visuallyHidden}>{deleteReason}</span>
+                          )}
+                        </span>
+                      ),
+                      disabled: deleteDisabled,
+                      tooltip: deleteReason,
+                      onSelect: () => {
+                        deletingScaleIdRef.current = calibration.id;
+                        onDeleteScale(calibration);
+                      },
+                    } satisfies AnchoredMenuItem,
+                  ]
+                : []),
+            ];
             return (
               <li key={calibration.id} className={styles.scale}>
                 <Disclosure
                   title={calibration.name}
-                  badge={active ? <Badge variant="info">Active</Badge> : undefined}
-                  subtitle={metadata.detailLabel}
+                  subtitle={
+                    <>
+                      {metadata.detailLabel}
+                      {active && <span className={styles.visuallyHidden}>, active</span>}
+                    </>
+                  }
                   open={inspected}
                   onOpenChange={() => toggleScale(calibration.id, inspected)}
                   actions={
                     <>
+                      {active && <Badge variant="info">Active</Badge>}
                       {onCheckScale && (
                         <IconButton
                           icon={<ScaleCheckIcon />}
@@ -395,14 +514,6 @@ export function ScalesWorkspace({
                           <span className={styles.visuallyHidden}>Effective ratio: </span>
                           {metadata.ratioLabel}
                         </span>
-                        <IconButton
-                          icon={<RatioIcon />}
-                          aria-label={`Set ratio for scale ${calibration.name}`}
-                          tooltip="Set ratio"
-                          disabled={actionsDisabled}
-                          disabledReason={actionsDisabled ? WORKFLOW_DISABLED_REASON : undefined}
-                          onClick={() => setSetRatioScaleId(calibration.id)}
-                        />
                       </div>
 
                       {calibration.mode === "uniform" ? (
@@ -413,16 +524,6 @@ export function ScalesWorkspace({
                             calibration.referenceDistanceMm,
                             displayUnit,
                           )}
-                          actionLabel="Edit uniform reference points"
-                          disabled={spatialActionsDisabled}
-                          disabledReason={
-                            spatialActionsDisabled ? spatialDisabledReason : undefined
-                          }
-                          onEdit={() =>
-                            workspace.requestPrecisionAuthoring(() =>
-                              onEditReference(calibration, "uniform"),
-                            )
-                          }
                         />
                       ) : (
                         <>
@@ -433,16 +534,6 @@ export function ScalesWorkspace({
                               calibration.xReference.referenceDistanceMm,
                               displayUnit,
                             )}
-                            actionLabel="Edit X reference points"
-                            disabled={spatialActionsDisabled}
-                            disabledReason={
-                              spatialActionsDisabled ? spatialDisabledReason : undefined
-                            }
-                            onEdit={() =>
-                              workspace.requestPrecisionAuthoring(() =>
-                                onEditReference(calibration, "x"),
-                              )
-                            }
                           />
                           <ReferenceRow
                             label="Y"
@@ -451,16 +542,6 @@ export function ScalesWorkspace({
                               calibration.yReference.referenceDistanceMm,
                               displayUnit,
                             )}
-                            actionLabel="Edit Y reference points"
-                            disabled={spatialActionsDisabled}
-                            disabledReason={
-                              spatialActionsDisabled ? spatialDisabledReason : undefined
-                            }
-                            onEdit={() =>
-                              workspace.requestPrecisionAuthoring(() =>
-                                onEditReference(calibration, "y"),
-                              )
-                            }
                           />
                         </>
                       )}
@@ -474,50 +555,21 @@ export function ScalesWorkspace({
                       }}
                     >
                       {!renaming && (
-                        <IconButton
-                          icon={<PencilIcon />}
-                          aria-label={`Rename scale ${calibration.name}`}
-                          tooltip="Rename"
-                          disabled={actionsDisabled}
-                          disabledReason={actionsDisabled ? WORKFLOW_DISABLED_REASON : undefined}
-                          onClick={() =>
-                            setRenameState({
-                              calibrationId: calibration.id,
-                              draftName: calibration.name,
-                              error: null,
-                            })
+                        <AnchoredMenu
+                          trigger={
+                            <>
+                              <span>Edit scale</span>
+                              <ChevronDownIcon />
+                            </>
                           }
-                        />
-                      )}
-                      <IconButton
-                        icon={<RefreshIcon />}
-                        aria-label="Recalibrate scale"
-                        tooltip="Recalibrate scale"
-                        disabled={spatialActionsDisabled}
-                        disabledReason={spatialActionsDisabled ? spatialDisabledReason : undefined}
-                        onClick={() =>
-                          workspace.requestPrecisionAuthoring(() => onRecalibrate(calibration.id))
-                        }
-                      />
-                      {onDeleteScale && (
-                        <IconButton
-                          className={styles.deleteScale}
-                          tone="danger"
-                          icon={<TrashIcon />}
-                          aria-label={`Delete scale ${calibration.name}`}
-                          tooltip="Delete"
-                          disabled={actionsDisabled || measurementCount > 0}
-                          disabledReason={
-                            actionsDisabled
-                              ? WORKFLOW_DISABLED_REASON
-                              : measurementCount > 0
-                                ? scaleInUseReason(measurementCount)
-                                : undefined
-                          }
-                          onClick={() => {
-                            deletingScaleIdRef.current = calibration.id;
-                            onDeleteScale(calibration);
+                          triggerProps={{
+                            className: styles.editScaleTrigger,
+                            "aria-label": `Edit scale ${calibration.name}`,
                           }}
+                          label={`Edit scale ${calibration.name}`}
+                          items={editScaleItems}
+                          placement="bottom-start"
+                          matchTriggerWidth
                         />
                       )}
                     </div>

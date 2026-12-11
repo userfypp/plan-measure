@@ -8,6 +8,7 @@
   background: var(--color-surface-panel);
 }
 
+/* The workspace tone behind the list: its blocks are the panel's own surface, set apart by 8px of it. */
 .body {
   composes: scrollSurface overlayScroll from global;
   min-width: 0;
@@ -15,23 +16,26 @@
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: 0;
-  padding-block: 0;
+  gap: var(--space-8);
+  padding-block: var(--space-8);
   overflow-y: auto;
-  background: var(--color-surface-panel);
+  background: var(--color-surface-viewer);
 }
 
 .list {
   display: grid;
-  gap: 0;
+  gap: var(--space-8);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .scale {
-  border-bottom: var(--border-width) solid var(--color-divider);
   background: var(--color-surface-panel);
+}
+
+:global(:root[data-contrast="more"]) .scale {
+  border-block: var(--border-width) solid var(--color-divider);
 }
 
 .details {
@@ -44,14 +48,15 @@
 .rows {
   min-width: 0;
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr) auto;
+  grid-template-columns: max-content minmax(0, 1fr);
   column-gap: var(--space-12);
+  row-gap: var(--space-4);
 }
 
-/* Label, value and action share one grid, so every value starts on the same edge. */
+/* Label and value share one grid, so every value starts on the same edge. */
 .row {
   min-width: 0;
-  min-height: var(--control-height-compact);
+  min-height: var(--line-height-heading);
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
@@ -78,20 +83,56 @@
   white-space: nowrap;
 }
 
-/* Rename and recalibrate on the left, the destructive action alone on the right. */
 .footer {
   display: flex;
-  gap: var(--space-8);
   min-width: 0;
   padding-top: var(--space-4);
 }
 
-.deleteScale {
-  margin-inline-start: auto;
+.editScaleTrigger {
+  composes: focusRing disabledSurface from global;
+  width: 100%;
+  min-height: var(--control-height-compact);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  padding: 0 var(--space-8) 0 var(--space-12);
+  background: var(--color-surface-field);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-base);
+  cursor: pointer;
+  transition: var(--transition-interactive);
+}
+
+.editScaleTrigger:hover {
+  background: var(--color-control-hover-surface);
+}
+
+.editScaleTrigger:active,
+.editScaleTrigger[aria-expanded="true"] {
+  background: var(--color-control-active-surface);
+}
+
+.editScaleTrigger[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+:global(:root[data-contrast="more"]) .editScaleTrigger {
+  border-color: var(--color-divider);
+}
+
+.dangerMenuLabel {
+  color: var(--color-danger-semantic);
 }
 
 .addScale {
-  padding: var(--space-12) var(--space-8) var(--space-8);
+  padding-inline: var(--space-8);
 }
 
 .addScaleTrigger {

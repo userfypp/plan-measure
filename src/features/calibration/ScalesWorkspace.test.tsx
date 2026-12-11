@@ -199,9 +199,29 @@ function buttonWithin(element: HTMLElement, text: string): HTMLButtonElement {
   return button;
 }
 
-function expectIconOnly(button: HTMLButtonElement) {
-  expect(button.querySelector("svg")).not.toBeNull();
-  expect(button.textContent?.trim()).toBe("");
+function openEditScaleMenu(scaleName: string): HTMLButtonElement[] {
+  const trigger = buttonByLabel(`Edit scale ${scaleName}`);
+  act(() => trigger.click());
+  return Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+}
+
+function editScaleMenuItem(scaleName: string, prefix: string): HTMLButtonElement {
+  const items = openEditScaleMenu(scaleName);
+  const item = items.find((candidate) => candidate.textContent?.startsWith(prefix));
+  if (!item) throw new Error(`Menu item ${prefix} was not rendered for scale ${scaleName}.`);
+  return item;
+}
+
+function chooseEditScaleAction(scaleName: string, prefix: string) {
+  const item = editScaleMenuItem(scaleName, prefix);
+  act(() => item.click());
+}
+
+function closeMenuIfOpen(scaleName: string) {
+  const trigger = container?.querySelector<HTMLButtonElement>(
+    `button[aria-label="Edit scale ${scaleName}"]`,
+  );
+  if (trigger?.getAttribute("aria-expanded") === "true") act(() => trigger.click());
 }
 
 function setInputValue(input: HTMLInputElement, value: string) {
@@ -260,23 +280,22 @@ describe("ScalesWorkspace", () => {
     expect(props.onCopyScale).toHaveBeenCalledWith(uniform);
   });
 
-  it("deletes an unused scale from its details and explains why a used one cannot be deleted", () => {
+  it("deletes an unused scale from its Edit scale menu and explains why a used one cannot be deleted", () => {
     const onDeleteScale = vi.fn();
     renderScales(createProps({ onDeleteScale }));
 
     act(() => scaleToggle("Ground floor").click());
-    const used = buttonByLabel("Delete scale Ground floor");
-    expectIconOnly(used);
+    const used = editScaleMenuItem("Ground floor", "Delete");
     expect(used.getAttribute("aria-disabled")).toBe("true");
-    const reason = document.getElementById(used.getAttribute("aria-describedby") ?? "");
-    expect(reason?.textContent).toBe(
+    expect(used.textContent).toContain(
       "1 measurement uses this scale. Move it to another scale or delete it first.",
     );
     act(() => used.click());
     expect(onDeleteScale).not.toHaveBeenCalled();
+    closeMenuIfOpen("Ground floor");
 
     act(() => scaleToggle("Survey correction").click());
-    const unused = buttonByLabel("Delete scale Survey correction");
+    const unused = editScaleMenuItem("Survey correction", "Delete");
     expect(unused.getAttribute("aria-disabled")).not.toBe("true");
     act(() => unused.click());
     expect(onDeleteScale).toHaveBeenCalledWith(xy);
@@ -285,21 +304,22 @@ describe("ScalesWorkspace", () => {
   it("blocks deleting scales during a scale workflow and offers no Delete without a handler", () => {
     renderScales(createProps({ onDeleteScale: vi.fn(), actionsDisabled: true }));
     act(() => scaleToggle("Survey correction").click());
-    const blocked = buttonByLabel("Delete scale Survey correction");
+    const blocked = editScaleMenuItem("Survey correction", "Delete");
     expect(blocked.getAttribute("aria-disabled")).toBe("true");
-    expect(
-      document.getElementById(blocked.getAttribute("aria-describedby") ?? "")?.textContent,
-    ).toBe("Finish or cancel the current scale workflow first.");
+    expect(blocked.textContent).toContain("Finish or cancel the current scale workflow first.");
+    closeMenuIfOpen("Survey correction");
 
     renderScales(createProps());
-    expect(container?.querySelector('button[aria-label^="Delete scale"]')).toBeNull();
+    const items = openEditScaleMenu("Survey correction");
+    expect(items.some((item) => item.textContent?.startsWith("Delete"))).toBe(false);
+    closeMenuIfOpen("Survey correction");
   });
 
-  it("moves focus to Add scale when a scale deleted from its Delete button takes focus with it", async () => {
+  it("moves focus to Add scale when a scale deleted from its Delete action takes focus with it", async () => {
     const props = createProps({ onDeleteScale: vi.fn() });
     renderScales(props);
     act(() => scaleToggle("Survey correction").click());
-    const remove = buttonByLabel("Delete scale Survey correction");
+    const remove = editScaleMenuItem("Survey correction", "Delete");
     remove.focus();
     act(() => remove.click());
     renderScales({ ...props, page: { ...page, calibrations: [uniform] } });
@@ -316,7 +336,7 @@ describe("ScalesWorkspace", () => {
       const props = createProps({ onDeleteScale: vi.fn() });
       renderScales(props);
       act(() => scaleToggle("Survey correction").click());
-      act(() => buttonByLabel("Delete scale Survey correction").click());
+      chooseEditScaleAction("Survey correction", "Delete");
       fallback.focus();
       renderScales({ ...props, page: { ...page, calibrations: [uniform] } });
       await Promise.resolve();
@@ -333,7 +353,7 @@ describe("ScalesWorkspace", () => {
     }
   });
 
-  it("lists page scales, marks active status with an Active badge, and keeps administration separate from switching", () => {
+  it("lists page scales, marks active status with an Active badge beside the row actions, and keeps administration separate from switching", () => {
     renderScales(createProps());
 
     const active = scaleToggle("Ground floor");
@@ -344,8 +364,10 @@ describe("ScalesWorkspace", () => {
     if (!inactiveRow) throw new Error("Inactive scale row was not rendered.");
     expect(activeRow.querySelector("[data-selected]")).toBeNull();
     expect(inactiveRow.querySelector("[data-selected]")).toBeNull();
-    expect(active.textContent).toContain("Active");
-    expect(inactive.textContent).not.toContain("Active");
+    expect(active.textContent).toContain(", active");
+    expect(inactive.textContent).not.toContain("active");
+    expect(activeRow.textContent).toContain("Active");
+    expect(inactiveRow.textContent).not.toContain("Active");
     expect(activeRow.textContent).not.toContain("✓");
     expect(activeRow.textContent).not.toContain("···");
     expect(activeRow.textContent).toContain("Ground floor");
@@ -429,12 +451,12 @@ describe("ScalesWorkspace", () => {
     expect(disclosure.getAttribute("aria-expanded")).toBe("false");
     act(() => disclosure.click());
     expect(disclosure.getAttribute("aria-expanded")).toBe("true");
-    act(() => buttonByLabel(`Rename scale ${longName}`).click());
+    chooseEditScaleAction(longName, "Rename");
     const input = container?.querySelector<HTMLInputElement>('input[aria-label="Scale name"]');
     expect(input?.value).toBe(longName);
   });
 
-  it("expands compact X/Y administration with ratio, paired reference actions, and a recalibration footer", () => {
+  it("expands compact X/Y details with ratio, references, and an Edit scale dropdown", () => {
     const props = createProps();
     renderScales(props);
     const inspect = scaleToggle("Survey correction");
@@ -445,11 +467,7 @@ describe("ScalesWorkspace", () => {
 
     act(() => inspect.click());
     const details = scaleDetails(inspect);
-    expectIconOnly(buttonByLabel("Rename scale Survey correction"));
     expect(details.textContent).toContain(scaleDisplayMetadata(xy).ratioLabel);
-    expectIconOnly(
-      details.querySelector<HTMLButtonElement>('button[aria-label^="Set ratio for scale "]')!,
-    );
     expect(details.textContent).toContain("X reference: 2.50 m");
     expect(details.textContent).toContain("Y reference: 3.00 m");
     expect(details.textContent).not.toContain("Scale name");
@@ -460,44 +478,31 @@ describe("ScalesWorkspace", () => {
     expect(scalesCss).not.toMatch(
       /\.(detailSection|sectionLabel|identityField|fieldLabel|referenceInfo|referenceLabel|referenceRow|identityValueRow)\b/,
     );
-    const recalibrate = buttonWithin(details, "Recalibrate scale");
-    expectIconOnly(recalibrate);
-    const editX = details.querySelector<HTMLButtonElement>(
-      'button[aria-label="Edit X reference points"]',
-    );
-    const editY = details.querySelector<HTMLButtonElement>(
-      'button[aria-label="Edit Y reference points"]',
-    );
-    if (!editX || !editY) throw new Error("X/Y reference actions were not rendered.");
-    expectIconOnly(editX);
-    expectIconOnly(editY);
     expect(scalesCss).toMatch(
-      /\.rows\s*\{[^}]*grid-template-columns:\s*max-content minmax\(0, 1fr\) auto;/s,
+      /\.rows\s*\{[^}]*grid-template-columns:\s*max-content minmax\(0, 1fr\);/s,
     );
     expect(scalesCss).toMatch(/\.row\s*\{[^}]*grid-template-columns:\s*subgrid;/s);
-    // The labels sit on the 12px text edge of the panel's blocks; the row actions keep the 8px edge.
     expect(scalesCss).toMatch(/\.label\s*\{[^}]*padding-inline-start:\s*var\(--space-4\);/s);
     expect(scalesCss).not.toMatch(/\.rows\s*\{[^}]*padding/s);
     expect(scalesCss).not.toMatch(
       /\.(renameForm|renameActions|recalibrateControl|recalibrateButton|deleteScaleControl|detailRows?)\b/,
     );
 
-    act(() => editX.click());
-    act(() => editY.click());
-    act(() => recalibrate.click());
+    chooseEditScaleAction("Survey correction", "Edit X reference points");
+    chooseEditScaleAction("Survey correction", "Edit Y reference points");
+    chooseEditScaleAction("Survey correction", "Recalibrate");
     expect(props.onRecalibrate).toHaveBeenCalledWith("xy");
     expect(props.onEditReference).toHaveBeenNthCalledWith(1, xy, "x");
     expect(props.onEditReference).toHaveBeenNthCalledWith(2, xy, "y");
     expect(page.measurements[0]?.calibrationId).toBe("uniform");
 
     renderScales({ ...props, actionsDisabled: true });
-    const blockedRecalibrate = buttonWithin(details, "Recalibrate scale");
+    const blockedRecalibrate = editScaleMenuItem("Survey correction", "Recalibrate");
     expect(blockedRecalibrate.getAttribute("aria-disabled")).toBe("true");
-    expectIconOnly(blockedRecalibrate);
-    expect(
-      document.getElementById(blockedRecalibrate.getAttribute("aria-describedby") ?? "")
-        ?.textContent,
-    ).toBe("Finish or cancel the current scale workflow first.");
+    expect(blockedRecalibrate.textContent).toContain(
+      "Finish or cancel the current scale workflow first.",
+    );
+    closeMenuIfOpen("Survey correction");
   });
 
   it("formats calibration references using the current imperial Viewer display mode", () => {
@@ -632,7 +637,7 @@ describe("ScalesWorkspace", () => {
     expect(document.activeElement).toBe(add);
   });
 
-  it("sets a Uniform ratio in place, keeps mode fixed, and restores focus to Set ratio", async () => {
+  it("sets a Uniform ratio in place, keeps mode fixed, and closes cleanly", async () => {
     const ratioCalibration: PageCalibration = {
       id: "uniform-50",
       name: "Scale 3",
@@ -648,17 +653,7 @@ describe("ScalesWorkspace", () => {
     renderScales(props);
     const toggle = scaleToggle("Scale 3");
     act(() => toggle.click());
-    const details = scaleDetails(toggle);
-    const setRatio = buttonByLabel("Set ratio for scale Scale 3");
-    expect(buttonWithin(details, "Recalibrate scale")).toBeTruthy();
-    expect(
-      details.querySelector('button[aria-label="Edit uniform reference points"]'),
-    ).toBeTruthy();
-
-    act(() => {
-      setRatio.focus();
-      setRatio.click();
-    });
+    chooseEditScaleAction("Scale 3", "Set ratio");
     const ratio = document.querySelector<HTMLInputElement>("#custom-ratio-uniform")!;
     expect(ratio.value).toBe("50");
     expect(document.activeElement).toBe(ratio);
@@ -674,7 +669,6 @@ describe("ScalesWorkspace", () => {
       createPageCalibrationFromRatio({ mode: "uniform", denominator: 60 }),
     );
     expect(document.querySelector("dialog")).toBeNull();
-    expect(document.activeElement).toBe(setRatio);
     expect(props.onRecalibrate).not.toHaveBeenCalled();
     expect(props.onEditReference).not.toHaveBeenCalled();
   });
@@ -699,7 +693,7 @@ describe("ScalesWorkspace", () => {
     });
     renderScales(props);
     act(() => scaleToggle("Point calibrated").click());
-    act(() => buttonByLabel("Set ratio for scale Point calibrated").click());
+    chooseEditScaleAction("Point calibrated", "Set ratio");
 
     const ratio = document.querySelector<HTMLInputElement>("#custom-ratio-uniform")!;
     expect(ratio.value).toBe("65.345");
@@ -727,7 +721,7 @@ describe("ScalesWorkspace", () => {
     });
     renderScales(props);
     act(() => scaleToggle("Survey correction").click());
-    act(() => buttonByLabel("Set ratio for scale Survey correction").click());
+    chooseEditScaleAction("Survey correction", "Set ratio");
 
     const x = document.querySelector<HTMLInputElement>("#custom-ratio-x")!;
     const y = document.querySelector<HTMLInputElement>("#custom-ratio-y")!;
@@ -745,7 +739,7 @@ describe("ScalesWorkspace", () => {
     );
   });
 
-  it("keeps Uniform reference editing explicit and paired with its value", () => {
+  it("keeps Uniform reference editing explicit in the Edit scale menu", () => {
     const props = createProps();
     renderScales(props);
     const inspect = scaleToggle("Ground floor");
@@ -754,16 +748,7 @@ describe("ScalesWorkspace", () => {
 
     expect(details.textContent).toContain("Uniform reference: 1.00 m");
     expect(details.textContent).toContain(scaleDisplayMetadata(uniform).ratioLabel);
-    expectIconOnly(
-      details.querySelector<HTMLButtonElement>('button[aria-label^="Set ratio for scale "]')!,
-    );
-    expectIconOnly(buttonWithin(details, "Recalibrate scale"));
-    const edit = details.querySelector<HTMLButtonElement>(
-      'button[aria-label="Edit uniform reference points"]',
-    );
-    if (!edit) throw new Error("Uniform reference action was not rendered.");
-    expectIconOnly(edit);
-    act(() => edit.click());
+    chooseEditScaleAction("Ground floor", "Edit reference points");
     expect(props.onEditReference).toHaveBeenCalledWith(uniform, "uniform");
   });
 
@@ -771,9 +756,7 @@ describe("ScalesWorkspace", () => {
     const props = createProps();
     renderScales(props);
     act(() => scaleToggle("Ground floor").click());
-    let rename = buttonByLabel("Rename scale Ground floor");
-
-    act(() => rename.click());
+    chooseEditScaleAction("Ground floor", "Rename");
     const initialInput = scaleNameInput();
     expect(initialInput.closest("form")?.textContent).not.toContain("Scale name");
     expect(document.activeElement).toBe(initialInput);
@@ -792,18 +775,16 @@ describe("ScalesWorkspace", () => {
     );
     expect(props.onRenameScale).toHaveBeenCalledWith("uniform", "Ground floor revised");
     expect(container?.querySelector('input[aria-label="Scale name"]')).toBeNull();
-    rename = buttonByLabel("Rename scale Ground floor");
-    expect(document.activeElement).toBe(rename);
+    expect(document.activeElement).toBe(buttonByLabel("Edit scale Ground floor"));
 
-    act(() => rename.click());
+    chooseEditScaleAction("Ground floor", "Rename");
     const noOpInput = scaleNameInput();
     setInputValue(noOpInput, " Ground floor ");
     act(() => buttonWithin(noOpInput.closest("form")!, "Save").click());
     expect(props.onRenameScale).toHaveBeenCalledTimes(1);
-    rename = buttonByLabel("Rename scale Ground floor");
-    expect(document.activeElement).toBe(rename);
+    expect(document.activeElement).toBe(buttonByLabel("Edit scale Ground floor"));
 
-    act(() => rename.click());
+    chooseEditScaleAction("Ground floor", "Rename");
     const validationInput = scaleNameInput();
     setInputValue(validationInput, "   ");
     act(() => buttonWithin(validationInput.closest("form")!, "Save").click());
@@ -820,10 +801,9 @@ describe("ScalesWorkspace", () => {
     expect(escape.defaultPrevented).toBe(true);
     expect(container?.querySelector('input[aria-label="Scale name"]')).toBeNull();
     expect(props.onRenameScale).toHaveBeenCalledTimes(1);
-    rename = buttonByLabel("Rename scale Ground floor");
-    expect(document.activeElement).toBe(rename);
+    expect(document.activeElement).toBe(buttonByLabel("Edit scale Ground floor"));
 
-    act(() => rename.click());
+    chooseEditScaleAction("Ground floor", "Rename");
     const duplicateInput = scaleNameInput();
     setInputValue(duplicateInput, "  Survey correction  ");
     act(() => buttonWithin(duplicateInput.closest("form")!, "Save").click());
@@ -836,16 +816,14 @@ describe("ScalesWorkspace", () => {
     renderScales(props);
     const uniformDisclosure = scaleToggle("Ground floor");
     act(() => uniformDisclosure.click());
-    let rename = buttonByLabel("Rename scale Ground floor");
-    act(() => rename.click());
+    chooseEditScaleAction("Ground floor", "Rename");
     const cancelInput = scaleNameInput();
     setInputValue(cancelInput, "Temporary");
     act(() => buttonWithin(cancelInput.closest("form")!, "Cancel").click());
     expect(props.onRenameScale).not.toHaveBeenCalled();
-    rename = buttonByLabel("Rename scale Ground floor");
-    expect(document.activeElement).toBe(rename);
+    expect(document.activeElement).toBe(buttonByLabel("Edit scale Ground floor"));
 
-    act(() => rename.click());
+    chooseEditScaleAction("Ground floor", "Rename");
     const collapseInput = scaleNameInput();
     setInputValue(collapseInput, "Discard on collapse");
     act(() => uniformDisclosure.click());
@@ -853,7 +831,7 @@ describe("ScalesWorkspace", () => {
     expect(props.onRenameScale).not.toHaveBeenCalled();
 
     act(() => uniformDisclosure.click());
-    act(() => buttonByLabel("Rename scale Ground floor").click());
+    chooseEditScaleAction("Ground floor", "Rename");
     const switchInput = scaleNameInput();
     setInputValue(switchInput, "Discard on switch");
     act(() => scaleToggle("Survey correction").click());
@@ -869,26 +847,21 @@ describe("ScalesWorkspace", () => {
     const inspect = scaleToggle("Ground floor");
     expect(inspect.disabled).toBe(false);
     act(() => inspect.click());
-    const details = scaleDetails(inspect);
-    const recalibrate = buttonWithin(details, "Recalibrate scale");
-    const edit = details.querySelector<HTMLButtonElement>(
-      'button[aria-label="Edit uniform reference points"]',
-    );
-    const rename = buttonByLabel("Rename scale Ground floor");
-    const setRatio = buttonByLabel("Set ratio for scale Ground floor");
-    if (!edit) throw new Error("Uniform edit action was not rendered.");
-    const add = buttonByLabel("Add scale");
-
-    expect(recalibrate.disabled).toBe(false);
-    expect(edit.disabled).toBe(false);
+    const editItems = openEditScaleMenu("Ground floor");
+    const rename = editItems.find((item) => item.textContent?.startsWith("Rename"))!;
+    const setRatio = editItems.find((item) => item.textContent?.startsWith("Set ratio"))!;
+    const edit = editItems.find((item) => item.textContent?.startsWith("Edit reference points"))!;
+    const recalibrate = editItems.find((item) => item.textContent?.startsWith("Recalibrate"))!;
     expect(rename.getAttribute("aria-disabled")).not.toBe("true");
     expect(setRatio.getAttribute("aria-disabled")).not.toBe("true");
     expect(recalibrate.getAttribute("aria-disabled")).toBe("true");
     expect(edit.getAttribute("aria-disabled")).toBe("true");
+    expect(recalibrate.textContent).toContain(reason);
+    expect(edit.textContent).toContain(reason);
+    closeMenuIfOpen("Ground floor");
+
+    const add = buttonByLabel("Add scale");
     expect(add.disabled).toBe(false);
-    expect(
-      document.getElementById(recalibrate.getAttribute("aria-describedby")!)?.textContent,
-    ).toBe(reason);
     act(() => add.click());
     const addItems = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
     expect(addItems).toHaveLength(6);
@@ -907,16 +880,12 @@ describe("ScalesWorkspace", () => {
   it("disables rename only for the calibration workflow lock, using the shared reason", () => {
     renderScales(createProps({ actionsDisabled: true }));
     act(() => scaleToggle("Ground floor").click());
-    const rename = buttonByLabel("Rename scale Ground floor");
-    expect(rename.disabled).toBe(false);
+    const rename = editScaleMenuItem("Ground floor", "Rename");
     expect(rename.getAttribute("aria-disabled")).toBe("true");
-    const reasonId = rename.getAttribute("aria-describedby");
-    expect(reasonId).not.toBeNull();
-    expect(document.getElementById(reasonId!)?.textContent).toBe(
-      "Finish or cancel the current scale workflow first.",
-    );
+    expect(rename.textContent).toContain("Finish or cancel the current scale workflow first.");
     act(() => rename.click());
     expect(container?.querySelector('input[aria-label="Scale name"]')).toBeNull();
+    closeMenuIfOpen("Ground floor");
   });
 
   it("routes every scale spatial entry through the shared recoverable-authoring handoff", () => {
@@ -944,28 +913,15 @@ describe("ScalesWorkspace", () => {
     const uniformInspect = scaleToggle("Ground floor");
     act(() => uniformInspect.click());
     const uniformDetails = scaleDetails(uniformInspect);
-    const rename = buttonByLabel("Rename scale Ground floor");
-    act(() => rename.click());
+    chooseEditScaleAction("Ground floor", "Rename");
     act(() => buttonWithin(uniformDetails, "Cancel").click());
-    act(() => buttonWithin(uniformDetails, "Recalibrate scale").click());
-    const editUniform = uniformDetails.querySelector<HTMLButtonElement>(
-      'button[aria-label="Edit uniform reference points"]',
-    );
-    if (!editUniform) throw new Error("Uniform edit action was not rendered.");
-    act(() => editUniform.click());
+    chooseEditScaleAction("Ground floor", "Recalibrate");
+    chooseEditScaleAction("Ground floor", "Edit reference points");
 
     const xyInspect = scaleToggle("Survey correction");
     act(() => xyInspect.click());
-    const xyDetails = scaleDetails(xyInspect);
-    const editX = xyDetails.querySelector<HTMLButtonElement>(
-      'button[aria-label="Edit X reference points"]',
-    );
-    const editY = xyDetails.querySelector<HTMLButtonElement>(
-      'button[aria-label="Edit Y reference points"]',
-    );
-    if (!editX || !editY) throw new Error("X/Y edit actions were not rendered.");
-    act(() => editX.click());
-    act(() => editY.click());
+    chooseEditScaleAction("Survey correction", "Edit X reference points");
+    chooseEditScaleAction("Survey correction", "Edit Y reference points");
 
     expect(request).toHaveBeenCalledTimes(6);
     expect(props.onAddPresetScale).toHaveBeenCalledTimes(1);
