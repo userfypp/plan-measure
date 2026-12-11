@@ -740,6 +740,7 @@ function resolveCandidates(
   bounds?: LogicalPageBounds,
   excludedPoint?: Point,
   screenDistanceContext?: ScreenDistanceContext,
+  excludeMeasurementId?: string | null,
 ): SnapMatch | null {
   const candidates: Array<{
     point: Point;
@@ -750,6 +751,7 @@ function resolveCandidates(
   const targetIndices = candidateTargetIndices(targets, rawPoint, zoom, screenDistanceContext);
   for (const index of targetIndices ?? targets.keys()) {
     const target = targets[index]!;
+    if (excludeMeasurementId && target.measurementId === excludeMeasurementId) continue;
     const point = candidatePoint(target);
     if (!point || !finitePoint(point)) continue;
     if (bounds && !isPointInPage(point, bounds)) continue;
@@ -833,6 +835,7 @@ function resolveSnapCandidateWithScreenDistance(
   bounds?: LogicalPageBounds,
   excludedPoint?: Point,
   screenDistanceContext?: ScreenDistanceContext,
+  excludeMeasurementId?: string | null,
 ): SnapMatch | null {
   return resolveCandidates(
     rawPoint,
@@ -845,6 +848,7 @@ function resolveSnapCandidateWithScreenDistance(
     bounds,
     excludedPoint,
     screenDistanceContext,
+    excludeMeasurementId,
   );
 }
 
@@ -868,6 +872,7 @@ function resolveSnapWithOrthoScreenDistance(
   bounds?: LogicalPageBounds,
   excludedPoint?: Point,
   screenDistanceContext?: ScreenDistanceContext,
+  excludeMeasurementId?: string | null,
 ): SnapMatch | null {
   const axis = getOrthogonalAxis(anchor, rawPoint);
   return resolveCandidates(
@@ -881,6 +886,7 @@ function resolveSnapWithOrthoScreenDistance(
     bounds,
     excludedPoint,
     screenDistanceContext,
+    excludeMeasurementId,
   );
 }
 
@@ -960,6 +966,7 @@ export function resolveDrawingPoint({
   snapEnabled,
   orthogonal,
   targets,
+  excludeMeasurementId = null,
 }: {
   measurementType: MeasurementType;
   confirmedPoints: readonly Point[];
@@ -969,6 +976,7 @@ export function resolveDrawingPoint({
   snapEnabled: boolean;
   orthogonal: boolean;
   targets: readonly SnapTarget[];
+  excludeMeasurementId?: string | null;
 }): DrawingPointResolution | null {
   if (!isScreenPointInPage(rawPointerScreen, transform, bounds)) return null;
   const rawPoint = clampPointToPage(screenToPage(rawPointerScreen, transform), bounds);
@@ -1002,11 +1010,17 @@ export function resolveDrawingPoint({
           bounds,
           anchor,
           { rawPointerScreen, transform },
+          excludeMeasurementId,
         )
-      : resolveSnapCandidateWithScreenDistance(rawPoint, transform.zoom, targets, bounds, anchor, {
-          rawPointerScreen,
-          transform,
-        });
+      : resolveSnapCandidateWithScreenDistance(
+          rawPoint,
+          transform.zoom,
+          targets,
+          bounds,
+          anchor,
+          { rawPointerScreen, transform },
+          excludeMeasurementId,
+        );
   return {
     point: snapMatch?.point ?? normalPoint,
     snapMatch,
@@ -1044,6 +1058,7 @@ export interface VertexDragPointOptions {
   snapEnabled: boolean;
   orthogonal: boolean;
   targets: readonly SnapTarget[];
+  excludeMeasurementId?: string | null;
 }
 
 /**
@@ -1060,6 +1075,7 @@ export function resolveVertexDragPoint({
   snapEnabled,
   orthogonal,
   targets,
+  excludeMeasurementId = null,
 }: VertexDragPointOptions): Point {
   const clamped = clampPointToPage(rawPoint, bounds);
   if (!snapEnabled && !orthogonal) return clamped;
@@ -1077,6 +1093,7 @@ export function resolveVertexDragPoint({
       snapEnabled,
       orthogonal,
       targets,
+      excludeMeasurementId,
     })?.point ?? clamped
   );
 }
