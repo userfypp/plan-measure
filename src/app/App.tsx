@@ -1753,7 +1753,6 @@ function PlanMeasureApp() {
               disabled={classificationDisabled}
               navigationBlocked={summaryExportBlocked}
               onOpenMeasurement={openTakeoffMeasurement}
-              onExport={openExportDialog}
               onClose={() => setStudioLaunch(null)}
               {...classificationHandlers}
             />

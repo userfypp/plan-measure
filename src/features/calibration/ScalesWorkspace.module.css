@@ -8,7 +8,8 @@
   background: var(--color-surface-panel);
 }
 
-/* The workspace tone behind the list: its blocks are the panel's own surface, set apart by 8px of it. */
+/* The workspace tone behind the list: its blocks are the panel's own surface, set apart by 8px of it.
+   Outer frame stays on the universal 4px sidebar grid so + Add scale has symmetric 4px top and side gaps. */
 .body {
   composes: scrollSurface overlayScroll from global;
   min-width: 0;
@@ -16,8 +17,8 @@
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
-  padding-block: var(--space-8);
+  gap: var(--space-4);
+  padding-block: var(--space-4);
   overflow-y: auto;
   background: var(--color-surface-viewer);
 }
@@ -38,22 +39,24 @@
 .details {
   min-width: 0;
   display: grid;
-  gap: var(--space-8);
+  gap: var(--space-4);
+  margin-inline: calc(-1 * var(--space-4));
+  padding: var(--space-4) var(--space-4) 0;
+  border-top: var(--border-width) solid var(--color-divider);
 }
 
-/* One grid for all rows: the label column is as wide as its longest label, so values start together. */
+/* One grid for all rows: label left, value right across the full card width. */
 .rows {
   min-width: 0;
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   column-gap: var(--space-12);
-  row-gap: var(--space-4);
+  row-gap: 0;
 }
 
-/* Label and value share one grid, so every value starts on the same edge. */
 .row {
   min-width: 0;
-  min-height: var(--line-height-heading);
+  min-height: var(--control-height-compact);
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
@@ -65,17 +68,20 @@
   padding-inline-start: var(--space-8);
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-secondary);
 }
 
 .value {
   min-width: 0;
   overflow: hidden;
+  padding-inline-end: var(--space-8);
   color: var(--color-text-primary);
   font-size: var(--font-size-base);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-base);
   font-variant-numeric: var(--font-variant-numeric-quantities);
+  text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -83,7 +89,9 @@
 .footer {
   display: flex;
   min-width: 0;
-  padding-top: var(--space-4);
+  margin-inline: calc(-1 * var(--space-4));
+  padding: var(--space-4) var(--space-4) 0;
+  border-top: var(--border-width) solid var(--color-divider);
 }
 
 .editScaleTrigger {

@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import {
   Button,
   CheckIcon,
@@ -46,12 +46,15 @@ export function ClassificationTemplateLibrary({
   currency,
   disabled,
   search = "",
+  searchSlot,
   variant = "panel",
   onApply,
 }: {
   catalog: ClassificationCatalog;
   /** The workspace header's search: templates are filtered by it. */
   search?: string;
+  /** Optional search control placed beside Save in the studio top toolbar. */
+  searchSlot?: ReactNode;
   /** `studio` adapts card padding, multi-column preview, and scoped list scrolling for the wide dialog. */
   variant?: "panel" | "studio";
   rates: ClassificationValueRates[];
@@ -404,11 +407,13 @@ export function ClassificationTemplateLibrary({
   const saveField = (
     <InlineField
       variant={isStudio ? "inline" : "row"}
-      label="Save project as template"
+      {...(isStudio
+        ? { "aria-label": "Save project as template" }
+        : { label: "Save project as template" })}
       value={name}
       error={saveError}
       disabled={disabled || !!library.error || !canSave}
-      placeholder="Template name"
+      placeholder={isStudio ? "Save project as template…" : "Template name"}
       onChange={(event) => {
         setName(event.target.value);
         setSaveError(null);
@@ -437,8 +442,11 @@ export function ClassificationTemplateLibrary({
     >
       {isStudio ? (
         <>
+          <div className={styles.studioToolbar}>
+            {searchSlot && <div className={styles.studioToolbarCell}>{searchSlot}</div>}
+            <div className={styles.studioToolbarCell}>{saveField}</div>
+          </div>
           <div className={styles.studioListScroll}>{templateListContent}</div>
-          <div className={styles.studioSaveCard}>{saveField}</div>
         </>
       ) : (
         <>

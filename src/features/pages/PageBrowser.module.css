@@ -15,14 +15,13 @@
   font-family: var(--font-family-sans);
   font-size: var(--font-size-base);
 }
-/* One row: the search takes what the close button leaves. Its 4px frame matches the workspace panel's
-   title row, so the dividers of both panels line up across the seam. */
+/* Universal 4px sidebar frame matching WorkspacePanel and Measurements. */
 .header {
   display: flex;
   align-items: center;
-  gap: var(--space-8);
+  gap: var(--space-4);
   flex: 0 0 auto;
-  padding: var(--space-4) var(--geometry-panel-gutter);
+  padding: var(--space-4);
   border-bottom: var(--border-width) solid var(--color-divider);
 }
 .search {
@@ -38,36 +37,47 @@
   flex: 0 0 auto;
   border-bottom: var(--border-width) solid var(--color-divider);
 }
-/* Label on the 12px text edge, its field on the 8px control edge. */
+/* Compact jump row on the same 4px frame: quiet label on the left, unified page pill flush right. */
 .goTo {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-8);
   min-width: 0;
-  padding: var(--space-8) var(--geometry-panel-gutter) var(--space-8)
-    calc(var(--geometry-panel-gutter) + var(--space-4));
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-12);
   white-space: nowrap;
 }
 .goTo label {
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-base);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-secondary);
 }
 .list:focus-visible {
   outline: var(--focus-outline);
   outline-offset: calc(-1 * var(--focus-width));
 }
 .numberField {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
-  gap: var(--space-8);
+  gap: var(--space-4);
+  padding-inline-end: var(--space-8);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-field);
 }
 .numberField .numberInput {
   width: var(--geometry-page-goto-input-width);
-  text-align: center;
+  padding: 0 var(--space-4);
+  background: transparent;
+  text-align: right;
+  font-weight: var(--font-weight-regular);
   font-variant-numeric: var(--font-variant-numeric-quantities);
   appearance: textfield;
+}
+.numberField .numberInput:hover:not(:disabled),
+.numberField .numberInput:active:not(:disabled) {
+  background: transparent;
 }
 .numberField .numberInput::-webkit-inner-spin-button,
 .numberField .numberInput::-webkit-outer-spin-button {
@@ -80,12 +90,11 @@
   line-height: var(--line-height-secondary);
   font-variant-numeric: var(--font-variant-numeric-quantities);
 }
-/* Messages under the field, on the same 12px text edge. */
+/* Messages under the field, on the 12px text edge. */
 .feedback {
   display: grid;
-  gap: var(--space-8);
-  padding: 0 var(--geometry-panel-gutter) var(--space-8)
-    calc(var(--geometry-panel-gutter) + var(--space-4));
+  gap: var(--space-4);
+  padding: 0 var(--space-4) var(--space-4) var(--space-12);
 }
 .error {
   color: var(--color-danger-semantic);
@@ -118,8 +127,8 @@
 }
 .row {
   position: absolute;
-  left: var(--geometry-panel-gutter);
-  right: var(--geometry-panel-gutter);
+  left: var(--space-4);
+  right: var(--space-4);
   display: flex;
   flex-direction: column;
   align-items: center;

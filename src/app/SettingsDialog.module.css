@@ -84,7 +84,7 @@ dialog.dialog {
   height: calc(var(--geometry-settings-panel-height) + var(--space-16));
   max-height: calc(100dvh - var(--dialog-body-chrome) - var(--space-24));
   overflow-y: auto;
-  padding: var(--space-8) var(--space-16);
+  padding: var(--space-8) var(--space-12);
 }
 
 /* Shortcuts keeps its preset and search in view: the panel holds still and its own list scrolls. */
@@ -92,7 +92,7 @@ dialog.dialog {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: var(--space-16) 0 0;
+  padding: 0;
 }
 
 .settingList {
@@ -111,9 +111,8 @@ dialog.dialog {
   background: var(--color-surface-panel);
 }
 
-/* The box is a bordered edge, not a 48px row: it needs the --space-8 the rows bring themselves. */
 .projectGroup:first-child {
-  margin-top: var(--space-8);
+  margin-top: 0;
 }
 
 .projectGroupHeader {
@@ -129,7 +128,7 @@ dialog.dialog {
 .projectGroupTitle {
   color: var(--color-text-primary);
   font-size: var(--font-size-base);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-base);
 }
 
@@ -142,11 +141,11 @@ dialog.dialog {
 .settingRow {
   min-width: 0;
   box-sizing: border-box;
-  min-height: calc(var(--control-height-compact) + var(--space-12));
+  min-height: calc(var(--control-height-compact) + var(--space-4));
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-16);
+  gap: var(--space-12);
   padding-block: var(--space-4);
 }
 
@@ -170,7 +169,7 @@ dialog.dialog {
   min-width: 0;
   color: var(--color-text-primary);
   font-size: var(--font-size-base);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-base);
 }
 
@@ -186,6 +185,7 @@ dialog.dialog {
 .select,
 .settingRow .select {
   width: var(--geometry-select-width);
+  font-weight: var(--font-weight-regular);
 }
 
 .quantitySelect {

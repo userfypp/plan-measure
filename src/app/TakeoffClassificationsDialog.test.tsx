@@ -119,7 +119,6 @@ function createProps(
     pageLabelOverrides: { 1: "A-101" },
     sourcePageLabels: null,
     onOpenMeasurement: vi.fn(),
-    onExport: vi.fn(),
     onCreateDimension: vi.fn(),
     onRenameDimension: vi.fn(),
     onDeleteDimension: vi.fn(),

@@ -85,8 +85,8 @@ dialog.dialog {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-16);
-  padding: var(--space-16);
+  gap: var(--space-12);
+  padding: var(--space-12);
   overflow: hidden;
 }
 
@@ -98,11 +98,6 @@ dialog.dialog {
   display: grid;
   grid-template-columns: var(--geometry-studio-sidebar-width) minmax(0, 1fr);
   overflow: hidden;
-}
-
-.footerExport {
-  margin-inline-start: calc(-1 * var(--space-8));
-  margin-inline-end: auto;
 }
 
 /* ---- Takeoff tab ---- */
@@ -437,8 +432,9 @@ dialog.dialog {
   align-items: center;
   gap: var(--space-8);
   max-width: 100%;
-  padding: var(--space-4);
-  margin: calc(-1 * var(--space-4));
+  padding: var(--space-4) var(--space-8);
+  margin-block: calc(-1 * var(--space-4));
+  margin-inline-start: calc(-1 * var(--space-8));
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
@@ -476,24 +472,29 @@ dialog.dialog {
 }
 
 .sourcesList {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
   margin: 0;
-  padding: var(--space-4) var(--space-16);
+  padding: var(--space-8) var(--space-12);
   list-style: none;
 }
 
+.sourcesList > li {
+  max-width: 100%;
+}
+
 .sourceItem {
-  display: flex;
+  composes: focusRing from global;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
+  gap: var(--space-8);
+  max-width: 100%;
   min-height: var(--control-height-compact);
-  padding: var(--space-4) var(--space-8);
-  margin-inline: calc(-1 * var(--space-8));
-  width: calc(100% + var(--space-16));
-  border: 0;
+  padding: 0 var(--space-8);
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
-  background: transparent;
+  background: var(--color-surface-shell);
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--font-size-secondary);
@@ -510,6 +511,10 @@ dialog.dialog {
 .sourceItem:disabled {
   color: var(--color-text-disabled);
   cursor: not-allowed;
+}
+
+:global(:root[data-contrast="more"]) .sourceItem {
+  border-color: var(--color-divider);
 }
 
 .sourceLeft {
@@ -785,12 +790,7 @@ dialog.dialog {
   max-width: var(--dialog-width-small);
 }
 
-/* ---- Templates tab ---- */
-
-.templatesSearch {
-  flex: none;
-  max-width: var(--dialog-width-small);
-}
+/* ---- Responsive ---- */
 
 @media (max-height: 640px), (max-width: 760px) {
   .tabPanelTakeoff,

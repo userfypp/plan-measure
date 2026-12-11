@@ -18,7 +18,7 @@ describe("page browser visual contract", () => {
     const rule = (selector: string) =>
       css.match(new RegExp(`(?:^|\\n)${selector.replace(".", "\\.")} \\{([^}]*)\\}`))?.[1] ?? "";
     expect(rule(".header")).toContain("display: flex");
-    expect(rule(".header")).toContain("gap: var(--space-8)");
+    expect(rule(".header")).toContain("gap: var(--space-4)");
     expect(rule(".header")).toContain(
       "border-bottom: var(--border-width) solid var(--color-divider)",
     );

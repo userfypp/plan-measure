@@ -75,7 +75,6 @@ export interface TakeoffClassificationsDialogProps {
   disabled?: boolean;
   navigationBlocked?: boolean;
   onOpenMeasurement?: (pageNumber: number, measurementId: string) => void;
-  onExport?: () => void;
   onCreateDimension: (name: string) => void;
   onRenameDimension: (dimensionId: string, name: string) => void;
   onDeleteDimension: (dimensionId: string) => void;
@@ -177,7 +176,6 @@ export default function TakeoffClassificationsDialog({
   disabled = false,
   navigationBlocked = false,
   onOpenMeasurement,
-  onExport,
   onCreateDimension,
   onRenameDimension,
   onDeleteDimension,
@@ -565,24 +563,9 @@ export default function TakeoffClassificationsDialog({
           </div>
         }
         actions={
-          <>
-            {onExport && (
-              <Button
-                size="compact"
-                variant="ghost"
-                className={styles.footerExport}
-                onClick={() => {
-                  onClose();
-                  onExport();
-                }}
-              >
-                Export…
-              </Button>
-            )}
-            <Button size="compact" variant="primary" onClick={onClose}>
-              Done
-            </Button>
-          </>
+          <Button size="compact" variant="primary" onClick={onClose}>
+            Done
+          </Button>
         }
       >
         {activeTab === "takeoff" && (
@@ -1290,8 +1273,14 @@ export default function TakeoffClassificationsDialog({
             className={styles.tabPanelTemplates}
           >
             {onApplyTemplate ? (
-              <>
-                <div className={styles.templatesSearch}>
+              <ClassificationTemplateLibrary
+                variant="studio"
+                catalog={catalog}
+                rates={rates}
+                currency={currency}
+                disabled={disabled}
+                search={templateSearch}
+                searchSlot={
                   <Input
                     type="search"
                     aria-label="Search templates"
@@ -1301,17 +1290,9 @@ export default function TakeoffClassificationsDialog({
                     onChange={(event) => setTemplateSearch(event.target.value)}
                     onClear={() => setTemplateSearch("")}
                   />
-                </div>
-                <ClassificationTemplateLibrary
-                  variant="studio"
-                  catalog={catalog}
-                  rates={rates}
-                  currency={currency}
-                  disabled={disabled}
-                  search={templateSearch}
-                  onApply={onApplyTemplate}
-                />
-              </>
+                }
+                onApply={onApplyTemplate}
+              />
             ) : (
               <div className={styles.emptyPane}>
                 <p>Templates are unavailable for this project.</p>
