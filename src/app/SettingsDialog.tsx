@@ -293,11 +293,12 @@ export function SettingsDialog({
     applyBoolean(values.confirmScaleDeletion, onConfirmScaleDeletionChange);
     if (
       typeof values.recoveredPlanStartupWorkspace === "string" &&
-      sanitizeRecoveredPlanStartupWorkspace(values.recoveredPlanStartupWorkspace) ===
-        values.recoveredPlanStartupWorkspace
+      (sanitizeRecoveredPlanStartupWorkspace(values.recoveredPlanStartupWorkspace) ===
+        values.recoveredPlanStartupWorkspace ||
+        values.recoveredPlanStartupWorkspace === "classifications")
     ) {
       onRecoveredPlanStartupWorkspaceChange?.(
-        values.recoveredPlanStartupWorkspace as RecoveredPlanStartupWorkspace,
+        sanitizeRecoveredPlanStartupWorkspace(values.recoveredPlanStartupWorkspace),
       );
     }
   }

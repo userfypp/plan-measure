@@ -4,7 +4,9 @@
   min-width: 0;
   min-height: var(--geometry-measurement-row-height);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) calc(var(--target-current) + var(--tree-edge-end, 0px));
+  grid-template-columns: minmax(0, 1fr) calc(
+      var(--control-height-compact) + var(--tree-edge-end, 0px)
+    );
   align-items: stretch;
   padding-right: 0;
   border-bottom: var(--border-width) solid var(--color-divider);
@@ -189,8 +191,8 @@
 
 .actions .visibilityButton {
   position: relative;
-  width: var(--target-current);
-  height: var(--target-current);
+  width: var(--control-height-compact);
+  height: var(--control-height-compact);
   border-color: transparent;
 }
 

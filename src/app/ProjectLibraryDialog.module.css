@@ -16,12 +16,7 @@
   padding: var(--space-8) var(--space-12);
   border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
-  background: var(--color-surface-field);
-  transition: var(--transition-interactive);
-}
-
-.project:hover {
-  background: var(--color-control-hover-surface);
+  background: var(--color-surface-shell);
 }
 
 :global(:root[data-contrast="more"]) .project {

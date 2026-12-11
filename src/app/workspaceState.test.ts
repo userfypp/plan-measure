@@ -172,7 +172,7 @@ describe("workspace selection state", () => {
     });
   });
 
-  it.each(["scales", "measurements", "takeoff", "classifications"] as const)(
+  it.each(["scales", "measurements", "takeoff"] as const)(
     "can reset all interaction state directly into the %s module",
     (module) => {
       const dirty = {
@@ -389,26 +389,26 @@ describe("workspace selection state", () => {
     expect(state.selectedMeasurementId).toBe("line-1");
   });
 
-  it("keeps the classifications module open when a canvas measurement is selected", () => {
-    const catalogOpen = {
+  it("keeps the takeoff module open when a canvas measurement is selected", () => {
+    const takeoffOpen = {
       ...initialWorkspaceState,
-      workspaceModule: "classifications" as const,
+      workspaceModule: "takeoff" as const,
     };
-    const selected = workspaceReducer(catalogOpen, {
+    const selected = workspaceReducer(takeoffOpen, {
       type: "SELECT_MEASUREMENT",
       id: "line-1",
     });
 
-    expect(selected.workspaceModule).toBe("classifications");
+    expect(selected.workspaceModule).toBe("takeoff");
     expect(selected.selectedMeasurementId).toBe("line-1");
   });
 
   it("opens Details only explicitly and uses the active module as the return target", () => {
-    const classifications = workspaceReducer(initialWorkspaceState, {
+    const takeoff = workspaceReducer(initialWorkspaceState, {
       type: "SET_WORKSPACE_MODULE",
-      module: "classifications",
+      module: "takeoff",
     });
-    const selected = workspaceReducer(classifications, {
+    const selected = workspaceReducer(takeoff, {
       type: "SELECT_MEASUREMENT",
       id: "line-1",
     });
@@ -416,11 +416,11 @@ describe("workspace selection state", () => {
 
     const details = workspaceReducer(selected, { type: "OPEN_MEASUREMENT_DETAILS" });
     expect(details.measurementDetailsOpen).toBe(true);
-    expect(details.workspaceModule).toBe("classifications");
+    expect(details.workspaceModule).toBe("takeoff");
 
     const back = workspaceReducer(details, { type: "CLOSE_MEASUREMENT_DETAILS" });
     expect(back.measurementDetailsOpen).toBe(false);
-    expect(back.workspaceModule).toBe("classifications");
+    expect(back.workspaceModule).toBe("takeoff");
   });
 
   it("does not open Details without a selected measurement", () => {

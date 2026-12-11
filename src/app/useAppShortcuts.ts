@@ -9,6 +9,7 @@ interface AppShortcutsDeps {
   workspaceModule: WorkspaceModule;
   openExportDialog: () => void;
   openProjectLibrary: () => void;
+  openClassifications?: () => void;
   setWorkspaceModule: (module: WorkspaceModule) => void;
 }
 
@@ -18,6 +19,7 @@ export function useAppShortcuts({
   workspaceModule,
   openExportDialog,
   openProjectLibrary,
+  openClassifications,
   setWorkspaceModule,
 }: AppShortcutsDeps) {
   useShortcutHandlers((action, event) => {
@@ -25,6 +27,8 @@ export function useAppShortcuts({
     if (action === "app.projects") run = openProjectLibrary;
     else if (action === "app.export") run = hasProject ? openExportDialog : null;
     else if (action === "app.settings") run = requestSettingsDialog;
+    else if (action === "workspace.classifications")
+      run = hasProject ? (openClassifications ?? null) : null;
     else {
       const module = hasProject ? workspaceModuleForAction(action, workspaceModule) : null;
       if (module) run = () => setWorkspaceModule(module);

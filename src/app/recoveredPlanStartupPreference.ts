@@ -2,7 +2,7 @@ import type { WorkspaceModule } from "./workspaceState";
 
 export type RecoveredPlanStartupWorkspace = Extract<
   WorkspaceModule,
-  "scales" | "measurements" | "takeoff" | "classifications"
+  "scales" | "measurements" | "takeoff"
 >;
 
 export const RECOVERED_PLAN_STARTUP_WORKSPACE_STORAGE_KEY =
@@ -11,12 +11,9 @@ export const RECOVERED_PLAN_STARTUP_WORKSPACE_STORAGE_KEY =
 export function sanitizeRecoveredPlanStartupWorkspace(
   value: string | null,
 ): RecoveredPlanStartupWorkspace {
-  return value === "measurements" ||
-    value === "takeoff" ||
-    value === "classifications" ||
-    value === "scales"
-    ? value
-    : "scales";
+  // Classifications now lives inside Takeoff; keep old stored preferences landing on Takeoff.
+  if (value === "classifications") return "takeoff";
+  return value === "measurements" || value === "takeoff" || value === "scales" ? value : "scales";
 }
 
 export function readRecoveredPlanStartupWorkspacePreference(): RecoveredPlanStartupWorkspace {

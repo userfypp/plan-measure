@@ -4,6 +4,8 @@ import styles from "./Disclosure.module.css";
 
 export interface DisclosureProps {
   title: string;
+  /** Optional inline status badge shown beside the title (e.g. "Active"). */
+  badge?: ReactNode;
   subtitle?: ReactNode;
   /** A figure kept at the end of the closed row; the opened body repeats it, so it leaves. */
   summary?: ReactNode;
@@ -26,6 +28,7 @@ export interface DisclosureProps {
  */
 export function Disclosure({
   title,
+  badge,
   subtitle,
   summary,
   actions,
@@ -55,8 +58,11 @@ export function Disclosure({
         >
           <ChevronDownIcon className={styles.chevron} />
           <span className={styles.titles}>
-            <span className={styles.title} title={title}>
-              {title}
+            <span className={styles.titleRow}>
+              <span className={styles.title} title={title}>
+                {title}
+              </span>
+              {badge}
             </span>
             {subtitle && <span className={styles.subtitle}>{subtitle}</span>}
           </span>

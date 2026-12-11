@@ -7,24 +7,20 @@ describe("workspaceModuleForAction", () => {
     expect(WORKSPACE_MODULES.map((module) => module.id)).toEqual([
       "measurements",
       "takeoff",
-      "classifications",
       "scales",
     ]);
 
     expect(workspaceModuleForAction("workspace.next", "measurements")).toBe("takeoff");
-    expect(workspaceModuleForAction("workspace.next", "takeoff")).toBe("classifications");
-    expect(workspaceModuleForAction("workspace.next", "classifications")).toBe("scales");
+    expect(workspaceModuleForAction("workspace.next", "takeoff")).toBe("scales");
     expect(workspaceModuleForAction("workspace.next", "scales")).toBe("measurements");
-    expect(workspaceModuleForAction("workspace.previous", "scales")).toBe("classifications");
+    expect(workspaceModuleForAction("workspace.previous", "scales")).toBe("takeoff");
     expect(workspaceModuleForAction("workspace.previous", "measurements")).toBe("scales");
   });
 
   it("jumps straight to a module, whichever one is open", () => {
     expect(workspaceModuleForAction("workspace.measurements", "scales")).toBe("measurements");
     expect(workspaceModuleForAction("workspace.takeoff", "takeoff")).toBe("takeoff");
-    expect(workspaceModuleForAction("workspace.classifications", "measurements")).toBe(
-      "classifications",
-    );
+    expect(workspaceModuleForAction("workspace.classifications", "measurements")).toBeNull();
     expect(workspaceModuleForAction("workspace.scales", "measurements")).toBe("scales");
   });
 

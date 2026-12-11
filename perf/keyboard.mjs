@@ -126,6 +126,10 @@ async function runEngine(name) {
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
       await page.mouse.up();
+      await page
+        .locator("dialog[open]")
+        .waitFor({ timeout: 5000 })
+        .catch(() => {});
       assert(
         (await focused(page)).startsWith("dialog") ||
           (await page.locator("dialog[open]").count()) === 1,

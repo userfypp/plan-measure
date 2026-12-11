@@ -287,41 +287,51 @@ describe("annotation layer prop stability in App", () => {
           if (button("Workspace module: Scales").getAttribute("aria-expanded") !== "true")
             await press("Workspace module: Scales");
           const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
-            (candidate) => candidate.textContent?.trim() === "Classifications",
+            (candidate) => candidate.textContent?.trim() === "Takeoff",
           );
           await act(async () => entry!.click());
-          // Dimensions start closed: open the one that holds the value.
           await vi.waitFor(async () => {
             await act(async () => undefined);
             const dimension = [
-              ...document.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]'),
+              ...document.querySelectorAll<HTMLButtonElement>(
+                '[aria-label="Project classifications"] button',
+              ),
             ].find((candidate) => candidate.textContent?.startsWith("Element"));
             if (!dimension) throw new Error("Dimension Element was not rendered.");
             await act(async () => dimension.click());
           });
-          button("Actions for value Wall");
+          await vi.waitFor(async () => {
+            await act(async () => undefined);
+            button("Actions for Wall");
+          });
         },
         [],
       ],
       [
         "editar la cantidad derivada y el precio de un valor",
         async () => {
-          await press("Quantity and price for value Wall");
+          const setRates = [...document.querySelectorAll<HTMLButtonElement>("dialog button")].find(
+            (candidate) => candidate.textContent?.trim() === "Set rates",
+          )!;
+          await act(async () => setRates.click());
+          const dialogs = [...document.querySelectorAll<HTMLElement>("dialog")];
+          const ratesDialog = dialogs[dialogs.length - 1]!;
           chooseSelectOption(
-            document.querySelector<HTMLElement>("dialog [data-select-trigger]")!,
+            ratesDialog.querySelector<HTMLElement>("[data-select-trigger]")!,
             "Area from length",
           );
           await typeNumber(0, "2.7");
           await typeNumber(1, "25");
           // The project has no currency yet: the dialog asks for one and sets it on save.
           chooseSearchSelectOption(
-            [...document.querySelectorAll<HTMLElement>("dialog [data-select-trigger]")].find(
+            [...ratesDialog.querySelectorAll<HTMLElement>("[data-select-trigger]")].find(
               (trigger) => trigger.textContent === "Choose a currency",
             )!,
             "Euro (EUR)",
           );
           await press("Save");
           expect(sessionCommands.current!.session!.settings.currency).toBe("EUR");
+          await press("Done");
         },
         [],
       ],

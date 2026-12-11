@@ -1,0 +1,853 @@
+dialog.dialog {
+  width: min(var(--geometry-studio-dialog-width), calc(100vw - var(--space-32)));
+  height: min(var(--geometry-studio-dialog-height), calc(100dvh - var(--space-32)));
+}
+
+.dialogBody {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.visuallyHidden {
+  composes: visuallyHidden from global;
+}
+
+.dialogHeader {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-8) var(--space-16);
+}
+
+.tabTrack {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, auto);
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-shell);
+}
+
+:global(:root[data-contrast="more"]) .tabTrack {
+  border-color: var(--color-divider);
+}
+
+.tab {
+  composes: focusRing from global;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  min-height: var(--control-height-compact);
+  padding: 0 var(--space-16);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-base);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: var(--transition-interactive);
+}
+
+.tab:hover {
+  background: var(--color-control-hover-surface);
+  color: var(--color-text-primary);
+}
+
+.tab[aria-selected="true"] {
+  background: var(--color-selection-surface);
+  color: var(--color-text-primary);
+}
+
+.tabCount {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  line-height: var(--line-height-secondary);
+}
+
+/* Takeoff and Templates hold chrome/summary fixed and scroll only their data region. */
+.tabPanelTakeoff,
+.tabPanelTemplates {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: var(--space-12);
+  overflow: hidden;
+}
+
+/* Classifications tab owns its own two-column scrollers with zero outer padding. */
+.tabPanelFlush {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--geometry-studio-sidebar-width) minmax(0, 1fr);
+  overflow: hidden;
+}
+
+/* ---- Takeoff tab ---- */
+
+.kpiGrid {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--geometry-studio-kpi-min-width), 1fr));
+  gap: var(--space-12);
+}
+
+.kpiCard {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-12) var(--space-16);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-shell);
+}
+
+:global(:root[data-contrast="more"]) .kpiCard {
+  border-color: var(--color-divider);
+}
+
+.kpiHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.kpiLabel {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-secondary);
+  white-space: nowrap;
+}
+
+.kpiMeta {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  line-height: var(--line-height-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kpiValue {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-quantity);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  line-height: var(--line-height-quantity);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notice {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-16);
+  border-left: var(--geometry-measurement-notice-bar-width) solid var(--color-status-warning);
+  border-radius: var(--radius-control);
+  background: var(--color-status-warning-surface);
+  color: var(--color-status-warning);
+  font-size: var(--font-size-secondary);
+  line-height: var(--line-height-secondary);
+}
+
+.chartSection {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-shell);
+  overflow: hidden;
+}
+
+:global(:root[data-contrast="more"]) .chartSection {
+  border-color: var(--color-divider);
+}
+
+.chartHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-8) var(--space-16);
+  border-bottom: var(--border-width) solid var(--color-divider);
+}
+
+.chartSection > .chartHeader:only-child {
+  border-bottom: 0;
+}
+
+.chartControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.controlGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.controlLabel {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-secondary);
+  white-space: nowrap;
+}
+
+.controlSelect {
+  width: auto;
+  max-width: var(--geometry-select-width);
+}
+
+.metricTabs {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-inline-end: calc(-1 * var(--space-8));
+}
+
+.metricButton {
+  composes: focusRing from global;
+  min-height: var(--control-height-compact);
+  padding: 0 var(--space-8);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-secondary);
+  cursor: pointer;
+  transition: var(--transition-interactive);
+}
+
+.metricButton:hover {
+  background: var(--color-control-hover-surface);
+  color: var(--color-text-primary);
+}
+
+.metricButton[aria-pressed="true"] {
+  background: var(--color-selection-surface);
+  color: var(--color-text-primary);
+}
+
+.barArea {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.barColumnsHeader,
+.barRow {
+  display: grid;
+  grid-template-columns:
+    minmax(0, var(--geometry-studio-bar-label-width))
+    minmax(0, 1fr)
+    var(--geometry-studio-bar-value-width)
+    var(--geometry-studio-bar-percent-width);
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.barColumnsHeader {
+  padding: var(--space-8) var(--space-16) var(--space-4);
+}
+
+.sectionTitle {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-secondary);
+  white-space: nowrap;
+}
+
+.barColumnLabel {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-secondary);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.barList {
+  composes: scrollSurface overlayScroll from global;
+  display: grid;
+  gap: var(--space-8);
+  max-height: var(--geometry-studio-chart-max-height);
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--space-4) var(--space-16) var(--space-12);
+  list-style: none;
+}
+
+.barLabel {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.barTrack {
+  height: var(--geometry-studio-bar-height);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-field);
+  overflow: hidden;
+}
+
+.barFill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  transition: var(--transition-transform);
+}
+
+.barAmount {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  line-height: var(--line-height-secondary);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.barPercent {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  line-height: var(--line-height-secondary);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.takeoffTableWrap {
+  composes: scrollSurface overlayScroll from global;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-shell);
+}
+
+:global(:root[data-contrast="more"]) .takeoffTableWrap {
+  border-color: var(--color-divider);
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-base);
+}
+
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--space-8) var(--space-12);
+  border-bottom: var(--border-width) solid var(--color-divider);
+  background: var(--color-surface-shell);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-secondary);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table th.num,
+.table td.num {
+  text-align: right;
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  white-space: nowrap;
+}
+
+.table tbody td {
+  padding: var(--space-8) var(--space-12);
+  border-bottom: var(--border-width) solid var(--color-divider);
+  color: var(--color-text-primary);
+  vertical-align: middle;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table tfoot td {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: var(--space-8) var(--space-12);
+  border-top: var(--border-width) solid var(--color-divider);
+  background: var(--color-surface-shell);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.groupButton {
+  composes: focusRing from global;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  max-width: 100%;
+  padding: var(--space-4) var(--space-8);
+  margin-block: calc(-1 * var(--space-4));
+  margin-inline-start: calc(-1 * var(--space-8));
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+  cursor: pointer;
+  transition: var(--transition-interactive);
+}
+
+.groupButton:hover {
+  background: var(--color-control-hover-surface);
+}
+
+.groupChevron {
+  transform: rotate(-90deg);
+}
+
+.groupButton[aria-expanded="true"] .groupChevron {
+  transform: rotate(0deg);
+}
+
+.muted {
+  color: var(--color-text-secondary);
+}
+
+.unavailable {
+  color: var(--color-status-warning);
+}
+
+.sourcesRow td {
+  padding: 0;
+  background: var(--color-surface-panel);
+}
+
+.sourcesList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin: 0;
+  padding: var(--space-8) var(--space-12);
+  list-style: none;
+}
+
+.sourcesList > li {
+  max-width: 100%;
+}
+
+.sourceItem {
+  composes: focusRing from global;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  max-width: 100%;
+  min-height: var(--control-height-compact);
+  padding: 0 var(--space-8);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-shell);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--font-size-secondary);
+  line-height: var(--line-height-secondary);
+  text-align: left;
+  cursor: pointer;
+  transition: var(--transition-interactive);
+}
+
+.sourceItem:hover:not(:disabled) {
+  background: var(--color-control-hover-surface);
+}
+
+.sourceItem:disabled {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+:global(:root[data-contrast="more"]) .sourceItem {
+  border-color: var(--color-divider);
+}
+
+.sourceLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.sourceGlyph {
+  flex: none;
+  width: var(--geometry-icon-size-small);
+  height: var(--geometry-icon-size-small);
+  color: var(--color-accent);
+}
+
+.sourceGlyph svg {
+  width: 100%;
+  height: 100%;
+}
+
+.sourceName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sourceMeta {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+/* ---- Classifications tab ---- */
+
+.dimSidebar {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: var(--border-width) solid var(--color-divider);
+  background: transparent;
+}
+
+.dimSearch {
+  flex: none;
+  padding: var(--space-8);
+  border-bottom: var(--border-width) solid var(--color-divider);
+}
+
+.dimList {
+  composes: scrollSurface overlayScroll from global;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-8);
+  list-style: none;
+}
+
+.dimButton {
+  composes: focusRing from global;
+  width: 100%;
+  min-height: var(--control-height-compact);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-8);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-base);
+  text-align: left;
+  cursor: pointer;
+  transition: var(--transition-interactive);
+}
+
+.dimButton:hover {
+  background: var(--color-control-hover-surface);
+  color: var(--color-text-primary);
+}
+
+.dimButton[aria-current="true"] {
+  background: var(--color-selection-surface);
+  color: var(--color-text-primary);
+}
+
+.dimName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dimMeta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+}
+
+.dimCreate {
+  flex: none;
+  padding: var(--space-8);
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.dimMain {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Matches .dimSearch's exact height (32px control + 16px padding + 1px border) so the rule runs uninterrupted. */
+.dimHeader {
+  flex: none;
+  min-height: calc(var(--control-height-compact) + var(--space-16) + var(--border-width));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  border-bottom: var(--border-width) solid var(--color-divider);
+}
+
+.dimHeaderTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.dimHeaderTitle h3 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-identity);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-identity);
+}
+
+.dimHeaderActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  margin-inline-end: calc(-1 * var(--space-4));
+}
+
+.dimContent {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-12);
+  overflow: hidden;
+}
+
+.valuesCard {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-shell);
+  overflow: hidden;
+}
+
+:global(:root[data-contrast="more"]) .valuesCard {
+  border-color: var(--color-divider);
+}
+
+.valuesTableScroll {
+  composes: scrollSurface overlayScroll from global;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Value rows hold 32px action buttons, so 4px vertical cell padding keeps row height tight at 40px. */
+.valuesTableScroll .table tbody td {
+  padding-block: var(--space-4);
+}
+
+.emptyValues {
+  padding: var(--space-16) var(--space-12);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-base);
+}
+
+.emptyValues p {
+  margin: 0;
+}
+
+.valueActionsCell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-4);
+  margin-inline-end: calc(-1 * var(--space-4));
+}
+
+.valueMenuTrigger {
+  composes: focusRing from global;
+  width: var(--control-height-compact);
+  height: var(--control-height-compact);
+  display: grid;
+  place-items: center;
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  padding: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: var(--transition-interactive);
+}
+
+.valueMenuTrigger:hover:not(:disabled) {
+  background: var(--color-control-hover-surface);
+  color: var(--color-text-primary);
+}
+
+.valueMenuTrigger > svg {
+  width: var(--geometry-icon-size);
+  height: var(--geometry-icon-size);
+  fill: currentColor;
+}
+
+.addValueFooter {
+  flex: none;
+  padding: var(--space-8);
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.addValueRow {
+  max-width: var(--dialog-width-small);
+}
+
+.emptyPane {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--space-8);
+  flex: 1 1 auto;
+  padding: var(--space-32) var(--space-16);
+  text-align: center;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-base);
+}
+
+.emptyPane p {
+  margin: 0;
+  max-width: var(--dialog-width-small);
+}
+
+/* ---- Responsive ---- */
+
+@media (max-height: 640px), (max-width: 760px) {
+  .tabPanelTakeoff,
+  .tabPanelTemplates {
+    overflow-y: auto;
+  }
+
+  .takeoffTableWrap {
+    flex: none;
+    overflow-x: auto;
+    overflow-y: visible;
+  }
+}
+
+@media (max-width: 760px) {
+  .dialogHeader {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+    padding: var(--space-8) var(--space-16);
+  }
+
+  .tabTrack {
+    width: 100%;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+
+  .tabPanelFlush {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .dimSidebar {
+    border-right: 0;
+    border-bottom: var(--border-width) solid var(--color-divider);
+  }
+
+  .dimList {
+    display: flex;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .dimButton {
+    width: auto;
+    white-space: nowrap;
+  }
+
+  .barColumnsHeader {
+    display: none;
+  }
+
+  .barRow {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .barTrack {
+    grid-column: 1 / -1;
+    order: 4;
+  }
+}

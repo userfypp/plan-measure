@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeftIcon, IconButton, Input, SearchIcon, TemplatesIcon } from "../../components/ui";
+import {
+  ArrowLeftIcon,
+  ExpandIcon,
+  IconButton,
+  Input,
+  SearchIcon,
+  TemplatesIcon,
+} from "../../components/ui";
 import { ClassificationTemplateLibrary } from "./ClassificationTemplateLibrary";
 import type { ClassificationTemplate, TemplateConflictPolicy } from "./classificationTemplates";
 import type {
@@ -38,6 +45,7 @@ export interface ClassificationWorkspaceProps {
     slopeFactor?: number,
   ) => boolean;
   onApplyTemplate?: (template: ClassificationTemplate, policy: TemplateConflictPolicy) => boolean;
+  onOpenStudio?: () => void;
   disabled?: boolean;
 }
 
@@ -61,6 +69,7 @@ export function ClassificationWorkspace({
   decimalPlaces,
   onSetValueRates,
   onApplyTemplate,
+  onOpenStudio,
   disabled = false,
 }: ClassificationWorkspaceProps) {
   const [showTemplates, setShowTemplates] = useState(false);
@@ -90,10 +99,18 @@ export function ClassificationWorkspace({
             onChange={(event) => setSearch(event.target.value)}
             onClear={() => setSearch("")}
             leading={<SearchIcon />}
-            placeholder="Search classifications"
+            placeholder="Search"
           />
         </div>
-        {onApplyTemplate &&
+        {onOpenStudio ? (
+          <IconButton
+            icon={<ExpandIcon />}
+            aria-label="Open full workspace"
+            tooltip="Open full workspace"
+            onClick={onOpenStudio}
+          />
+        ) : (
+          onApplyTemplate &&
           (showTemplates ? (
             <IconButton
               key="back"
@@ -112,7 +129,8 @@ export function ClassificationWorkspace({
               tooltip="Templates"
               onClick={() => toggleTemplates(true)}
             />
-          ))}
+          ))
+        )}
       </header>
       {showTemplates && onApplyTemplate ? (
         <ClassificationTemplateLibrary

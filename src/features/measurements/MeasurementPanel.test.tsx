@@ -356,7 +356,7 @@ describe("MeasurementRow accessibility", () => {
       /\.visibilityButton svg\s*\{[^}]*width:\s*var\(--geometry-icon-size-small\);[^}]*height:\s*var\(--geometry-icon-size-small\);/s,
     );
     expect(measurementRowCss).toMatch(
-      /\.actions \.visibilityButton\s*\{[^}]*width:\s*var\(--target-current\);[^}]*height:\s*var\(--target-current\);/s,
+      /\.actions \.visibilityButton\s*\{[^}]*width:\s*var\(--control-height-compact\);[^}]*height:\s*var\(--control-height-compact\);/s,
     );
   });
 
@@ -372,11 +372,11 @@ describe("MeasurementRow accessibility", () => {
       /\.row::after\s*\{[^}]*var\(--tree-row-depth, 0\)[^}]*pointer-events:\s*none;/s,
     );
     expect(measurementRowCss).toMatch(
-      /\.row\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) calc\(var\(--target-current\) \+ var\(--tree-edge-end, 0px\)\);/s,
+      /\.row\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) calc\(\s*var\(--control-height-compact\) \+ var\(--tree-edge-end, 0px\)\s*\);/s,
     );
     // The eye is a visual square and its own hit area: no ::after bleeds clicks outside it.
     expect(measurementRowCss).toMatch(
-      /\.actions \.visibilityButton\s*\{[^}]*width:\s*var\(--target-current\);[^}]*height:\s*var\(--target-current\);/s,
+      /\.actions \.visibilityButton\s*\{[^}]*width:\s*var\(--control-height-compact\);[^}]*height:\s*var\(--control-height-compact\);/s,
     );
     expect(measurementRowCss).not.toMatch(/\.actions \.visibilityButton\s*\{[^}]*tree-edge-end/s);
     expect(measurementRowCss).not.toContain(".visibilityButton::after");
@@ -392,7 +392,7 @@ describe("measurement grouping surfaces", () => {
       /\.panel\s*\{[^}]*grid-template-rows:\s*auto minmax\(0, 1fr\);/s,
     );
     expect(measurementPanelCss).toMatch(
-      /\.toolbar\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);[^}]*grid-auto-columns:\s*auto;[^}]*grid-auto-flow:\s*column;[^}]*gap:\s*var\(--space-8\);[^}]*padding:\s*var\(--space-8\);[^}]*padding-inline-end:[^;]*var\(--geometry-tree-inset-end\)/s,
+      /\.toolbar\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);[^}]*grid-auto-columns:\s*auto;[^}]*grid-auto-flow:\s*column;[^}]*gap:\s*var\(--space-4\);[^}]*padding:\s*var\(--space-4\);/s,
     );
     // Icon-only triggers with IconButton geometry; an applied filter or grouping looks pressed.
     expect(measurementPanelCss).toMatch(
@@ -523,7 +523,7 @@ describe("measurement grouping surfaces", () => {
       /rootHeader|headerWithoutMeta|childHeader|deepHeader|uppercase/,
     );
     expect(measurementGroupCss).toMatch(
-      /\.header\s*\{[^}]*grid-template-columns:\s*var\(--target-current\) minmax\(0, 1fr\)\s*minmax\(var\(--geometry-tree-count-min-width\), auto\)\s*calc\(var\(--target-current\) \+ var\(--tree-edge-end, 0px\)\);[^}]*min-height:\s*var\(--target-current\)|\.header\s*\{[^}]*min-height:\s*var\(--target-current\);[^}]*grid-template-columns:\s*var\(--target-current\) minmax\(0, 1fr\)\s*minmax\(var\(--geometry-tree-count-min-width\), auto\)\s*calc\(var\(--target-current\) \+ var\(--tree-edge-end, 0px\)\);/s,
+      /\.header\s*\{[^}]*grid-template-columns:\s*var\(--target-current\) minmax\(0, 1fr\)\s*minmax\(var\(--geometry-tree-count-min-width\), auto\)\s*calc\(var\(--control-height-compact\) \+ var\(--tree-edge-end, 0px\)\);[^}]*min-height:\s*var\(--target-current\)|\.header\s*\{[^}]*min-height:\s*var\(--target-current\);[^}]*grid-template-columns:\s*var\(--target-current\) minmax\(0, 1fr\)\s*minmax\(var\(--geometry-tree-count-min-width\), auto\)\s*calc\(var\(--control-height-compact\) \+ var\(--tree-edge-end, 0px\)\);/s,
     );
     expect(measurementGroupCss).toMatch(
       /\.header\s*\{[^}]*padding-inline:\s*calc\(var\(--geometry-tree-inset-start\) \+ var\(--tree-depth, 0\) \* var\(--tree-indent\)\)\s*0;/s,
@@ -558,7 +558,7 @@ describe("measurement grouping surfaces", () => {
       /\.header > :last-child\s*\{[^}]*align-self:\s*center;[^}]*justify-self:\s*start;/s,
     );
     expect(measurementGroupCss).toMatch(
-      /\.visibilityControl\s*\{[^}]*width:\s*var\(--target-current\);[^}]*height:\s*var\(--target-current\);/s,
+      /\.visibilityControl\s*\{[^}]*width:\s*var\(--control-height-compact\);[^}]*height:\s*var\(--control-height-compact\);/s,
     );
     expect(measurementGroupCss).not.toMatch(/\.visibilityControl\s*\{[^}]*tree-edge-end/s);
     expect(measurementGroupCss).not.toContain(".visibilityControl::after");
@@ -577,18 +577,16 @@ describe("measurement grouping surfaces", () => {
     );
     expect(measurementCollectionCss).not.toContain("edge-reserve");
     expect(measurementGroupCss).not.toMatch(/\.list\s*\{[^}]*border-left:/s);
-    // The body sits on the viewer tone and its blocks are the panel's surface, set apart by 8px of it.
+    // The measurements list sits flush on the panel surface right under the search toolbar.
     expect(measurementCollectionCss).toMatch(
-      /\.collection\s*\{[^}]*background:\s*var\(--color-surface-viewer\);/s,
+      /\.collection\s*\{[^}]*background:\s*var\(--color-surface-panel\);/s,
+    );
+    expect(measurementCollectionCss).not.toMatch(/\.list\s*\{[^}]*margin-top:/s);
+    expect(measurementCollectionCss).toMatch(
+      /\.list\s*\{[^}]*background:\s*var\(--color-surface-panel\);/s,
     );
     expect(measurementCollectionCss).toMatch(
-      /\.collection::after\s*\{[^}]*display:\s*block;[^}]*height:\s*var\(--space-8\);[^}]*content:\s*"";/s,
-    );
-    expect(measurementCollectionCss).toMatch(
-      /\.list\s*\{[^}]*margin-top:\s*var\(--space-8\);[^}]*border-top:\s*var\(--border-width\) solid var\(--color-divider\);[^}]*background:\s*var\(--color-surface-panel\);/s,
-    );
-    expect(measurementCollectionCss).toMatch(
-      /\.empty\s*\{[^}]*margin:\s*var\(--space-8\) 0 0;[^}]*border-block:\s*var\(--border-width\) solid var\(--color-divider\);[^}]*background:\s*var\(--color-surface-panel\);/s,
+      /\.empty\s*\{[^}]*margin:\s*0;[^}]*background:\s*var\(--color-surface-panel\);/s,
     );
     // A root group is one panel block; the groups' own lists are transparent and its closing
     // hairline lies behind the rows (a row's own hairline is that line when a row ends the block).

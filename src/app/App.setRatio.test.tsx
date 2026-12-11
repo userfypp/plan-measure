@@ -434,9 +434,18 @@ function twoPageSession(): CurrentSession {
   return createEmptySession({ name: "plan.pdf", size: 100, lastModified: 1 }, 2);
 }
 
+function chooseScaleMenuAction(scaleName: string, prefix: string) {
+  act(() => buttonByLabel(`Edit scale ${scaleName}`).click());
+  const item = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
+    (candidate) => candidate.textContent?.startsWith(prefix),
+  );
+  if (!item) throw new Error(`Scale action ${prefix} was not rendered for ${scaleName}.`);
+  act(() => item.click());
+}
+
 function openSetRatio(scaleName: string) {
   act(() => scaleToggle(scaleName).click());
-  act(() => buttonByLabel(`Set ratio for scale ${scaleName}`).click());
+  chooseScaleMenuAction(scaleName, "Set ratio");
 }
 
 function saveUniformRatio(denominator: number) {
@@ -607,7 +616,7 @@ describe("App Set ratio impact confirmation", () => {
     )!;
 
     act(() => scaleToggle("Ground floor").click());
-    act(() => buttonByLabel("Set ratio for scale Ground floor").click());
+    chooseScaleMenuAction("Ground floor", "Set ratio");
     saveUniformRatio(60);
 
     const staleSession: CurrentSession = {
@@ -646,15 +655,20 @@ describe("App scale deletion", () => {
     const scaleIds = () => currentSession().pages[1]!.calibrations.map(({ id }) => id);
 
     act(() => scaleToggle("Ground floor").click());
-    expect(buttonByLabel("Delete scale Ground floor").getAttribute("aria-disabled")).toBe("true");
+    act(() => buttonByLabel("Edit scale Ground floor").click());
+    const usedDelete = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ).find((candidate) => candidate.textContent?.startsWith("Delete"));
+    expect(usedDelete?.getAttribute("aria-disabled")).toBe("true");
+    act(() => buttonByLabel("Edit scale Ground floor").click());
 
     act(() => scaleToggle("Other scale").click());
-    act(() => buttonByLabel("Delete scale Other scale").click());
+    chooseScaleMenuAction("Other scale", "Delete");
     expect(document.querySelector("dialog")?.textContent).toContain("Delete scale “Other scale”?");
     act(() => dialogButtonByText("Cancel").click());
     expect(scaleIds()).toEqual(["target-scale", "other-scale"]);
 
-    act(() => buttonByLabel("Delete scale Other scale").click());
+    chooseScaleMenuAction("Other scale", "Delete");
     act(() => document.querySelector<HTMLInputElement>('dialog input[type="checkbox"]')?.click());
     act(() => dialogButtonByText("Delete").click());
     expect(scaleIds()).toEqual(["target-scale"]);
@@ -668,7 +682,7 @@ describe("App scale deletion", () => {
     act(() => lifecycleHarness.loadSession?.(initial));
     // The restored scale's details stay open: they were the last ones inspected.
     expect(scaleToggle("Other scale").getAttribute("aria-expanded")).toBe("true");
-    act(() => buttonByLabel("Delete scale Other scale").click());
+    chooseScaleMenuAction("Other scale", "Delete");
     expect(document.querySelector("dialog")).toBeNull();
     expect(scaleIds()).toEqual(["target-scale"]);
   });
@@ -868,7 +882,7 @@ describe("App Takeoff source navigation", () => {
   });
   it("preserves a pending drawing when source navigation is attempted", async () => {
     await renderApp(sourceSession());
-    act(() => buttonByLabel("Show measurements in Project totals").click());
+    act(() => buttonByLabel("Inspect excluded measurements").click());
     act(() => buttonByText("Start pending drawing").click());
     expect(buttonByLabel("Open Hidden source on page 2").disabled).toBe(true);
     act(() => buttonByLabel("Open Hidden source on page 2").click());

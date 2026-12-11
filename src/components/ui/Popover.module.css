@@ -11,7 +11,12 @@
   z-index: var(--z-popover);
   max-width: calc(100vw - var(--space-16));
   max-height: calc(100dvh - var(--space-16));
+  border-color: transparent;
   overflow: auto;
+}
+
+:global(:root[data-contrast="more"]) .content {
+  border-color: var(--color-divider);
 }
 
 .content:focus-visible {

@@ -80,7 +80,6 @@
 }
 
 .sectionLabel:not(:first-child) {
-  margin: var(--space-4) calc(var(--space-4) * -1) 0;
-  border-top: var(--border-width) solid var(--color-divider);
-  padding-inline: calc(var(--space-8) + var(--space-4));
+  margin-top: var(--space-4);
+  padding: var(--space-8) var(--space-8) var(--space-4);
 }

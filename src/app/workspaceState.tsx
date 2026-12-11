@@ -7,7 +7,7 @@ import {
 import { getAppPreferences } from "../utils/appPreferences";
 import type { DrawingDraft, Measurement, PageCalibration, Point, Tool } from "../types/domain";
 
-export type WorkspaceModule = "measurements" | "takeoff" | "classifications" | "scales";
+export type WorkspaceModule = "measurements" | "takeoff" | "scales";
 
 /**
  * Interaction state for the current workspace. This state is intentionally not

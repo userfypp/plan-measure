@@ -24,25 +24,6 @@
   outline: none;
 }
 
-/* A text field the user pressed keeps its ring, as in every browser: nothing else shows where typing
- * goes. One that script focused, such as the search of a panel that has just opened, waits for Tab. */
-:root[data-input-modality="text"]
-  :is(
-    textarea,
-    input:is(
-      :not([type]),
-      [type="text"],
-      [type="search"],
-      [type="number"],
-      [type="email"],
-      [type="password"],
-      [type="tel"],
-      [type="url"]
-    )
-  ):focus-visible:not([data-quiet-focus]) {
-  outline: var(--focus-outline-visible);
-}
-
 .disabledSurface:disabled,
 .disabledSurface[data-disabled="true"] {
   cursor: not-allowed;

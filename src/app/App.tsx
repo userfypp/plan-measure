@@ -102,14 +102,6 @@ const ScaleCheckPanel = recoverableLazy(
   "scale check",
 );
 
-const loadClassifications = retryableImport(
-  () => import("../features/classification/ClassificationWorkspace"),
-);
-const ClassificationWorkspace = recoverableLazy(
-  () => loadClassifications().then((module) => ({ default: module.ClassificationWorkspace })),
-  "classifications",
-);
-
 const loadTakeoff = retryableImport(() => import("../features/measurements/TakeoffWorkspace"));
 const TakeoffWorkspace = recoverableLazy(
   () => loadTakeoff().then((module) => ({ default: module.TakeoffWorkspace })),
@@ -128,6 +120,11 @@ const loadProjectLibrary = retryableImport(() => import("./ProjectLibraryDialog"
 const ProjectLibraryDialog = recoverableLazy(
   () => loadProjectLibrary().then((module) => ({ default: module.ProjectLibraryDialog })),
   "project library",
+);
+
+const TakeoffClassificationsDialog = recoverableLazy(
+  retryableImport(() => import("./TakeoffClassificationsDialog")),
+  "Takeoff & Classifications",
 );
 
 const loadCalibrationDialog = retryableImport(
@@ -332,6 +329,10 @@ function PlanMeasureApp() {
     );
   }, [ExportDialog, setError]);
   const [projectLibraryOpen, setProjectLibraryOpen] = useState(false);
+  const [studioLaunch, setStudioLaunch] = useState<{
+    tab: "takeoff" | "classifications" | "templates";
+    dimensionId?: string | null;
+  } | null>(null);
   const [pendingDiscardProjectId, setPendingDiscardProjectId] = useState<string | null>(null);
   const [confirmingCloseProject, setConfirmingCloseProject] = useState(false);
   const [keyboardAuthoringEnabled, setKeyboardAuthoringEnabledState] = useState(
@@ -494,7 +495,6 @@ function PlanMeasureApp() {
       preloadMeasurementFilters,
       preloadPageBrowser,
       TakeoffWorkspace.preload,
-      ClassificationWorkspace.preload,
       CalibrationDialog.preload,
       preloadCustomRatioDialog,
       loadExportDialog,
@@ -735,6 +735,7 @@ function PlanMeasureApp() {
     workspaceModule,
     openExportDialog,
     openProjectLibrary,
+    openClassifications: () => setStudioLaunch({ tab: "classifications" }),
     setWorkspaceModule,
   });
 
@@ -1089,6 +1090,66 @@ function PlanMeasureApp() {
       </Suspense>
     ) : null;
 
+  const classificationDisabled = Boolean(
+    calibrationFlow || calibrationCandidate || calibrationReferenceEdit,
+  );
+  const classificationHandlers = session
+    ? {
+        onSetValueRates: (
+          valueId: string,
+          derivation: Parameters<typeof setClassificationValueRates>[1],
+          price: Parameters<typeof setClassificationValueRates>[2],
+          newCurrency: string | null,
+          wastePercent?: number,
+          slopeFactor?: number,
+        ) => {
+          if (!setClassificationValueRates(valueId, derivation, price, wastePercent, slopeFactor))
+            return false;
+          if (newCurrency) updateSettings({ currency: newCurrency });
+          return true;
+        },
+        onCreateDimension: (name: string) => addClassificationDimension(crypto.randomUUID(), name),
+        onApplyTemplate: applyClassificationTemplate,
+        onRenameDimension: renameClassificationDimension,
+        onDeleteDimension: (dimensionId: string) => {
+          const dimension = session.classificationCatalog.dimensions.find(
+            (item) => item.id === dimensionId,
+          );
+          if (dimension && !confirmDimensionDeletion) {
+            deleteClassificationDimension(dimensionId);
+          } else if (dimension) {
+            requestDeleteClassification({
+              target: "dimension",
+              dimensionId,
+              name: dimension.name,
+            });
+          }
+        },
+        onArchiveDimension: archiveClassificationDimension,
+        onRestoreDimension: restoreClassificationDimension,
+        onCreateValue: (dimensionId: string, name: string) =>
+          addClassificationValue(dimensionId, crypto.randomUUID(), name),
+        onRenameValue: renameClassificationValue,
+        onDeleteValue: (dimensionId: string, valueId: string) => {
+          const value = session.classificationCatalog.dimensions
+            .find((item) => item.id === dimensionId)
+            ?.values.find((item) => item.id === valueId);
+          if (value && !confirmValueDeletion) {
+            deleteClassificationValue(dimensionId, valueId);
+          } else if (value) {
+            requestDeleteClassification({
+              target: "value",
+              dimensionId,
+              valueId,
+              name: value.name,
+            });
+          }
+        },
+        onArchiveValue: archiveClassificationValue,
+        onRestoreValue: restoreClassificationValue,
+      }
+    : null;
+
   return (
     <>
       <AppShell
@@ -1293,6 +1354,9 @@ function PlanMeasureApp() {
                         classificationRates={session.classificationRates}
                         currency={session.settings.currency}
                         onOpenMeasurement={openTakeoffMeasurement}
+                        onOpenStudio={(tab = "takeoff", dimensionId = null) =>
+                          setStudioLaunch({ tab, dimensionId })
+                        }
                         navigationBlocked={summaryExportBlocked}
                         displayUnit={session.settings.displayUnit}
                         decimalPlaces={session.settings.measurementDecimalPlaces}
@@ -1300,84 +1364,6 @@ function PlanMeasureApp() {
                         measureClouds={session.settings.measureClouds}
                         pageLabelOverrides={session.pageLabelOverrides}
                         sourcePageLabels={sourcePageLabels}
-                      />
-                    </Suspense>
-                  }
-                  classifications={
-                    <Suspense fallback={null}>
-                      <ClassificationWorkspace
-                        key={workspaceVersion}
-                        catalog={session.classificationCatalog}
-                        rates={session.classificationRates}
-                        currency={session.settings.currency}
-                        displayUnit={session.settings.displayUnit}
-                        decimalPlaces={session.settings.measurementDecimalPlaces}
-                        onSetValueRates={(
-                          valueId,
-                          derivation,
-                          price,
-                          newCurrency,
-                          wastePercent,
-                          slopeFactor,
-                        ) => {
-                          if (
-                            !setClassificationValueRates(
-                              valueId,
-                              derivation,
-                              price,
-                              wastePercent,
-                              slopeFactor,
-                            )
-                          )
-                            return false;
-                          if (newCurrency) updateSettings({ currency: newCurrency });
-                          return true;
-                        }}
-                        disabled={Boolean(
-                          calibrationFlow || calibrationCandidate || calibrationReferenceEdit,
-                        )}
-                        onCreateDimension={(name) =>
-                          addClassificationDimension(crypto.randomUUID(), name)
-                        }
-                        onApplyTemplate={applyClassificationTemplate}
-                        onRenameDimension={renameClassificationDimension}
-                        onDeleteDimension={(dimensionId) => {
-                          const dimension = session.classificationCatalog.dimensions.find(
-                            (item) => item.id === dimensionId,
-                          );
-                          if (dimension && !confirmDimensionDeletion) {
-                            deleteClassificationDimension(dimensionId);
-                          } else if (dimension) {
-                            requestDeleteClassification({
-                              target: "dimension",
-                              dimensionId,
-                              name: dimension.name,
-                            });
-                          }
-                        }}
-                        onArchiveDimension={archiveClassificationDimension}
-                        onRestoreDimension={restoreClassificationDimension}
-                        onCreateValue={(dimensionId, name) =>
-                          addClassificationValue(dimensionId, crypto.randomUUID(), name)
-                        }
-                        onRenameValue={renameClassificationValue}
-                        onDeleteValue={(dimensionId, valueId) => {
-                          const value = session.classificationCatalog.dimensions
-                            .find((item) => item.id === dimensionId)
-                            ?.values.find((item) => item.id === valueId);
-                          if (value && !confirmValueDeletion) {
-                            deleteClassificationValue(dimensionId, valueId);
-                          } else if (value) {
-                            requestDeleteClassification({
-                              target: "value",
-                              dimensionId,
-                              valueId,
-                              name: value.name,
-                            });
-                          }
-                        }}
-                        onArchiveValue={archiveClassificationValue}
-                        onRestoreValue={restoreClassificationValue}
                       />
                     </Suspense>
                   }
@@ -1745,6 +1731,30 @@ function PlanMeasureApp() {
                 setPendingDiscardProjectId(null);
                 setProjectLibraryOpen(false);
               }}
+            />
+          </Suspense>
+        )}
+
+        {studioLaunch && session && classificationHandlers && (
+          <Suspense fallback={null}>
+            <TakeoffClassificationsDialog
+              initialTab={studioLaunch.tab}
+              initialDimensionId={studioLaunch.dimensionId}
+              pages={previewPages ?? session.pages}
+              catalog={session.classificationCatalog}
+              rates={session.classificationRates}
+              currency={session.settings.currency}
+              displayUnit={session.settings.displayUnit}
+              decimalPlaces={session.settings.measurementDecimalPlaces}
+              areaDisplay={session.settings.areaDisplay}
+              measureClouds={session.settings.measureClouds}
+              pageLabelOverrides={session.pageLabelOverrides}
+              sourcePageLabels={sourcePageLabels}
+              disabled={classificationDisabled}
+              navigationBlocked={summaryExportBlocked}
+              onOpenMeasurement={openTakeoffMeasurement}
+              onClose={() => setStudioLaunch(null)}
+              {...classificationHandlers}
             />
           </Suspense>
         )}

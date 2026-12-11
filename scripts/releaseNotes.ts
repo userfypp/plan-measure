@@ -87,25 +87,41 @@ export function parseReleaseNotes(changelog: string, limit = MAX_RELEASES): Rele
 
 const VIRTUAL_ID = "virtual:release-notes";
 const RESOLVED_ID = `\0${VIRTUAL_ID}`;
+const LATEST_VIRTUAL_ID = "virtual:latest-release";
+const LATEST_RESOLVED_ID = `\0${LATEST_VIRTUAL_ID}`;
 
 /**
- * `virtual:release-notes` is the latest releases as plain data, so the start screen needs no
- * request and works offline. Only the lazy "What's new" chunk imports it.
+ * `virtual:release-notes` is the latest releases as plain data for the lazy dialog, while
+ * `virtual:latest-release` exposes only the newest version string so the start screen's
+ * "What's new" button and its "New" badge render immediately with no startup payload cost.
  */
 export function releaseNotes(changelogPath: string): Plugin {
+  const readChangelog = () => {
+    try {
+      return readFileSync(changelogPath, "utf8");
+    } catch {
+      // Without a changelog the section simply does not render.
+      return "";
+    }
+  };
   return {
     name: "plan-measure:release-notes",
-    resolveId: (id) => (id === VIRTUAL_ID ? RESOLVED_ID : undefined),
+    resolveId(id) {
+      if (id === VIRTUAL_ID) return RESOLVED_ID;
+      if (id === LATEST_VIRTUAL_ID) return LATEST_RESOLVED_ID;
+      return undefined;
+    },
     load(id) {
-      if (id !== RESOLVED_ID) return undefined;
-      this.addWatchFile(changelogPath);
-      let changelog = "";
-      try {
-        changelog = readFileSync(changelogPath, "utf8");
-      } catch {
-        // Without a changelog the section simply does not render.
+      if (id === RESOLVED_ID) {
+        this.addWatchFile(changelogPath);
+        return `export default ${JSON.stringify(parseReleaseNotes(readChangelog()))};`;
       }
-      return `export default ${JSON.stringify(parseReleaseNotes(changelog))};`;
+      if (id === LATEST_RESOLVED_ID) {
+        this.addWatchFile(changelogPath);
+        const latest = parseReleaseNotes(readChangelog(), 1)[0]?.version ?? null;
+        return `export default ${JSON.stringify(latest)};`;
+      }
+      return undefined;
     },
   };
 }

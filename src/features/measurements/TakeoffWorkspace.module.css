@@ -1,37 +1,123 @@
-/* The workspace tone behind the blocks: they are the panel's own surface, set apart by 8px of it.
-   Text sits on the 12px edge, like the text of the panel's other blocks; controls keep the 8px edge. */
 .workspace {
   --text-edge: calc(var(--geometry-panel-gutter) + var(--space-4));
 
-  composes: scrollSurface overlayScroll from global;
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
   min-width: 0;
   min-height: 0;
   height: 100%;
-  overflow: auto;
+  overflow: hidden;
+  background: var(--color-surface-panel);
+}
+
+/* Matches WorkspacePanel's 4px header frame so the trigger aligns with the workspace switcher above. */
+.studioBar {
+  flex: none;
+  padding: var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-divider);
+  background: var(--color-surface-panel);
+}
+
+.studioTrigger {
+  composes: focusRing from global;
+  width: 100%;
+  min-height: var(--control-height-compact);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: 0 var(--space-8) 0 var(--space-12);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-base);
+  cursor: pointer;
+  transition: var(--transition-interactive);
+}
+
+.studioTrigger:hover {
+  background: var(--color-control-hover-surface);
+}
+
+.studioTrigger:active {
+  background: var(--color-control-active-surface);
+}
+
+.studioTrigger svg {
+  flex: none;
+  width: var(--geometry-icon-size-small);
+  height: var(--geometry-icon-size-small);
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: var(--icon-stroke-width);
+}
+
+:global(:root[data-contrast="more"]) .studioTrigger {
+  border-color: var(--color-divider);
+}
+
+.body {
+  composes: scrollSurface overlayScroll from global;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
   padding-block: var(--space-8);
+  overflow-y: auto;
   background: var(--color-surface-viewer);
 }
 
-.workspace > * {
+.body > * {
   flex-shrink: 0;
 }
 
-/* Every section is a full-width block of the panel: a fold (Disclosure) or the breakdown controls. */
-.block,
-.breakdownControls {
+.block {
   min-width: 0;
   border-block: var(--border-width) solid var(--color-divider);
   background: var(--color-surface-panel);
+}
+
+.blockHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  min-height: calc(var(--control-height-compact) + var(--space-8));
+  padding: var(--space-4) var(--text-edge);
+}
+
+.blockAction {
+  margin-inline-end: calc(-1 * var(--space-8));
+}
+
+.blockTitle {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-heading);
+}
+
+.blockMeta {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  line-height: var(--line-height-secondary);
 }
 
 .summaryQuantities {
   margin: 0;
 }
 
-/* Rows run edge to edge; each one opens with a hairline, the first one under the heading. */
 .summaryQuantities .quantity {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -66,55 +152,11 @@
   line-height: var(--line-height-base);
 }
 
-/* A fold's figures: what was measured, then what the rates add to it, each list under its own hairline. */
-.quantities {
-  display: grid;
-  gap: var(--space-4);
-  margin: 0;
-  padding: var(--space-8) var(--text-edge);
-  border-top: var(--border-width) solid var(--color-divider);
-}
-
-.quantities .quantity {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-8);
-  font-size: var(--font-size-base);
-  line-height: var(--line-height-base);
-}
-
-.quantities dt {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-secondary);
-}
-
-.quantities dd {
-  min-width: 0;
-  margin: 0;
-  color: var(--color-text-primary);
-  font-weight: var(--font-weight-semibold);
-  font-variant-numeric: var(--font-variant-numeric-quantities);
-  overflow-wrap: anywhere;
-  text-align: right;
-}
-
-.quantities dd[data-unavailable] {
-  color: var(--color-status-warning);
-}
-
-.message,
-.breakdownHint {
+.message {
   margin: 0;
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
   line-height: var(--line-height-secondary);
-}
-
-/* On the workspace tone a note sits on the text edge; inside a fold it runs under a hairline. */
-.breakdownHint,
-.breakdownResults > .message {
-  padding-inline: var(--text-edge);
 }
 
 .bodyMessage {
@@ -126,13 +168,13 @@
   line-height: var(--line-height-secondary);
 }
 
-/* A banner across the block: the bar sits on the block's edge, the text on the 12px edge. */
+/* Warning banner: accent bar at the edge, text on the 12px edge, inspect button on the 4px edge. */
 .notice {
   display: flex;
   align-items: center;
   gap: var(--space-8);
   margin: 0;
-  padding: var(--space-4) var(--geometry-panel-gutter) var(--space-4)
+  padding: var(--space-4) var(--space-4) var(--space-4)
     calc(var(--text-edge) - var(--geometry-measurement-notice-bar-width));
   border-left: var(--geometry-measurement-notice-bar-width) solid var(--color-status-warning);
   background: var(--color-status-warning-surface);
@@ -141,50 +183,9 @@
   line-height: var(--line-height-secondary);
 }
 
-.breakdownControls {
-  display: grid;
-  grid-template-columns: calc(var(--geometry-measurement-label-width) + var(--space-4)) minmax(
-      0,
-      1fr
-    );
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-8) var(--geometry-panel-gutter);
-}
-
-.breakdownLabel,
-.dimension > span {
-  padding-inline-start: var(--space-4);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-secondary);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-secondary);
-}
-
-.dimension {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: calc(var(--geometry-measurement-label-width) + var(--space-4)) minmax(
-      0,
-      1fr
-    );
-  align-items: center;
-  gap: var(--space-8);
-}
-
-.breakdownResults {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  min-width: 0;
-}
-
-.resultsMeta {
+.notice p {
   margin: 0;
-  padding-inline: var(--text-edge);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-secondary);
-  line-height: var(--line-height-secondary);
+  flex: 1;
 }
 
 .emptyState {
@@ -217,61 +218,6 @@
   line-height: var(--line-height-base);
 }
 
-/* The row that opens a fold's measurements: full width, its count on the text edge, the chevron at the end. */
-.sourceRow {
-  border-top: var(--border-width) solid var(--color-divider);
-}
-
-.sourceToggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-8);
-  width: 100%;
-  min-height: var(--control-height-compact);
-  padding: 0 var(--geometry-panel-gutter) 0 var(--text-edge);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-secondary);
-  font-weight: var(--font-weight-regular);
-  line-height: var(--line-height-secondary);
-  text-align: left;
-  transition: var(--transition-interactive);
-}
-
-.sourceToggle:hover:not(:disabled) {
-  background: var(--color-control-hover-surface);
-  color: var(--color-text-primary);
-}
-
-.sourceToggle:active:not(:disabled) {
-  background: var(--color-control-active-surface);
-}
-
-.sourceToggle:disabled {
-  color: var(--color-text-disabled);
-  cursor: not-allowed;
-}
-
-.sourceToggle:focus-visible,
-.sourceMeasurement:focus-visible {
-  outline: var(--focus-outline);
-  outline-offset: calc(-1 * var(--focus-offset));
-}
-
-.sourceToggle .chevron {
-  transition: var(--transition-transform);
-}
-
-.sourceToggle[aria-expanded="true"] .chevron {
-  transform: rotate(180deg);
-}
-.notice p {
-  margin: 0;
-  flex: 1;
-}
 .sourceList {
   composes: scrollSurface overlayScroll from global;
   list-style: none;
@@ -281,9 +227,11 @@
   overflow: auto;
   border-top: var(--border-width) solid var(--color-divider);
 }
+
 .sourceList li + li {
   border-top: var(--border-width) solid var(--color-divider);
 }
+
 .sourceMeasurement {
   display: grid;
   grid-template-columns: var(--geometry-icon-size-small) minmax(0, 1fr) auto;
@@ -299,25 +247,36 @@
   font-weight: var(--font-weight-regular);
   transition: var(--transition-interactive);
 }
+
 .sourceMeasurement:hover {
   background: var(--color-control-hover-surface);
 }
+
 .sourceMeasurement:active {
   background: var(--color-control-active-surface);
 }
+
+.sourceMeasurement:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: calc(-1 * var(--focus-offset));
+}
+
 .sourceGlyph {
   width: var(--geometry-icon-size-small);
   height: var(--geometry-icon-size-small);
   color: var(--color-accent);
 }
+
 .sourceGlyph svg {
   width: 100%;
   height: 100%;
 }
+
 .sourceText {
   display: grid;
   min-width: 0;
 }
+
 .sourceName {
   color: var(--color-text-primary);
   font-size: var(--font-size-base);
@@ -325,23 +284,27 @@
   line-height: var(--line-height-base);
   overflow-wrap: anywhere;
 }
+
 .sourceMeta {
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
   line-height: var(--line-height-secondary);
   overflow-wrap: anywhere;
 }
+
 .sourceReason {
   margin-top: var(--space-4);
   color: var(--color-status-warning);
   font-size: var(--font-size-secondary);
   line-height: var(--line-height-secondary);
 }
+
 .sourceArrow {
   width: var(--geometry-icon-size-small);
   height: var(--geometry-icon-size-small);
   color: var(--color-text-secondary);
 }
+
 .sourceArrow svg {
   display: block;
   width: 100%;
@@ -359,10 +322,93 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-8);
-  padding: var(--space-4) var(--geometry-panel-gutter);
+  padding: var(--space-4);
   border-top: var(--border-width) solid var(--color-divider);
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
   font-variant-numeric: var(--font-variant-numeric-quantities);
   line-height: var(--line-height-secondary);
+}
+
+.classificationList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.classificationList > li {
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.classificationRow {
+  composes: focusRing from global;
+  display: grid;
+  gap: var(--space-4);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-8) var(--text-edge);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-sans);
+  text-align: left;
+  cursor: pointer;
+  transition: var(--transition-interactive);
+}
+
+.classificationRow:hover:not(:disabled) {
+  background: var(--color-control-hover-surface);
+}
+
+.classificationRow:active:not(:disabled) {
+  background: var(--color-control-active-surface);
+}
+
+.classificationRow:disabled {
+  cursor: default;
+}
+
+.classificationTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.classificationName {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-base);
+}
+
+.classificationName > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.classificationCount {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  line-height: var(--line-height-secondary);
+}
+
+.classificationValues {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  line-height: var(--line-height-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

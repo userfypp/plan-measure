@@ -19,8 +19,8 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-8) var(--geometry-panel-gutter);
+  gap: var(--space-4);
+  padding: var(--space-4);
   border-bottom: var(--border-width) solid var(--color-divider);
 }
 
@@ -109,15 +109,172 @@
   line-height: var(--line-height-secondary);
 }
 
-.templateActions {
+.renameRow {
+  padding: var(--space-8);
+}
+
+.confirmBar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  border-top: var(--border-width) solid var(--color-divider);
 }
 
-.confirm > p {
-  flex-basis: 100%;
-  padding-inline: var(--space-4);
+.confirmActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-inline-start: auto;
+}
+
+/* ---- Studio dialog layout for ClassificationTemplateLibrary ---- */
+
+.libraryStudio {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  overflow: hidden;
+}
+
+.studioToolbar {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-8);
+  padding: var(--space-8);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-shell);
+}
+
+.studioToolbarCell {
+  min-width: 0;
+}
+
+.studioListScroll {
+  composes: scrollSurface overlayScroll from global;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.studioEmptyState {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-16) var(--space-12);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-shell);
+}
+
+.studioEmptyState h3 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-heading);
+  line-height: var(--line-height-heading);
+  font-weight: var(--font-weight-semibold);
+}
+
+.studioNoMatches {
+  margin: 0;
+  padding: var(--space-16) var(--space-12);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-shell);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-base);
+}
+
+.studioTemplates {
+  display: grid;
+  align-content: start;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.studioTemplate {
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-shell);
+  overflow: hidden;
+}
+
+/* Uniform 4px card header frame with balanced 4px/8px hover padding inside the toggle. */
+.studioTemplate > div > div:first-child {
+  padding: var(--space-4);
+  gap: var(--space-4);
+}
+
+.studioTemplate > div > div:first-child > button {
+  padding: var(--space-4) var(--space-8);
+}
+
+.studioTemplate > div > div:nth-child(2) {
+  padding: var(--space-12);
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.studioPreview {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(var(--geometry-studio-template-col-min-width), 1fr)
+  );
+  gap: var(--space-12) var(--space-24);
+  margin: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+
+.studioPreview dt {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-base);
+  font-weight: var(--font-weight-medium);
+}
+
+.studioPreview dd {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  line-height: var(--line-height-secondary);
+}
+
+.studioRenameRow {
+  padding: var(--space-8);
+}
+
+.studioConfirmBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+:global(:root[data-contrast="more"]) .studioToolbar,
+:global(:root[data-contrast="more"]) .studioEmptyState,
+:global(:root[data-contrast="more"]) .studioTemplate {
+  border-color: var(--color-divider);
+}
+
+@media (max-width: 760px) {
+  .studioToolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

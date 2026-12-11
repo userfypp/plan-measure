@@ -12,7 +12,6 @@ export function workspaceModuleLabel(module: WorkspaceModule): string {
 export interface WorkspacePanelProps {
   measurements: ReactNode;
   takeoff: ReactNode;
-  classifications: ReactNode;
   scales: ReactNode;
   details?: ReactNode;
 }
@@ -30,13 +29,7 @@ const WorkspaceModulePane = memo(
     (previous.active === next.active && previous.children === next.children),
 );
 
-export function WorkspacePanel({
-  measurements,
-  takeoff,
-  classifications,
-  scales,
-  details,
-}: WorkspacePanelProps) {
+export function WorkspacePanel({ measurements, takeoff, scales, details }: WorkspacePanelProps) {
   const drawer = useWorkspaceDrawerPresentation();
   const { workspaceModule, measurementDetailsOpen, setWorkspaceModule } = useWorkspaceState();
   const activeLabel = workspaceModuleLabel(workspaceModule);
@@ -82,11 +75,6 @@ export function WorkspacePanel({
         </WorkspaceModulePane>
         <WorkspaceModulePane active={!measurementDetailsOpen && workspaceModule === "takeoff"}>
           {takeoff}
-        </WorkspaceModulePane>
-        <WorkspaceModulePane
-          active={!measurementDetailsOpen && workspaceModule === "classifications"}
-        >
-          {classifications}
         </WorkspaceModulePane>
         <WorkspaceModulePane active={!measurementDetailsOpen && workspaceModule === "scales"}>
           {scales}

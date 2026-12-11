@@ -131,9 +131,12 @@ describe("shared interactive-state contract", () => {
     expect(menuCss).toMatch(/\.item\[aria-disabled="true"\][^}]*cursor:\s*not-allowed;/s);
     expect(menuCss).not.toContain("!important");
     expect(disclosureCss).toMatch(
-      /\.root\[data-selected\]:has\(> \.header:hover\),\s*\.root\[data-selected\]:has\(> \.header \.toggle:active\)\s*\{[^}]*background-color:\s*var\(--color-selection-surface\);/s,
+      /\.toggle:hover\s*\{[^}]*background-color:\s*var\(--color-control-hover-surface\);/s,
     );
-    expect(disclosureCss).toMatch(/\.toggle\s*\{[^}]*min-height:\s*var\(--target-current\);/s);
+    expect(disclosureCss).not.toContain(".root:has(> .header:hover)");
+    expect(disclosureCss).toMatch(
+      /\.toggle\s*\{[^}]*min-height:\s*var\(--control-height-compact\);/s,
+    );
   });
 
   it("insets a disclosure toggle's focus ring with a selector that outranks the shared ring", () => {
@@ -149,9 +152,9 @@ describe("shared interactive-state contract", () => {
       /\.item\s*\{[^}]*border-block:\s*var\(--border-width\) solid var\(--color-divider\);[^}]*background:\s*var\(--color-surface-panel\);/s,
     );
     expect(disclosureCss).not.toMatch(/\.root\s*\{[^}]*border-radius/s);
-    expect(disclosureCss).toMatch(/\.toggle\s*\{[^}]*padding:\s*var\(--space-8\);/s);
+    expect(disclosureCss).toMatch(/\.toggle\s*\{[^}]*padding:\s*0 var\(--space-8\);/s);
     expect(disclosureCss).toMatch(
-      /\.body\s*\{[^}]*display:\s*grid;[^}]*gap:\s*var\(--space-8\);[^}]*padding:\s*0 var\(--space-8\) var\(--space-8\);/s,
+      /\.body\s*\{[^}]*display:\s*grid;[^}]*gap:\s*var\(--space-8\);[^}]*padding:\s*0 var\(--space-4\) var\(--space-4\);/s,
     );
     // The open block is framed in the accent; the hairlines of the others stay neutral.
     expect(disclosureCss).toMatch(
@@ -261,7 +264,7 @@ describe("shared interactive-state contract", () => {
     expect(settingsCss).toMatch(/\.select\s*\{[^}]*width:\s*var\(--geometry-select-width\)/s);
   });
 
-  it("draws no focus ring after a press, except in a text field that was pressed, and leaves dialogs their quiet focus", () => {
+  it("draws no focus ring after a press on controls or text fields, and leaves dialogs their quiet focus", () => {
     expect(tokensCss).toMatch(/--focus-outline:\s*var\(--focus-outline-visible\);/);
     const pressed = String.raw`:root:is\(\[data-input-modality="pointer"\],\s*\[data-input-modality="text"\]\)`;
     expect(controlStatesCss).toMatch(
@@ -270,10 +273,7 @@ describe("shared interactive-state contract", () => {
     expect(controlStatesCss).toMatch(
       new RegExp(`${pressed}\\s+:focus-visible\\s*\\{[^}]*outline:\\s*none;`, "s"),
     );
-    // Only a press inside a text field restores its ring; one script focused (an opened panel) waits for Tab.
-    expect(controlStatesCss).toMatch(
-      /:root\[data-input-modality="text"\]\s+:is\(\s*textarea,\s*input:is\([\s\S]*?\[type="search"\][\s\S]*?\)\s*\):focus-visible:not\(\[data-quiet-focus\]\)\s*\{[^}]*outline:\s*var\(--focus-outline-visible\);/,
-    );
+    expect(controlStatesCss).not.toMatch(/:root\[data-input-modality="text"\]\s+:is\(\s*textarea/);
     expect(controlStatesCss).not.toMatch(
       /:root\[data-input-modality="pointer"\]\s+:is\(\s*textarea/,
     );

@@ -244,13 +244,23 @@ describe("Undo and Redo through the real panels", () => {
   it("keeps Redo when a scale is saved with its current name or ratio", async () => {
     prepareRedo();
     click(scaleToggle("Scale 50"));
-    click(buttonByLabel("Rename scale Scale 50"));
+    click(buttonByLabel("Edit scale Scale 50"));
+    click(
+      Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
+        (candidate) => candidate.textContent?.startsWith("Rename"),
+      )!,
+    );
     const nameInput = document.querySelector<HTMLInputElement>('input[aria-label="Scale name"]')!;
     setInputValue(nameInput, " Scale 50 ");
     click(buttonByLabel("Save"));
     expect(text("history")).toBe("false:true");
 
-    click(buttonByLabel("Set ratio for scale Scale 50"));
+    click(buttonByLabel("Edit scale Scale 50"));
+    click(
+      Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
+        (candidate) => candidate.textContent?.startsWith("Set ratio"),
+      )!,
+    );
     const ratio = document.querySelector<HTMLInputElement>("#custom-ratio-uniform")!;
     expect(ratio.value).toBe("50");
     click(buttonByText(document.querySelector("dialog")!, "Save scale"));

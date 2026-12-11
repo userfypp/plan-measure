@@ -1222,7 +1222,6 @@ describe("SettingsDialog", () => {
       "Scales",
       "Measurements",
       "Takeoff",
-      "Classifications",
     ]);
     act(() => selectItems()[2]!.click());
     expect(onRecoveredPlanStartupWorkspaceChange).toHaveBeenCalledWith("takeoff");
@@ -1482,7 +1481,7 @@ describe("SettingsDialog", () => {
     expect(handlers.onKeyboardAuthoringEnabledChange).toHaveBeenCalledWith(false);
     expect(handlers.onConfirmMeasurementDeletionChange).toHaveBeenCalledWith(true);
     expect(handlers.onConfirmScaleDeletionChange).toHaveBeenCalledWith(true);
-    expect(handlers.onRecoveredPlanStartupWorkspaceChange).toHaveBeenCalledWith("classifications");
+    expect(handlers.onRecoveredPlanStartupWorkspaceChange).toHaveBeenCalledWith("takeoff");
     expect(handlers.onConfirmValueDeletionChange).not.toHaveBeenCalled();
     expect(handlers.onConfirmDimensionDeletionChange).not.toHaveBeenCalled();
 

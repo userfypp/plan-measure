@@ -132,7 +132,8 @@ describe("default preset", () => {
     expect(keys["edit.rename"]).toEqual(["F2"]);
     expect(keys["view.fitPage"]).toEqual(["F"]);
     expect(keys["page.panel"]).toEqual(["T"]);
-    expect(keys["workspace.scales"]).toEqual(["4"]);
+    expect(keys["workspace.scales"]).toEqual(["3"]);
+    expect(keys["workspace.classifications"]).toEqual(["4"]);
     expect(keys["app.settings"]).toEqual(["Mod+,"]);
     expect(keys["tool.calibrate"]).toEqual([]);
   });
@@ -244,7 +245,8 @@ describe("other presets", () => {
     expect(keys["mode.orthogonal"]).toEqual(["Y"]);
     expect(keys["mode.snap"]).toEqual([","]);
     expect(keys["page.panel"]).toEqual(["."]);
-    expect(keys["workspace.scales"]).toEqual(["0"]);
+    expect(keys["workspace.scales"]).toEqual(["9"]);
+    expect(keys["workspace.classifications"]).toEqual(["0"]);
   });
 
   it("gives essentials no single-letter shortcut", () => {

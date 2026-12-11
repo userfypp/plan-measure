@@ -5,7 +5,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubDialogMethods } from "../test/domTestUtils";
 import type { ReleaseNote } from "../types/releaseNotes";
-import WhatsNew, { WhatsNewList } from "./WhatsNew";
+import WhatsNew from "./WhatsNew";
+import { WhatsNewList } from "./WhatsNewDialog";
 import { WHATS_NEW_SEEN_STORAGE_KEY, readSeenRelease, writeSeenRelease } from "./whatsNewSeen";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -86,12 +87,18 @@ describe("WhatsNewList", () => {
 });
 
 describe("WhatsNew", () => {
-  it("offers a button that opens the release dialog and closes it again", () => {
+  it("offers an immediate button that opens the lazy release dialog and closes it again", async () => {
     act(() => root.render(<WhatsNew />));
-    const dialog = container.querySelector("dialog")!;
-    expect(dialog.open).toBe(false);
+    expect(container.querySelector("dialog")).toBeNull();
 
-    act(() => trigger().click());
+    await act(async () => {
+      trigger().click();
+    });
+    const dialog = await vi.waitFor(() => {
+      const found = container.querySelector("dialog");
+      if (!found) throw new Error("Missing dialog");
+      return found;
+    });
     expect(dialog.open).toBe(true);
     expect(dialog.querySelector("h2")?.textContent).toBe("What's new");
     expect(dialog.querySelectorAll("article").length).toBeGreaterThan(0);
@@ -101,13 +108,19 @@ describe("WhatsNew", () => {
     expect(dialog.open).toBe(false);
   });
 
-  it("badges the button until the current version has been opened, then remembers it", () => {
+  it("badges the button until the current version has been opened, then remembers it", async () => {
     act(() => root.render(<WhatsNew />));
     expect(trigger().textContent).toBe("What's newNew");
     expect(readSeenRelease()).toBeNull();
 
-    act(() => trigger().click());
-    const version = container.querySelector("h3")!.textContent!;
+    await act(async () => {
+      trigger().click();
+    });
+    const version = await vi.waitFor(() => {
+      const heading = container.querySelector("h3");
+      if (!heading?.textContent) throw new Error("Missing release version");
+      return heading.textContent;
+    });
     expect(readSeenRelease()).toBe(version);
     expect(trigger().textContent).toBe("What's new");
     // The dialog keeps its badge for this reading.

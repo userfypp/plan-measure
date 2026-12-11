@@ -16,7 +16,6 @@ function renderPanel() {
         <WorkspacePanel
           measurements={<div data-testid="measurements-pane">Measurements pane</div>}
           takeoff={<div data-testid="takeoff-pane">Takeoff pane</div>}
-          classifications={<div data-testid="classifications-pane">Classifications pane</div>}
           scales={<div data-testid="scales-pane">Scales pane</div>}
           details={<div data-testid="details-pane">Details pane</div>}
         />
@@ -71,7 +70,6 @@ function DetailsLifecycleHarness() {
       <WorkspacePanel
         measurements={<StatefulMeasurements />}
         takeoff={<div data-testid="takeoff-pane">Takeoff</div>}
-        classifications={<div>Classifications</div>}
         scales={<div>Scales</div>}
         details={<div data-testid="details-pane">Details pane</div>}
       />
@@ -126,21 +124,19 @@ describe("WorkspacePanel", () => {
       container?.querySelector('[data-testid="measurements-pane"]')?.closest("[hidden]"),
     ).not.toBeNull();
     expect(
-      container?.querySelector('[data-testid="classifications-pane"]')?.closest("[hidden]"),
+      container?.querySelector('[data-testid="takeoff-pane"]')?.closest("[hidden]"),
     ).not.toBeNull();
     expect(container?.querySelector('[data-testid="scales-pane"]')?.closest("[hidden]")).toBeNull();
 
     act(() => trigger().click());
     const items = menuItems();
-    expect(items).toHaveLength(4);
+    expect(items).toHaveLength(3);
     expect(items.map((item) => item.textContent?.trim())).toEqual([
       "Measurements",
       "Takeoff",
-      "Classifications",
       "Scales",
     ]);
     expect(items.map((item) => item.getAttribute("aria-checked"))).toEqual([
-      "false",
       "false",
       "false",
       "true",
@@ -151,7 +147,7 @@ describe("WorkspacePanel", () => {
   it("switches modules with composite keyboard navigation and restores focus to the trigger", () => {
     const workspaceTrigger = trigger();
     act(() => workspaceTrigger.click());
-    expect(document.activeElement).toBe(menuItems()[3]);
+    expect(document.activeElement).toBe(menuItems()[2]);
 
     press("Home");
     expect(document.activeElement).toBe(menuItems()[0]);

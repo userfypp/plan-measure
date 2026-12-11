@@ -147,15 +147,15 @@ const DEFINITIONS: Readonly<Record<ActionId, Omit<ActionCatalogEntry, "id">>> = 
     group: "Workspaces",
     description: "Open the Takeoff workspace",
   },
-  "workspace.classifications": {
-    label: "Classifications",
-    group: "Workspaces",
-    description: "Open the Classifications workspace",
-  },
   "workspace.scales": {
     label: "Scales",
     group: "Workspaces",
     description: "Open the Scales workspace",
+  },
+  "workspace.classifications": {
+    label: "Classifications",
+    group: "Workspaces",
+    description: "Open the Classifications manager",
   },
   "app.projects": { label: "Projects", group: "App", description: "Open the saved projects" },
   "app.export": { label: "Export", group: "App", description: "Open the export options" },

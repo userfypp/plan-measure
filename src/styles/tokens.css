@@ -1,127 +1,128 @@
 :root,
 :root[data-theme="light"] {
-  /* V2 semantic foundations. */
-  --color-surface-shell: #f6f7f9;
+  /* Architectural monochrome foundations: neutral paper/stone surfaces, graphite primary ink,
+   * and a restrained mineral petrol accent reserved for selection, active tools, and focus. */
+  --color-surface-shell: #f6f6f5;
   --color-surface-panel: #ffffff;
-  --color-surface-viewer: #ebedf0;
-  --color-viewer-grid-dot: #d0d5dc;
+  --color-surface-viewer: #eaeae8;
+  --color-viewer-grid-dot: #d2d2ce;
   --color-surface-raised: #ffffff;
-  --color-surface-field: #f0f2f5;
-  --color-divider: #e2e5ea;
-  --color-field-border: #7e8896;
-  --color-scrollbar-thumb: rgb(0 0 0 / 0.24);
-  --color-scrollbar-thumb-overlay: rgb(0 0 0 / 0.16);
+  --color-surface-field: #efefed;
+  --color-divider: #e2e2df;
+  --color-field-border: #82827e;
+  --color-scrollbar-thumb: rgb(0 0 0 / 0.22);
+  --color-scrollbar-thumb-overlay: rgb(0 0 0 / 0.1);
 
-  --color-text-primary: #1f252d;
-  --color-text-secondary: #5a6470;
-  --color-text-disabled: #858e99;
+  --color-text-primary: #1c1c1e;
+  --color-text-secondary: #5c5c60;
+  --color-text-disabled: #8c8c90;
 
-  --color-accent: #2465c7;
-  --color-selection-surface: #e8f0fc;
-  --color-danger-semantic: #b5303c;
-  --color-focus-semantic: #185fc7;
+  --color-accent: #2c5e6b;
+  --color-selection-surface: #e8eef0;
+  --color-danger-semantic: #a8323b;
+  --color-focus-semantic: #2c5e6b;
 
-  /* Filled accent/danger roles for primary/destructive buttons, switches, and checkboxes. */
-  --color-accent-fill: #2465c7;
-  --color-accent-fill-hover: #1e57b0;
-  --color-accent-fill-active: #174996;
+  /* Filled roles for primary/destructive buttons, checked switches, and checkboxes. */
+  --color-accent-fill: #232326;
+  --color-accent-fill-hover: #36363b;
+  --color-accent-fill-active: #141416;
   --color-on-accent: #ffffff;
-  --color-danger-fill: #c2313d;
-  --color-danger-fill-hover: #a82833;
-  --color-danger-fill-active: #8e202a;
+  --color-danger-fill: #a8323b;
+  --color-danger-fill-hover: #8f2830;
+  --color-danger-fill-active: #782027;
   --color-on-danger-fill: #ffffff;
 
   /* Interactive control states. Keep hover, pressed, and selected roles distinct. */
-  --color-control-hover-surface: #e5eaf0;
-  --color-control-active-surface: #dce2ea;
-  --color-control-hover-border: #c5cbd2;
-  --color-control-active-border: #98a2ae;
-  --color-switch-off-track: #8a94a0;
+  --color-control-hover-surface: #e6e6e3;
+  --color-control-active-surface: #dcdcd8;
+  --color-control-hover-border: #c4c4bf;
+  --color-control-active-border: #9a9a95;
+  --color-switch-off-track: #8e8e89;
   --color-switch-thumb: #fff;
-  --shadow-switch-thumb: 0 1px 2px rgba(16, 24, 40, 0.22);
-  --color-accent-hover-semantic: #1e57b0;
-  --color-accent-active-semantic: #174996;
-  --color-danger-hover-semantic: #9c2833;
-  --color-danger-active-semantic: #84202a;
-  --color-danger-hover-surface: #fdf0f1;
-  --color-danger-active-surface: #f9e2e5;
+  --shadow-switch-thumb: 0 1px 2px rgba(0, 0, 0, 0.22);
+  --color-accent-hover-semantic: #234d58;
+  --color-accent-active-semantic: #1b3c45;
+  --color-danger-hover-semantic: #8f2830;
+  --color-danger-active-semantic: #782027;
+  --color-danger-hover-surface: #faeff0;
+  --color-danger-active-surface: #f4dfe1;
 
-  --shadow-overlay: 0 8px 24px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
-  --shadow-floating: 0 2px 8px rgba(15, 23, 42, 0.1), 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-overlay: 0 4px 18px rgba(0, 0, 0, 0.12), 0 1px 4px rgba(0, 0, 0, 0.06);
+  --shadow-floating: 0 1px 2px rgba(0, 0, 0, 0.08), 0 3px 10px rgba(0, 0, 0, 0.06);
 
   /* Functional status roles. */
-  --color-status-info: #175cd3;
-  --color-status-info-surface: #ebf3ff;
-  --color-status-success: #067647;
-  --color-status-success-surface: #ecfdf3;
-  --color-status-warning: #b54708;
-  --color-status-warning-surface: #fffaeb;
-  --color-status-danger-surface: #fef3f2;
+  --color-status-info: #2c5e6b;
+  --color-status-info-surface: #edf4f6;
+  --color-status-success: #1f6b47;
+  --color-status-success-surface: #edf6f1;
+  --color-status-warning: #9c4a12;
+  --color-status-warning-surface: #fdf5ec;
+  --color-status-danger-surface: #fbf0f0;
 
   --color-swatch-edge: rgba(0, 0, 0, 0.12);
-  --color-dialog-backdrop: rgba(15, 23, 42, 0.48);
-  --color-loading-overlay: rgba(235, 237, 240, 0.8);
+  --color-dialog-backdrop: rgba(18, 18, 20, 0.44);
+  --color-loading-overlay: rgba(234, 234, 232, 0.8);
   color-scheme: light;
 }
 
 :root[data-theme="dark"] {
-  --color-surface-shell: #20242a;
-  --color-surface-panel: #22262c;
-  --color-surface-viewer: #181b20;
-  --color-viewer-grid-dot: #2b3038;
-  --color-surface-raised: #282d35;
-  --color-surface-field: #2d333c;
-  --color-divider: #323842;
-  --color-field-border: #7b8798;
-  --color-scrollbar-thumb: rgb(255 255 255 / 0.28);
-  --color-scrollbar-thumb-overlay: rgb(255 255 255 / 0.18);
+  --color-surface-shell: #1e1e20;
+  --color-surface-panel: #212123;
+  --color-surface-viewer: #161618;
+  --color-viewer-grid-dot: #2b2b2f;
+  --color-surface-raised: #28282b;
+  --color-surface-field: #2e2e32;
+  --color-divider: #333338;
+  --color-field-border: #7e7e85;
+  --color-scrollbar-thumb: rgb(255 255 255 / 0.22);
+  --color-scrollbar-thumb-overlay: rgb(255 255 255 / 0.1);
 
-  --color-text-primary: #eef1f6;
-  --color-text-secondary: #a9b3c1;
-  --color-text-disabled: #76808d;
+  --color-text-primary: #ececee;
+  --color-text-secondary: #a8a8b0;
+  --color-text-disabled: #75757d;
 
-  --color-accent: #84b4f8;
-  --color-selection-surface: #25364d;
-  --color-danger-semantic: #f08f98;
-  --color-focus-semantic: #9cc2ff;
+  --color-accent: #86b6c4;
+  --color-selection-surface: #30393d;
+  --color-danger-semantic: #e89298;
+  --color-focus-semantic: #95c2d0;
 
-  --color-accent-fill: #2563d4;
-  --color-accent-fill-hover: #316fe0;
-  --color-accent-fill-active: #1d54ba;
-  --color-on-accent: #ffffff;
-  --color-danger-fill: #c4343f;
-  --color-danger-fill-hover: #d4404b;
-  --color-danger-fill-active: #ab2a34;
+  --color-accent-fill: #e8e8ea;
+  --color-accent-fill-hover: #ffffff;
+  --color-accent-fill-active: #d4d4d8;
+  --color-on-accent: #161618;
+  --color-danger-fill: #b83b45;
+  --color-danger-fill-hover: #c94650;
+  --color-danger-fill-active: #9e3039;
   --color-on-danger-fill: #ffffff;
 
-  --color-control-hover-surface: #343b45;
-  --color-control-active-surface: #3b434f;
-  --color-control-hover-border: #59636f;
-  --color-control-active-border: #748092;
-  --color-switch-off-track: #687384;
+  --color-control-hover-surface: #343439;
+  --color-control-active-surface: #3c3c42;
+  --color-control-hover-border: #5a5a62;
+  --color-control-active-border: #74747d;
+  --color-switch-off-track: #6b6b73;
   --color-switch-thumb: #fff;
   --shadow-switch-thumb: 0 1px 2px rgba(0, 0, 0, 0.36);
-  --color-accent-hover-semantic: #9ec4fa;
-  --color-accent-active-semantic: #6da3f4;
-  --color-danger-hover-semantic: #f5a4ac;
-  --color-danger-active-semantic: #df7b85;
-  --color-danger-hover-surface: #451c20;
-  --color-danger-active-surface: #522126;
+  --color-accent-hover-semantic: #9dc6d2;
+  --color-accent-active-semantic: #6fa3b3;
+  --color-danger-hover-semantic: #f0a7ac;
+  --color-danger-active-semantic: #d87b82;
+  --color-danger-hover-surface: #401e21;
+  --color-danger-active-surface: #4d2428;
 
-  --shadow-overlay: 0 10px 28px rgba(0, 0, 0, 0.44), 0 2px 8px rgba(0, 0, 0, 0.24);
-  --shadow-floating: 0 2px 10px rgba(0, 0, 0, 0.32), 0 1px 2px rgba(0, 0, 0, 0.2);
+  --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.28);
+  --shadow-floating: 0 2px 8px rgba(0, 0, 0, 0.36), 0 1px 2px rgba(0, 0, 0, 0.24);
 
-  --color-status-info: #84adff;
-  --color-status-info-surface: #1b2c4a;
-  --color-status-success: #6ce9a6;
-  --color-status-success-surface: #123626;
-  --color-status-warning: #fec84b;
-  --color-status-warning-surface: #3d2b0a;
-  --color-status-danger-surface: #401816;
+  --color-status-info: #86b6c4;
+  --color-status-info-surface: #1d2b30;
+  --color-status-success: #74d9a2;
+  --color-status-success-surface: #163024;
+  --color-status-warning: #f2c25c;
+  --color-status-warning-surface: #382a10;
+  --color-status-danger-surface: #3b1c1c;
 
   --color-swatch-edge: rgba(255, 255, 255, 0.24);
   --color-dialog-backdrop: rgba(0, 0, 0, 0.6);
-  --color-loading-overlay: rgba(24, 27, 32, 0.8);
+  --color-loading-overlay: rgba(22, 22, 24, 0.8);
   color-scheme: dark;
 }
 
@@ -137,8 +138,7 @@
   --space-48: 48px;
 
   /* Typography */
-  --font-family-sans:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, "Helvetica Neue", sans-serif;
+  --font-family-sans: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
   --font-size-secondary: 12px;
   --font-size-base: 13px;
   --font-size-heading: 14px;
@@ -162,8 +162,8 @@
 
   /* Shape and elevation */
   --radius-surface: 0;
-  --radius-control: 6px;
-  --radius-overlay: 8px;
+  --radius-control: 4px;
+  --radius-overlay: 6px;
   --radius-pill: 999px;
   --shadow-structural: none;
   /* Inset 1px rings for borderless controls (hover / active), same colors as bordered neutrals. */
@@ -214,7 +214,7 @@
   --geometry-count-badge-size: 18px;
   --geometry-panel-gutter: var(--space-8);
   --geometry-tree-inset-start: var(--space-8);
-  --geometry-tree-inset-end: var(--space-8);
+  --geometry-tree-inset-end: var(--space-4);
   --geometry-tree-count-min-width: var(--geometry-count-badge-size);
   --geometry-swatch-size: 20px;
   --geometry-scale-row-height: 64px;
@@ -308,8 +308,9 @@
   --dialog-width-default: 480px;
   --dialog-width-large: 720px;
   --dialog-body-chrome: 146px;
-  /* End padding of a scroller that holds controls: the overlay thumb's bar is --space-4 wide at the edge, so this leaves --space-4 clear. */
+  /* End padding of a scroller that holds controls: the overlay thumb's bar sits at the edge. */
   --scroll-inset: var(--space-8);
+  --scrollbar-thumb-thickness: 2px;
   --tooltip-max-width: 240px;
 
   /* Feature geometry (classification, calibration, pages, export). */
@@ -337,6 +338,16 @@
     calc((100dvh - var(--geometry-export-dialog-height)) / 2)
   );
   --dialog-width-export: 1040px;
+  --geometry-studio-dialog-width: 1080px;
+  --geometry-studio-dialog-height: 820px;
+  --geometry-studio-sidebar-width: 248px;
+  --geometry-studio-chart-max-height: 184px;
+  --geometry-studio-bar-height: 6px;
+  --geometry-studio-kpi-min-width: 152px;
+  --geometry-studio-bar-label-width: 156px;
+  --geometry-studio-bar-value-width: 112px;
+  --geometry-studio-bar-percent-width: 48px;
+  --geometry-studio-template-col-min-width: 220px;
 
   /* Transitional V1 aliases. Remove as each surface migrates to V2 semantic roles. */
   --color-surface: var(--color-surface-panel);
@@ -478,55 +489,55 @@
  * and the other surfaces (checked by contrast.test.ts). Only these roles change; surfaces and
  * primary text stay. Both selectors have specificity (0,3,0) and so win over the theme blocks. */
 :root[data-contrast="more"]:not([data-theme="dark"]) {
-  --color-text-secondary: #4a525c;
-  --color-text-disabled: #59616b;
-  --color-divider: #78828e;
-  --color-field-border: #78828e;
-  --color-control-hover-border: #78828e;
-  --color-control-active-border: #5a6471;
-  --color-switch-off-track: #69737f;
-  --color-accent: #1d58b3;
-  --color-accent-hover-semantic: #184b98;
-  --color-accent-active-semantic: #133e7f;
-  --color-accent-fill: #1d58b3;
-  --color-accent-fill-hover: #184b98;
-  --color-accent-fill-active: #133e7f;
-  --color-danger-semantic: #9c2a35;
-  --color-danger-hover-semantic: #862430;
-  --color-danger-active-semantic: #701d27;
-  --color-danger-fill: #9c2a35;
-  --color-danger-fill-hover: #862430;
-  --color-danger-fill-active: #701d27;
-  --color-focus-semantic: #0f4fb0;
-  --color-status-info: #1250b8;
-  --color-status-success: #05603a;
-  --color-status-warning: #9a3b05;
+  --color-text-secondary: #48484c;
+  --color-text-disabled: #57575c;
+  --color-divider: #76767a;
+  --color-field-border: #76767a;
+  --color-control-hover-border: #76767a;
+  --color-control-active-border: #58585d;
+  --color-switch-off-track: #68686d;
+  --color-accent: #1d4c58;
+  --color-accent-hover-semantic: #163d47;
+  --color-accent-active-semantic: #103038;
+  --color-accent-fill: #18181a;
+  --color-accent-fill-hover: #2c2c30;
+  --color-accent-fill-active: #0c0c0e;
+  --color-danger-semantic: #94262f;
+  --color-danger-hover-semantic: #7e2028;
+  --color-danger-active-semantic: #681a21;
+  --color-danger-fill: #94262f;
+  --color-danger-fill-hover: #7e2028;
+  --color-danger-fill-active: #681a21;
+  --color-focus-semantic: #184450;
+  --color-status-info: #1d4c58;
+  --color-status-success: #145838;
+  --color-status-warning: #873e0d;
 }
 
 :root[data-theme="dark"][data-contrast="more"] {
-  --color-text-secondary: #c9d0da;
-  --color-text-disabled: #a9b2be;
-  --color-divider: #7a8594;
-  --color-field-border: #7a8594;
-  --color-control-hover-border: #7d8999;
-  --color-control-active-border: #9aa5b4;
-  --color-switch-off-track: #8f9aa9;
-  --color-accent: #a9c9f5;
-  --color-accent-hover-semantic: #bdd6f8;
-  --color-accent-active-semantic: #94b8ea;
-  --color-accent-fill: #1f57c2;
-  --color-accent-fill-hover: #2963d4;
-  --color-accent-fill-active: #1849a6;
-  --color-danger-semantic: #f4a6ad;
-  --color-danger-hover-semantic: #f8bcc1;
-  --color-danger-active-semantic: #e8929a;
-  --color-danger-fill: #b42a35;
-  --color-danger-fill-hover: #c93541;
-  --color-danger-fill-active: #99212b;
-  --color-focus-semantic: #c4dbff;
-  --color-status-info: #9dbfff;
-  --color-status-success: #86efb5;
-  --color-status-warning: #fed570;
+  --color-text-secondary: #c9c9cf;
+  --color-text-disabled: #a9a9b0;
+  --color-divider: #7c7c84;
+  --color-field-border: #7c7c84;
+  --color-control-hover-border: #808088;
+  --color-control-active-border: #9c9ca4;
+  --color-switch-off-track: #909098;
+  --color-accent: #a6cfd9;
+  --color-accent-hover-semantic: #bddde6;
+  --color-accent-active-semantic: #8ec0cd;
+  --color-accent-fill: #f4f4f6;
+  --color-accent-fill-hover: #ffffff;
+  --color-accent-fill-active: #dcdce0;
+  --color-danger-semantic: #f3a4aa;
+  --color-danger-hover-semantic: #f7b9be;
+  --color-danger-active-semantic: #e68f96;
+  --color-danger-fill: #ad2d37;
+  --color-danger-fill-hover: #c23742;
+  --color-danger-fill-active: #94232c;
+  --color-focus-semantic: #bddde6;
+  --color-status-info: #a6cfd9;
+  --color-status-success: #8ce4b4;
+  --color-status-warning: #f7cf78;
 }
 
 @media (any-pointer: coarse) {

@@ -16,6 +16,7 @@ function setup(overrides: Partial<Deps> = {}) {
   const calls = {
     openExportDialog: vi.fn(),
     openProjectLibrary: vi.fn(),
+    openClassifications: vi.fn(),
     setWorkspaceModule: vi.fn(),
   };
   const settingsRequests = vi.fn();
@@ -128,9 +129,9 @@ describe("workspace shortcuts", () => {
     expect(calls.setWorkspaceModule.mock.calls).toEqual([
       ["measurements"],
       ["takeoff"],
-      ["classifications"],
       ["scales"],
     ]);
+    expect(calls.openClassifications).toHaveBeenCalledOnce();
   });
 
   it("steps to the next and previous module and wraps once they are bound", () => {
@@ -146,7 +147,7 @@ describe("workspace shortcuts", () => {
     press("PageUp", { altKey: true });
     unsubscribe();
 
-    expect(calls.setWorkspaceModule.mock.calls).toEqual([["measurements"], ["classifications"]]);
+    expect(calls.setWorkspaceModule.mock.calls).toEqual([["measurements"], ["takeoff"]]);
   });
 
   it("leaves the keys alone without a project, in a dialog or in a text field", () => {

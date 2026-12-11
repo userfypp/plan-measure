@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
-import { Button, Dialog, Input, Select, type SelectOption } from "../../components/ui";
+import { Button, Dialog, HelpTip, Input, Select, type SelectOption } from "../../components/ui";
 import { SearchSelect } from "../../components/ui/SearchSelect";
 import type {
   ClassificationValueDerivation,
@@ -93,6 +93,8 @@ const DERIVED_TEXT = {
   volume: "The derived volume above: area times the thickness.",
 };
 
+const WASTE_HELP = "Optional overage added to derived quantities and costs, such as 10 for +10%.";
+const SLOPE_HELP = "Optional multiplier for pitched roofs or ramps, such as 1.15.";
 /** The linear unit a price unit is built on (`ft²` is `ft`); none for acres and each. */
 function linearOf(unit: PriceUnit): string | null {
   const linear = unit.replace(/[²³]$/, "");
@@ -125,6 +127,7 @@ function CurrencyField({
         </span>
         <SearchSelect
           id={id}
+          className={styles.fieldSelect}
           label="Currency"
           labelledBy={labelId}
           value={value}
@@ -185,6 +188,12 @@ function RatesForm({
   const sourceHintId = useId();
   const basisHintId = useId();
   const unitLabelId = useId();
+  const wasteId = useId();
+  const wasteLabelId = useId();
+  const wasteHintId = useId();
+  const slopeId = useId();
+  const slopeLabelId = useId();
+  const slopeHintId = useId();
   const factorLabel = source === "area" ? "Thickness" : "Height";
 
   // Only the source decides which units a derived price can use; the factor is checked on save.
@@ -314,114 +323,167 @@ function RatesForm({
     onSaved();
   }
 
+  const basisHelpText = basisLost
+    ? "The derivation was removed: choose what the price applies to."
+    : basis === "derived"
+      ? DERIVED_TEXT[derivedKind]
+      : BASIS_TEXT[basis];
+
   return (
     <form id={formId} className={styles.form} noValidate onSubmit={submit}>
-      <div className={styles.field}>
-        <span id={labelId} className={styles.label}>
-          Derived quantity
-        </span>
-        <Select<DerivationChoice>
-          id={`${formId}-source`}
-          label="Derived quantity"
-          labelledBy={labelId}
-          value={source}
-          options={DERIVATION_OPTIONS.map((option) => ({
-            ...option,
-            tooltip: DERIVATION_TEXT[option.value],
-          }))}
-          describedBy={sourceHintId}
-          onChange={(next) => edit(() => setSource(next), "factor")}
-        />
-        <p id={sourceHintId} className={styles.hint}>
-          {DERIVATION_TEXT[source]}
-        </p>
-      </div>
-      {source !== "none" && (
-        <Input
-          ref={factorRef}
-          label={`${factorLabel} (${unit})`}
-          type="number"
-          step="any"
-          value={factorText}
-          error={errors.factor}
-          onChange={(event) => edit(() => setFactorText(event.target.value), "factor")}
-        />
-      )}
-      <Input
-        label={shownCurrency ? `Unit price (${shownCurrency})` : "Unit price"}
-        type="number"
-        step="any"
-        value={priceText}
-        error={errors.price}
-        onChange={(event) => edit(() => setPriceText(event.target.value), "price")}
-      />
-      <div className={styles.field}>
-        <span id={basisLabelId} className={styles.label}>
-          Applied to
-        </span>
-        <Select<PriceBasis | "">
-          id={`${formId}-basis`}
-          label="Applied to"
-          labelledBy={basisLabelId}
-          describedBy={basisHintId}
-          value={basisLost ? "" : basis}
-          options={
-            basisLost
-              ? [{ value: "", label: "Choose one", disabled: true }, ...basisOptions]
-              : basisOptions
-          }
-          onChange={(next) => next && edit(() => setBasisChoice(next), "price")}
-        />
-        <p id={basisHintId} className={styles.hint}>
-          {basisLost
-            ? "The derivation was removed: choose what the price applies to."
-            : basis === "derived"
-              ? DERIVED_TEXT[derivedKind]
-              : BASIS_TEXT[basis]}
-        </p>
-      </div>
-      <div className={styles.field}>
-        <span id={unitLabelId} className={styles.label}>
-          Unit
-        </span>
-        <Select<PriceUnit>
-          id={`${formId}-unit`}
-          label="Unit"
-          labelledBy={unitLabelId}
-          value={priceUnit}
-          options={unitsForBasis.map((value) => ({ value, label: value }))}
-          disabled={unitsForBasis.length < 2}
-          onChange={(next) => edit(() => setUnitChoice(next), "price")}
-        />
-      </div>
-      {needsCurrency && (
-        <CurrencyField
-          id={`${formId}-currency`}
-          value={newCurrency}
-          error={errors.currency}
-          onChange={(code) => edit(() => setNewCurrency(code), "currency")}
-        />
-      )}
-      <Input
-        label="Waste (%)"
-        type="number"
-        step="any"
-        placeholder="0"
-        description="Optional overage added to derived quantities and costs, such as 10 for +10%."
-        value={wasteText}
-        error={errors.waste}
-        onChange={(event) => edit(() => setWasteText(event.target.value), "waste")}
-      />
-      <Input
-        label="Slope factor"
-        type="number"
-        step="any"
-        placeholder="1"
-        description="Optional multiplier for pitched roofs or ramps, such as 1.15."
-        value={slopeText}
-        error={errors.slope}
-        onChange={(event) => edit(() => setSlopeText(event.target.value), "slope")}
-      />
+      <section className={styles.section} aria-label="Derivation">
+        <div className={source !== "none" ? styles.twoCol : styles.singleCol}>
+          <div className={styles.field}>
+            <span className={styles.labelRow}>
+              <span id={labelId} className={styles.label}>
+                Derived quantity
+              </span>
+              <HelpTip
+                label="Derived quantity"
+                help={DERIVATION_TEXT[source]}
+                helpId={sourceHintId}
+              />
+            </span>
+            <Select<DerivationChoice>
+              id={`${formId}-source`}
+              className={styles.fieldSelect}
+              label="Derived quantity"
+              labelledBy={labelId}
+              value={source}
+              options={DERIVATION_OPTIONS.map((option) => ({
+                ...option,
+                tooltip: DERIVATION_TEXT[option.value],
+              }))}
+              describedBy={sourceHintId}
+              onChange={(next) => edit(() => setSource(next), "factor")}
+            />
+          </div>
+          {source !== "none" && (
+            <Input
+              ref={factorRef}
+              label={`${factorLabel} (${unit})`}
+              type="number"
+              step="any"
+              value={factorText}
+              error={errors.factor}
+              onChange={(event) => edit(() => setFactorText(event.target.value), "factor")}
+            />
+          )}
+        </div>
+      </section>
+
+      <section className={styles.section} aria-label="Pricing">
+        <div className={styles.priceRow}>
+          <Input
+            label={shownCurrency ? `Unit price (${shownCurrency})` : "Unit price"}
+            type="number"
+            step="any"
+            placeholder="0"
+            value={priceText}
+            error={errors.price}
+            onChange={(event) => edit(() => setPriceText(event.target.value), "price")}
+          />
+          <div className={styles.field}>
+            <span id={unitLabelId} className={styles.label}>
+              Unit
+            </span>
+            <Select<PriceUnit>
+              id={`${formId}-unit`}
+              className={styles.fieldSelect}
+              label="Unit"
+              labelledBy={unitLabelId}
+              value={priceUnit}
+              options={unitsForBasis.map((value) => ({ value, label: value }))}
+              disabled={unitsForBasis.length < 2}
+              onChange={(next) => edit(() => setUnitChoice(next), "price")}
+            />
+          </div>
+        </div>
+
+        <div className={needsCurrency ? styles.twoCol : styles.singleCol}>
+          <div className={styles.field}>
+            <span className={styles.labelRow}>
+              <span id={basisLabelId} className={styles.label}>
+                Applied to
+              </span>
+              <HelpTip label="Applied to" help={basisHelpText} helpId={basisHintId} />
+            </span>
+            <Select<PriceBasis | "">
+              id={`${formId}-basis`}
+              className={styles.fieldSelect}
+              label="Applied to"
+              labelledBy={basisLabelId}
+              describedBy={basisHintId}
+              value={basisLost ? "" : basis}
+              options={
+                basisLost
+                  ? [{ value: "", label: "Choose one", disabled: true }, ...basisOptions]
+                  : basisOptions
+              }
+              onChange={(next) => next && edit(() => setBasisChoice(next), "price")}
+            />
+            {basisLost && (
+              <p className={styles.hint}>
+                The derivation was removed: choose what the price applies to.
+              </p>
+            )}
+          </div>
+          {needsCurrency && (
+            <div className={styles.currencyCol}>
+              <CurrencyField
+                id={`${formId}-currency`}
+                value={newCurrency}
+                error={errors.currency}
+                onChange={(code) => edit(() => setNewCurrency(code), "currency")}
+              />
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className={styles.section} aria-label="Adjustments">
+        <div className={styles.twoCol}>
+          <div className={styles.field}>
+            <span className={styles.labelRow}>
+              <label id={wasteLabelId} htmlFor={wasteId} className={styles.label}>
+                Waste (%)
+              </label>
+              <HelpTip label="Waste (%)" help={WASTE_HELP} helpId={wasteHintId} />
+            </span>
+            <Input
+              id={wasteId}
+              aria-labelledby={wasteLabelId}
+              type="number"
+              step="any"
+              placeholder="0"
+              aria-describedby={wasteHintId}
+              value={wasteText}
+              error={errors.waste}
+              onChange={(event) => edit(() => setWasteText(event.target.value), "waste")}
+            />
+          </div>
+          <div className={styles.field}>
+            <span className={styles.labelRow}>
+              <label id={slopeLabelId} htmlFor={slopeId} className={styles.label}>
+                Slope factor
+              </label>
+              <HelpTip label="Slope factor" help={SLOPE_HELP} helpId={slopeHintId} />
+            </span>
+            <Input
+              id={slopeId}
+              aria-labelledby={slopeLabelId}
+              type="number"
+              step="any"
+              placeholder="1"
+              aria-describedby={slopeHintId}
+              value={slopeText}
+              error={errors.slope}
+              onChange={(event) => edit(() => setSlopeText(event.target.value), "slope")}
+            />
+          </div>
+        </div>
+      </section>
+
       {saveError && (
         <p className={styles.error} role="alert">
           {saveError}
@@ -445,6 +507,14 @@ export function ClassificationValueRatesDialog({
 }: ClassificationValueRatesDialogProps) {
   const formId = useId();
   const factorRef = useRef<HTMLInputElement>(null);
+  const initialFocusRef = useMemo<RefObject<HTMLElement | null>>(
+    () => ({
+      get current() {
+        return factorRef.current ?? document.getElementById(`${formId}-source`);
+      },
+    }),
+    [formId],
+  );
   // Set by "Save and next" just before it submits; any other way to submit clears it.
   const advanceRef = useRef(false);
   const advancedRef = useRef(false);
@@ -476,7 +546,6 @@ export function ClassificationValueRatesDialog({
   return (
     <Dialog
       open
-      size="small"
       title={
         <>
           Quantity and price
@@ -486,7 +555,7 @@ export function ClassificationValueRatesDialog({
         </>
       }
       onClose={onClose}
-      initialFocus={factorRef}
+      initialFocus={initialFocusRef}
       actions={
         <>
           <Button variant="ghost" size="compact" onClick={onClose}>

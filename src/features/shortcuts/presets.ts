@@ -102,8 +102,8 @@ const LEFT_HAND = preset({
   "view.fitPage": ["5"],
   "workspace.measurements": ["1"],
   "workspace.takeoff": ["2"],
-  "workspace.classifications": ["3"],
-  "workspace.scales": ["4"],
+  "workspace.scales": ["3"],
+  "workspace.classifications": ["4"],
 });
 
 /** Tools on the right of the keyboard, so the left hand can stay on the mouse. */
@@ -128,8 +128,8 @@ const RIGHT_HAND = preset({
   "page.panel": ["."],
   "workspace.measurements": ["7"],
   "workspace.takeoff": ["8"],
-  "workspace.classifications": ["9"],
-  "workspace.scales": ["0"],
+  "workspace.scales": ["9"],
+  "workspace.classifications": ["0"],
 });
 
 /** Modifier and navigation keys only, so nothing fires by accident while typing. */

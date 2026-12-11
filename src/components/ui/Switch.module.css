@@ -58,6 +58,7 @@
 }
 
 .input:checked + .track::before {
+  background: var(--color-on-accent);
   transform: translateX(var(--switch-thumb-travel));
 }
 

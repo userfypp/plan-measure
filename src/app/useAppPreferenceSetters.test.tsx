@@ -166,9 +166,10 @@ describe("stored values that were edited or are out of date", () => {
     }
     window.localStorage.setItem(RECOVERED_PLAN_STARTUP_WORKSPACE_STORAGE_KEY, "gone");
     expect(readRecoveredPlanStartupWorkspacePreference()).toBe("scales");
-    for (const good of ["scales", "measurements", "takeoff", "classifications"] as const) {
+    for (const good of ["scales", "measurements", "takeoff"] as const) {
       expect(sanitizeRecoveredPlanStartupWorkspace(good)).toBe(good);
     }
+    expect(sanitizeRecoveredPlanStartupWorkspace("classifications")).toBe("takeoff");
   });
 });
 
