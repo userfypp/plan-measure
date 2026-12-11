@@ -876,7 +876,7 @@ export function usePdfSessionLifecycle({
   });
 
   useEffect(() => {
-    if ("launchQueue" in window) {
+    if ("launchQueue" in window || "__TAURI_INTERNALS__" in window) {
       void loadPlatformFile().then(({ installLaunchQueueConsumer }) =>
         installLaunchQueueConsumer(openLaunchedFile, openLaunchedFile),
       );

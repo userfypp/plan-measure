@@ -5,3 +5,5 @@ coverage/
 .DS_Store
 *.tsbuildinfo
 .vite/
+src-tauri/target/
+src-tauri/gen/

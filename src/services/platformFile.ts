@@ -11,6 +11,19 @@ export interface PlatformProjectFileHandle {
   requestPermission?(descriptor: { mode: "read" | "readwrite" }): Promise<PermissionState>;
 }
 
+interface TauriInternals {
+  invoke<T>(
+    cmd: string,
+    args?: Record<string, unknown> | Uint8Array | ArrayBuffer,
+    options?: { headers?: Record<string, string> },
+  ): Promise<T>;
+}
+
+interface TauriPickedFile {
+  path: string;
+  name: string;
+}
+
 interface FilePickerWindow extends Window {
   showOpenFilePicker?: (options?: {
     multiple?: boolean;
@@ -25,6 +38,7 @@ interface FilePickerWindow extends Window {
   launchQueue?: {
     setConsumer(consumer: (params: { files?: readonly PlatformProjectFileHandle[] }) => void): void;
   };
+  __TAURI_INTERNALS__?: TauriInternals;
 }
 
 const PROJECT_FILE_TYPES = [
@@ -38,6 +52,50 @@ function pickerWindow(): FilePickerWindow | null {
   return typeof window === "undefined" ? null : (window as FilePickerWindow);
 }
 
+function tauriInternals(): TauriInternals | null {
+  const internals = pickerWindow()?.__TAURI_INTERNALS__;
+  return typeof internals?.invoke === "function" ? internals : null;
+}
+
+function createTauriFileHandle(
+  internals: TauriInternals,
+  picked: TauriPickedFile,
+): PlatformProjectFileHandle {
+  return {
+    name: picked.name,
+    async getFile() {
+      const payload = await internals.invoke<ArrayBuffer | Uint8Array | number[]>(
+        "read_allowed_file",
+        { path: picked.path },
+      );
+      const bytes =
+        payload instanceof ArrayBuffer
+          ? new Uint8Array(payload)
+          : payload instanceof Uint8Array
+            ? payload
+            : new Uint8Array(payload);
+      const type = /\.pdf$/i.test(picked.name) ? "application/pdf" : "application/octet-stream";
+      return new File([bytes as BlobPart], picked.name, { type });
+    },
+    async createWritable() {
+      let pending: Blob | null = null;
+      return {
+        async write(data: Blob) {
+          pending = data;
+        },
+        async close() {
+          if (!pending) return;
+          const bytes = new Uint8Array(await pending.arrayBuffer());
+          await internals.invoke<void>("write_allowed_file", bytes, {
+            headers: { "x-file-path": encodeURIComponent(picked.path) },
+          });
+          pending = null;
+        },
+      };
+    },
+  };
+}
+
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException
     ? error.name === "AbortError"
@@ -45,11 +103,11 @@ function isAbortError(error: unknown): boolean {
 }
 
 export function supportsDirectFileOpen(): boolean {
-  return typeof pickerWindow()?.showOpenFilePicker === "function";
+  return tauriInternals() !== null || typeof pickerWindow()?.showOpenFilePicker === "function";
 }
 
 export function supportsDirectFileSave(): boolean {
-  return typeof pickerWindow()?.showSaveFilePicker === "function";
+  return tauriInternals() !== null || typeof pickerWindow()?.showSaveFilePicker === "function";
 }
 
 /** Opens a `.planmeasure` file via the native picker and returns both File and writable handle. */
@@ -57,6 +115,13 @@ export async function openDirectProjectFile(): Promise<{
   file: File;
   handle: PlatformProjectFileHandle;
 } | null> {
+  const tauri = tauriInternals();
+  if (tauri) {
+    const picked = await tauri.invoke<TauriPickedFile | null>("open_project_file");
+    if (!picked) return null;
+    const handle = createTauriFileHandle(tauri, picked);
+    return { file: await handle.getFile(), handle };
+  }
   const showOpen = pickerWindow()?.showOpenFilePicker;
   if (typeof showOpen !== "function") return null;
   try {
@@ -94,17 +159,26 @@ export async function saveDirectProjectFile(
 ): Promise<PlatformProjectFileHandle | null> {
   let target = existingHandle;
   if (!target) {
-    const showSave = pickerWindow()?.showSaveFilePicker;
-    if (typeof showSave !== "function") return null;
-    try {
-      target = await showSave({
+    const tauri = tauriInternals();
+    if (tauri) {
+      const picked = await tauri.invoke<TauriPickedFile | null>("pick_save_project_path", {
         suggestedName,
-        excludeAcceptAllOption: false,
-        types: PROJECT_FILE_TYPES,
       });
-    } catch (error) {
-      if (isAbortError(error)) return null;
-      throw error;
+      if (!picked) return null;
+      target = createTauriFileHandle(tauri, picked);
+    } else {
+      const showSave = pickerWindow()?.showSaveFilePicker;
+      if (typeof showSave !== "function") return null;
+      try {
+        target = await showSave({
+          suggestedName,
+          excludeAcceptAllOption: false,
+          types: PROJECT_FILE_TYPES,
+        });
+      } catch (error) {
+        if (isAbortError(error)) return null;
+        throw error;
+      }
     }
   }
   await ensureWritePermission(target);
@@ -117,11 +191,31 @@ export async function saveDirectProjectFile(
   return target;
 }
 
-/** Connects PWA OS file launches (`.planmeasure` and `.pdf`) when `launchQueue` is available. */
+/** Connects PWA `launchQueue` or Tauri desktop OS file launches (`.planmeasure` and `.pdf`). */
 export function installLaunchQueueConsumer(
   onProjectFile: (file: File, handle: PlatformProjectFileHandle) => void,
   onPdfFile: (file: File) => void,
 ): boolean {
+  const tauri = tauriInternals();
+  if (tauri) {
+    const consumePending = () => {
+      void tauri
+        .invoke<TauriPickedFile | null>("take_launched_file")
+        .then(async (picked) => {
+          if (!picked) return;
+          const handle = createTauriFileHandle(tauri, picked);
+          const file = await handle.getFile();
+          if (/\.planmeasure$/i.test(file.name)) onProjectFile(file, handle);
+          else onPdfFile(file);
+        })
+        .catch((error) => {
+          console.error("Could not open launched desktop file.", error);
+        });
+    };
+    window.addEventListener("plan-measure:open-file", consumePending);
+    consumePending();
+    return true;
+  }
   const queue = pickerWindow()?.launchQueue;
   if (!queue || typeof queue.setConsumer !== "function") return false;
   queue.setConsumer((params) => {

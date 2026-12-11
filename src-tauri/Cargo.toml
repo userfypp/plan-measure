@@ -1,0 +1,20 @@
+[package]
+name = "plan-measure-desktop"
+version = "2.14.0"
+description = "Plan Measure desktop shell built with Tauri v2"
+authors = ["Plan Measure Contributors"]
+license = "MIT"
+edition = "2021"
+
+[lib]
+name = "plan_measure_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
