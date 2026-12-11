@@ -11,33 +11,34 @@
   min-width: 0;
   display: grid;
   gap: var(--space-16);
-  padding: var(--space-16);
+  padding: var(--space-24);
 }
 
 .openText {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-8);
 }
 
 .title {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: var(--font-size-heading);
+  font-size: var(--font-size-quantity);
   font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-base);
+  line-height: var(--line-height-quantity);
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-8);
 }
 
 .note {
   margin: 0;
   color: var(--color-text-secondary);
-  font-size: var(--font-size-secondary);
-  line-height: var(--line-height-secondary);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-base);
 }
 
 .projects {
@@ -80,9 +81,9 @@
   align-items: center;
   gap: var(--space-16);
   padding: var(--space-8) var(--space-12);
-  border: var(--border-width) solid var(--color-divider);
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
-  background: var(--color-surface-panel);
+  background: var(--color-surface-field);
   color: inherit;
   font: inherit;
   text-align: start;
@@ -92,6 +93,14 @@
 
 .project:hover:not(:disabled) {
   background: var(--color-control-hover-surface);
+}
+
+.project:active:not(:disabled) {
+  background: var(--color-control-active-surface);
+}
+
+:global(:root[data-contrast="more"]) .project {
+  border-color: var(--color-divider);
 }
 
 .projectText {

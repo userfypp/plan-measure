@@ -119,15 +119,15 @@ dialog.dialog {
   display: grid;
 }
 
-/* Settings stored with the open plan sit in a box, so they are not mistaken for the app-wide rows.
-   The border is compensated in the inline padding, so the rows inside keep their 48px and whole pixels. */
+/* Settings stored with the open plan sit in a subtle tonal group on the raised dialog surface. */
 .projectGroup {
   min-width: 0;
   display: grid;
   margin-top: var(--space-8);
   padding: var(--space-4) calc(var(--space-12) - var(--border-width));
   border: var(--border-width) solid var(--color-divider);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-overlay);
+  background: var(--color-surface-panel);
 }
 
 /* The box is a bordered edge, not a 48px row: it needs the --space-8 the rows bring themselves. */
@@ -169,6 +169,10 @@ dialog.dialog {
   padding-block: var(--space-4);
 }
 
+.settingRow:has(.select) {
+  grid-template-columns: minmax(0, 1fr) var(--geometry-select-width);
+}
+
 .settingCopy {
   min-width: 0;
   /* The help icon sits beside the label, vertically centred on it, never on a line below. */
@@ -198,7 +202,8 @@ dialog.dialog {
   white-space: nowrap;
 }
 
-.select {
+.select,
+.settingRow .select {
   width: var(--geometry-select-width);
 }
 
@@ -263,6 +268,10 @@ dialog.dialog {
   line-height: var(--line-height-secondary);
 }
 
+.footerStatus:empty {
+  display: none;
+}
+
 @media (any-pointer: coarse), (max-width: 800px) {
   dialog.dialog {
     --target-current: var(--target-coarse);
@@ -306,7 +315,9 @@ dialog.dialog {
 
   .panel {
     height: auto;
-    min-height: var(--geometry-settings-panel-height);
+    min-height: 0;
+    max-height: none;
+    overflow-y: visible;
     margin-right: 0;
     padding: 0 0 var(--space-16);
   }
@@ -314,7 +325,21 @@ dialog.dialog {
   .panelContained {
     height: var(--geometry-settings-panel-height);
     min-height: 0;
+    overflow: hidden;
     padding: 0;
+  }
+
+  .footerTools {
+    flex-basis: 100%;
+    justify-content: space-between;
+    gap: var(--space-4);
+    margin-inline-end: 0;
+  }
+
+  .footerTools button {
+    padding-inline: var(--space-8);
+    font-size: var(--font-size-secondary);
+    line-height: var(--line-height-secondary);
   }
 
   .settingRow:has(.select) {
@@ -322,7 +347,8 @@ dialog.dialog {
     gap: var(--space-8);
   }
 
-  .select {
+  .select,
+  .settingRow .select {
     width: 100%;
   }
 }

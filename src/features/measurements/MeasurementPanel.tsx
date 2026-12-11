@@ -242,7 +242,7 @@ export const MeasurementPanel = memo(function MeasurementPanel({
           onChange={(event) => setQuery(event.target.value)}
           onClear={() => setQuery("")}
           leading={<SearchIcon />}
-          placeholder="Search measurements"
+          placeholder="Search"
         />
         <Popover
           open={openControls === "filters"}

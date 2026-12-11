@@ -104,13 +104,13 @@ describe("shared interactive-state contract", () => {
 
   it("gives the primary IconButton the same accent states as the primary Button", () => {
     expect(iconButtonCss).toMatch(
-      /\.primary\s*\{[^}]*background-color:\s*var\(--color-accent\);[^}]*border-color:\s*var\(--color-accent\);/s,
+      /\.primary\s*\{[^}]*background-color:\s*var\(--color-accent-fill\);[^}]*border-color:\s*var\(--color-accent-fill\);/s,
     );
     expect(iconButtonCss).toMatch(
-      /\.primary:hover[^}]*background-color:\s*var\(--color-accent-hover-semantic\);[^}]*border-color:\s*var\(--color-accent-hover-semantic\);/s,
+      /\.primary:hover[^}]*background-color:\s*var\(--color-accent-fill-hover\);[^}]*border-color:\s*var\(--color-accent-fill-hover\);/s,
     );
     expect(iconButtonCss).toMatch(
-      /\.primary:active[^}]*background-color:\s*var\(--color-accent-active-semantic\);[^}]*border-color:\s*var\(--color-accent-active-semantic\);/s,
+      /\.primary:active[^}]*background-color:\s*var\(--color-accent-fill-active\);[^}]*border-color:\s*var\(--color-accent-fill-active\);/s,
     );
   });
 

@@ -46,7 +46,7 @@
   display: grid;
   gap: var(--space-4);
   padding: var(--space-12) calc(var(--space-12) - var(--border-width));
-  border: var(--border-width) solid var(--color-divider);
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
   background: var(--color-surface-field);
 }
@@ -91,8 +91,9 @@
   flex-wrap: wrap;
   gap: var(--space-12) var(--space-16);
   padding: var(--space-12) calc(var(--space-12) - var(--border-width));
-  border: var(--border-width) solid var(--color-divider);
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
+  background: var(--color-surface-field);
 }
 
 .cell {
@@ -155,9 +156,22 @@
   overflow: auto;
   margin: 0;
   padding: 0;
-  border: var(--border-width) solid var(--color-divider);
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
+  background: var(--color-surface-field);
   list-style: none;
+}
+
+.emptyCutouts {
+  margin: 0;
+  padding: 0 var(--space-4);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  line-height: var(--line-height-secondary);
+}
+
+:global(:root[data-contrast="more"]) :is(.summary, .properties, .itemsList) {
+  border-color: var(--color-divider);
 }
 
 .itemRow {

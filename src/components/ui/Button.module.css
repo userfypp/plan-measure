@@ -44,19 +44,19 @@
 }
 
 .primary {
-  color: var(--color-surface-panel);
-  background-color: var(--color-accent);
-  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+  background-color: var(--color-accent-fill);
+  border-color: var(--color-accent-fill);
 }
 
 .primary:hover:not(:disabled):not([data-disabled="true"]) {
-  background-color: var(--color-accent-hover-semantic);
-  border-color: var(--color-accent-hover-semantic);
+  background-color: var(--color-accent-fill-hover);
+  border-color: var(--color-accent-fill-hover);
 }
 
 .primary:active:not(:disabled):not([data-disabled="true"]) {
-  background-color: var(--color-accent-active-semantic);
-  border-color: var(--color-accent-active-semantic);
+  background-color: var(--color-accent-fill-active);
+  border-color: var(--color-accent-fill-active);
 }
 
 .secondary {
@@ -88,19 +88,19 @@
 }
 
 .danger {
-  color: var(--color-surface-panel);
-  background-color: var(--color-danger-semantic);
-  border-color: var(--color-danger-semantic);
+  color: var(--color-on-danger-fill);
+  background-color: var(--color-danger-fill);
+  border-color: var(--color-danger-fill);
 }
 
 .danger:hover:not(:disabled):not([data-disabled="true"]) {
-  background-color: var(--color-danger-hover-semantic);
-  border-color: var(--color-danger-hover-semantic);
+  background-color: var(--color-danger-fill-hover);
+  border-color: var(--color-danger-fill-hover);
 }
 
 .danger:active:not(:disabled):not([data-disabled="true"]) {
-  background-color: var(--color-danger-active-semantic);
-  border-color: var(--color-danger-active-semantic);
+  background-color: var(--color-danger-fill-active);
+  border-color: var(--color-danger-fill-active);
 }
 
 .dangerSecondary {

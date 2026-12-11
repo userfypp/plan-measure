@@ -14,14 +14,18 @@
   gap: var(--space-16);
   min-height: calc(var(--control-height-compact) + var(--space-16));
   padding: var(--space-8) var(--space-12);
-  border: var(--border-width) solid var(--color-divider);
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
-  background: var(--color-surface-panel);
+  background: var(--color-surface-field);
   transition: var(--transition-interactive);
 }
 
 .project:hover {
   background: var(--color-control-hover-surface);
+}
+
+:global(:root[data-contrast="more"]) .project {
+  border-color: var(--color-divider);
 }
 
 .projectInfo {

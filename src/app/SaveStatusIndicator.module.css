@@ -10,7 +10,7 @@
   display: inline-flex;
   min-width: 0;
   min-height: 0;
-  height: var(--geometry-viewer-dock-bottom-inset);
+  height: var(--line-height-secondary);
   line-height: var(--line-height-secondary);
   align-items: center;
   justify-content: center;

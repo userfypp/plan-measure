@@ -361,12 +361,12 @@ export function SettingsDialog({
           actions={
             <>
               <div className={styles.footerTools}>
-                <Button size="compact" variant="secondary" onClick={exportSettingsFile}>
+                <Button size="compact" variant="ghost" onClick={exportSettingsFile}>
                   Export settings
                 </Button>
                 <Button
                   size="compact"
-                  variant="secondary"
+                  variant="ghost"
                   onClick={() => settingsFileInputRef.current?.click()}
                 >
                   Import settings
@@ -400,7 +400,7 @@ export function SettingsDialog({
                 ) : (
                   <Button
                     size="compact"
-                    variant="secondary"
+                    variant="ghost"
                     tooltip="Restores every option on this device to its default. Projects are not changed."
                     onClick={() => setConfirmingReset(true)}
                   >

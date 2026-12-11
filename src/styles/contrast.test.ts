@@ -114,6 +114,28 @@ describe.each(Object.keys(THEMES))("high contrast (%s theme)", (theme) => {
     expect(contrast(color, value(`--color-status-${status}-surface`))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(color, value("--color-surface-panel"))).toBeGreaterThanOrEqual(4.5);
   });
+  it("keeps filled primary and danger button text at 4.5:1 across all states", () => {
+    for (const fill of [
+      "--color-accent-fill",
+      "--color-accent-fill-hover",
+      "--color-accent-fill-active",
+    ]) {
+      expect(
+        contrast(value("--color-on-accent"), value(fill)),
+        `--color-on-accent on ${fill}`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const fill of [
+      "--color-danger-fill",
+      "--color-danger-fill-hover",
+      "--color-danger-fill-active",
+    ]) {
+      expect(
+        contrast(value("--color-on-danger-fill"), value(fill)),
+        `--color-on-danger-fill on ${fill}`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
 });
 
 /** The default (not high-contrast) cascade for each theme. */
@@ -140,6 +162,26 @@ describe.each(Object.keys(DEFAULT_THEMES))("default theme (%s)", (theme) => {
         contrast(value("--color-field-border"), value(surface)),
         `--color-field-border on ${surface}`,
       ).toBeGreaterThanOrEqual(3);
+    }
+    for (const fill of [
+      "--color-accent-fill",
+      "--color-accent-fill-hover",
+      "--color-accent-fill-active",
+    ]) {
+      expect(
+        contrast(value("--color-on-accent"), value(fill)),
+        `--color-on-accent on ${fill}`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const fill of [
+      "--color-danger-fill",
+      "--color-danger-fill-hover",
+      "--color-danger-fill-active",
+    ]) {
+      expect(
+        contrast(value("--color-on-danger-fill"), value(fill)),
+        `--color-on-danger-fill on ${fill}`,
+      ).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

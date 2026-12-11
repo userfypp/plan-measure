@@ -46,7 +46,12 @@
 .disabledSurface:disabled,
 .disabledSurface[data-disabled="true"] {
   cursor: not-allowed;
-  border-color: var(--color-divider);
-  background-color: var(--color-surface-panel);
+  border-color: transparent;
+  background-color: transparent;
   color: var(--color-text-disabled);
+}
+
+:root[data-contrast="more"] .disabledSurface:disabled,
+:root[data-contrast="more"] .disabledSurface[data-disabled="true"] {
+  border-color: var(--color-divider);
 }

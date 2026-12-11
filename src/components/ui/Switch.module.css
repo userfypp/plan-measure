@@ -54,7 +54,7 @@
 }
 
 .input:checked + .track {
-  background-color: var(--color-accent);
+  background-color: var(--color-accent-fill);
 }
 
 .input:checked + .track::before {
@@ -62,11 +62,11 @@
 }
 
 .target:not([data-disabled="true"]) .input:checked + .track:hover {
-  background-color: var(--color-accent-hover-semantic);
+  background-color: var(--color-accent-fill-hover);
 }
 
 .target:not([data-disabled="true"]) .input:checked + .track:active {
-  background-color: var(--color-accent-active-semantic);
+  background-color: var(--color-accent-fill-active);
 }
 
 .target[data-disabled="true"] .track {
