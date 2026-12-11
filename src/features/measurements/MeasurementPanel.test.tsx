@@ -372,7 +372,7 @@ describe("MeasurementRow accessibility", () => {
       /\.row::after\s*\{[^}]*var\(--tree-row-depth, 0\)[^}]*pointer-events:\s*none;/s,
     );
     expect(measurementRowCss).toMatch(
-      /\.row\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) calc\(var\(--control-height-compact\) \+ var\(--tree-edge-end, 0px\)\);/s,
+      /\.row\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) calc\(\s*var\(--control-height-compact\) \+ var\(--tree-edge-end, 0px\)\s*\);/s,
     );
     // The eye is a visual square and its own hit area: no ::after bleeds clicks outside it.
     expect(measurementRowCss).toMatch(
