@@ -1742,4 +1742,49 @@ describe("Snap interaction scope", () => {
       }),
     ).toEqual({ x: bounds.width, y: 50 });
   });
+
+  it("ignores the excluded measurement without rebuilding the snap index", () => {
+    const self = measurement("self", "line", [
+      { x: 10, y: 10 },
+      { x: 80, y: 40 },
+    ]);
+    const other = measurement("other", "line", [
+      { x: 120, y: 40 },
+      { x: 180, y: 40 },
+    ]);
+    const targets = extractSnapTargets([self, other], true, bounds);
+    const view = transform(1);
+
+    // Near self's endpoint: ignored when excluded.
+    expect(
+      resolveVertexDragPoint({
+        measurementType: "line",
+        anchor: { x: 10, y: 10 },
+        rawPoint: { x: 82, y: 41 },
+        rawPointerScreen: { x: 82, y: 41 },
+        transform: view,
+        bounds,
+        snapEnabled: true,
+        orthogonal: false,
+        targets,
+        excludeMeasurementId: "self",
+      }),
+    ).toEqual({ x: 82, y: 41 });
+
+    // Near other's endpoint: still snaps.
+    expect(
+      resolveVertexDragPoint({
+        measurementType: "line",
+        anchor: { x: 10, y: 10 },
+        rawPoint: { x: 122, y: 41 },
+        rawPointerScreen: { x: 122, y: 41 },
+        transform: view,
+        bounds,
+        snapEnabled: true,
+        orthogonal: false,
+        targets,
+        excludeMeasurementId: "self",
+      }),
+    ).toEqual({ x: 120, y: 40 });
+  });
 });

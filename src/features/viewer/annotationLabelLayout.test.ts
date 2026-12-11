@@ -315,4 +315,57 @@ describe("createLabelLayoutPlanner", () => {
     );
     expect(after.placements.get("measurement:diagonal")).toBeDefined();
   });
+
+  it("reuses distant later labels when an earlier measurement is edited", () => {
+    const planLabels = createLabelLayoutPlanner();
+    const farMeasurement: Measurement = {
+      id: "far",
+      name: "Far",
+      type: "line",
+      points: [
+        { x: 500, y: 700 },
+        { x: 560, y: 700 },
+      ],
+      calibrationId: "scale",
+      classificationValueIds: [],
+      visible: true,
+    };
+    const measurements = [horizontal, farMeasurement];
+    const before = planLabels({
+      bounds: BOUNDS,
+      calibrationReferenceEdit: null,
+      page: { measurements, calibrations: [] } as unknown as PageState,
+      labelData: labelDataFor(measurements),
+      showCalibration: false,
+      showMeasurementLabels: true,
+      zoom: 1,
+    });
+    const movedHorizontal: Measurement = {
+      ...horizontal,
+      points: [
+        { x: 45, y: 55 },
+        { x: 145, y: 55 },
+      ],
+    };
+    const nextMeasurements = [movedHorizontal, farMeasurement];
+    const nextLabelData = new Map(
+      before.reuse!.measurementLabels.map(({ measurement, data }) => [measurement.id, data!]),
+    );
+    nextLabelData.set(movedHorizontal.id, labelDataFor([movedHorizontal]).get(movedHorizontal.id)!);
+    const nextInput = {
+      bounds: BOUNDS,
+      calibrationReferenceEdit: null,
+      page: { measurements: nextMeasurements, calibrations: [] } as unknown as PageState,
+      labelData: nextLabelData,
+      showCalibration: false,
+      showMeasurementLabels: true,
+      zoom: 1,
+    };
+    const after = planLabels(nextInput);
+
+    expect(after.occupiedRects.get("measurement:far")).toBe(
+      before.occupiedRects.get("measurement:far"),
+    );
+    expectSamePlan(after, planLabelLayout(nextInput), []);
+  });
 });

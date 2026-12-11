@@ -19,7 +19,7 @@ import type {
   Tool,
   ViewTransform,
 } from "../../types/domain";
-import { getMeasuringCalibration } from "../../utils/calibration";
+import { isCloudMeasured } from "../../utils/calibration";
 import { measurementLabelText } from "./labelContent";
 import { placeLabelWithinBounds } from "../../utils/labelLayout";
 import { shouldRenderMeasurement } from "../measurements/measurementViewModels";
@@ -190,10 +190,34 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
       delta ? { ownerId, delta } : current?.ownerId === ownerId ? null : current,
     );
   }, []);
+  const selectedIdsSet = useMemo(() => {
+    const set = new Set<string>();
+    if (selectedMeasurementId) set.add(selectedMeasurementId);
+    if (selectedMeasurementIds) {
+      for (const id of selectedMeasurementIds) set.add(id);
+    }
+    return set;
+  }, [selectedMeasurementId, selectedMeasurementIds]);
+  const calibrationsById = useMemo(
+    () => new Map(page.calibrations.map((calibration) => [calibration.id, calibration])),
+    [page.calibrations],
+  );
+  const calibrationFor = useCallback(
+    (measurement: { type: MeasurementType; calibrationId: string | null }) => {
+      const calibration = measurement.calibrationId
+        ? (calibrationsById.get(measurement.calibrationId) ?? null)
+        : null;
+      if (measurement.type !== "cloud") return calibration;
+      return isCloudMeasured(measurement, calibration, measureClouds) ? calibration : null;
+    },
+    [calibrationsById, measureClouds],
+  );
   const selectedPageMeasurements = useMemo(
     () =>
-      page.measurements.filter((measurement) => selectedMeasurementIds?.includes(measurement.id)),
-    [page.measurements, selectedMeasurementIds],
+      selectedMeasurementIds?.length
+        ? page.measurements.filter((measurement) => selectedIdsSet.has(measurement.id))
+        : [],
+    [page.measurements, selectedIdsSet, selectedMeasurementIds],
   );
   const groupMoveAvailable =
     (selectedMeasurementIds?.length ?? 0) > 1 &&
@@ -222,7 +246,7 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
     () =>
       new Map(
         page.measurements.map((measurement) => {
-          const calibration = getMeasuringCalibration(page, measurement, measureClouds);
+          const calibration = calibrationFor(measurement);
           const points = measurement.points;
           return [
             measurement.id,
@@ -246,12 +270,12 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
       ),
     // The builder only runs on cache misses; the options also key the cache itself.
     [
-      page,
+      page.measurements,
+      calibrationFor,
       labelDataCache,
       displayUnit,
       measurementDecimalPlaces,
       areaDisplay,
-      measureClouds,
       showMeasurementLabels,
       labelContent,
       classificationNames,
@@ -318,6 +342,35 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
   }, [selectable]);
   const isSelectable = useCallback(() => selectableRef.current, []);
 
+  // Flat typed-array [minX, minY, maxX, maxY] union of shape + label bounds for allocation-free culling.
+  const cullingBounds = useMemo(() => {
+    const measurements = page.measurements;
+    const rects = new Float64Array(measurements.length * 4);
+    for (let index = 0; index < measurements.length; index += 1) {
+      const measurement = measurements[index]!;
+      const data = labelData.get(measurement.id)!;
+      let minX = data.minX;
+      let minY = data.minY;
+      let maxX = data.maxX;
+      let maxY = data.maxY;
+      const label = showMeasurementLabels
+        ? plannedLabelLayout.occupiedRects.get(`measurement:${measurement.id}`)
+        : undefined;
+      if (label) {
+        if (label.x < minX) minX = label.x;
+        if (label.y < minY) minY = label.y;
+        if (label.x + label.width > maxX) maxX = label.x + label.width;
+        if (label.y + label.height > maxY) maxY = label.y + label.height;
+      }
+      const offset = index * 4;
+      rects[offset] = minX;
+      rects[offset + 1] = minY;
+      rects[offset + 2] = maxX;
+      rects[offset + 3] = maxY;
+    }
+    return rects;
+  }, [labelData, page.measurements, plannedLabelLayout, showMeasurementLabels]);
+
   const visibleMeasurements = useMemo(() => {
     if (!viewport || isPanning) return page.measurements;
     const padding = Math.max(32, interactionTargetScreenPx) / cullTransform.zoom;
@@ -325,40 +378,32 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
     const top = -cullTransform.panY / cullTransform.zoom - padding;
     const right = (viewport.width - cullTransform.panX) / cullTransform.zoom + padding;
     const bottom = (viewport.height - cullTransform.panY) / cullTransform.zoom + padding;
-    return page.measurements.filter((measurement) => {
-      // Keep editing ownership and selected handles mounted across viewport changes.
+    const result: PageState["measurements"] = [];
+    const measurements = page.measurements;
+    for (let index = 0; index < measurements.length; index += 1) {
+      const measurement = measurements[index]!;
+      const offset = index * 4;
       if (
-        measurement.id === selectedMeasurementId ||
-        selectedMeasurementIds?.includes(measurement.id) ||
+        (cullingBounds[offset + 2]! >= left &&
+          cullingBounds[offset]! <= right &&
+          cullingBounds[offset + 3]! >= top &&
+          cullingBounds[offset + 1]! <= bottom) ||
+        selectedIdsSet.has(measurement.id) ||
         measurement.id === activeMeasurementEditId
-      )
-        return true;
-      const data = labelData.get(measurement.id)!;
-      if (data.maxX >= left && data.minX <= right && data.maxY >= top && data.minY <= bottom)
-        return true;
-      const label = showMeasurementLabels
-        ? plannedLabelLayout.occupiedRects.get(`measurement:${measurement.id}`)
-        : undefined;
-      return Boolean(
-        label &&
-        label.x + label.width >= left &&
-        label.x <= right &&
-        label.y + label.height >= top &&
-        label.y <= bottom,
-      );
-    });
+      ) {
+        result.push(measurement);
+      }
+    }
+    return result;
   }, [
     viewport,
     isPanning,
     page.measurements,
     cullTransform,
+    cullingBounds,
     interactionTargetScreenPx,
-    selectedMeasurementId,
-    selectedMeasurementIds,
+    selectedIdsSet,
     activeMeasurementEditId,
-    labelData,
-    showMeasurementLabels,
-    plannedLabelLayout,
   ]);
 
   return (
@@ -476,7 +521,7 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
         .filter((measurement) => shouldRenderMeasurement(measurement, showMeasurements))
         .map((measurement) => {
           const selected = selectedMeasurementIds
-            ? selectedMeasurementIds.includes(measurement.id)
+            ? selectedIdsSet.has(measurement.id)
             : selectedMeasurementId === measurement.id;
           return (
             <MeasurementShape
@@ -519,14 +564,14 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
               groupPreviewPoints={
                 groupDragPreview &&
                 groupDragPreview.ownerId !== measurement.id &&
-                selectedMeasurementIds?.includes(measurement.id)
+                selectedIdsSet.has(measurement.id)
                   ? translateMeasurementPoints(measurement.points, groupDragPreview.delta)
                   : null
               }
               onGroupDragPreview={previewGroupDrag}
               showLabel={showLabels}
               classificationLabel={classificationLabelFor(measurement, classificationNames)}
-              calibration={getMeasuringCalibration(page, measurement, measureClouds)}
+              calibration={calibrationFor(measurement)}
               displayUnit={displayUnit}
               areaDisplay={areaDisplay}
               measurementDecimalPlaces={measurementDecimalPlaces}

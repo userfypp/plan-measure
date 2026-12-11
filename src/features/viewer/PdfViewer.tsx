@@ -1,4 +1,5 @@
 import {
+  lazy,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -133,7 +134,6 @@ import { BoxDraftGuides } from "./BoxDraftGuides";
 import { SOFTWARE_CURSORS } from "./softwareCursor";
 import { useSymbolCount } from "../symbolCount/symbolCountStore";
 import { usePlanCompare } from "../planCompare/planCompareStore";
-import { PageGridLines } from "./PageGridLines";
 import { LiveLengthLabel } from "./LiveLengthLabel";
 import { useSoftwareCursor } from "./useSoftwareCursor";
 import type { DetailRaster } from "./pdfDetailRaster";
@@ -158,6 +158,12 @@ const KeyboardAuthoringHost = recoverableLazy(
   "keyboard authoring",
 );
 export const preloadKeyboardAuthoring = KeyboardAuthoringHost.preload;
+
+const PageGridLines = lazy(
+  retryableImport(() =>
+    import("./PageGridLines").then((module) => ({ default: module.PageGridLines })),
+  ),
+);
 
 const IDLE_KEYBOARD_SNAPSHOT: KeyboardAuthoringSnapshot = {
   editing: false,
@@ -632,19 +638,26 @@ export function PdfViewer({
     snap && snapToPdfGeometry && pdfSnapEntry?.page === pageRenderData
       ? pdfSnapEntry.targets
       : EMPTY_SNAP_TARGETS;
+  const needsEagerSnapTargets =
+    snap &&
+    (keyboardAuthoringEnabled ||
+      Boolean(calibrationReferenceEdit) ||
+      (activeTool !== "select" && activeTool !== "hand"));
   const snapTargets = useMemo(
     () =>
-      combineSnapTargets(
-        extractSnapTargets(
-          page.measurements,
-          showMeasurements,
-          bounds ?? undefined,
-          snap && activePdfSnapTargets.length === 0,
-        ),
-        activePdfSnapTargets,
-        snap,
-      ),
-    [activePdfSnapTargets, bounds, page.measurements, showMeasurements, snap],
+      needsEagerSnapTargets
+        ? combineSnapTargets(
+            extractSnapTargets(
+              page.measurements,
+              showMeasurements,
+              bounds ?? undefined,
+              activePdfSnapTargets.length === 0,
+            ),
+            activePdfSnapTargets,
+            true,
+          )
+        : EMPTY_SNAP_TARGETS,
+    [activePdfSnapTargets, bounds, needsEagerSnapTargets, page.measurements, showMeasurements],
   );
   const vertexSnapStateRef = useRef({
     snap,
@@ -653,13 +666,13 @@ export function PdfViewer({
     showMeasurements,
     bounds,
     snapTargets,
+    snapTargetsReady: needsEagerSnapTargets,
     pdfSnapTargets: activePdfSnapTargets,
   });
   const vertexSnapTargetsCacheRef = useRef<{
     measurements: PageState["measurements"];
     showMeasurements: boolean;
     bounds: LogicalPageBounds | null;
-    excludeId: string;
     pdfSnapTargets: readonly SnapTarget[];
     targets: SnapTarget[];
   } | null>(null);
@@ -671,11 +684,13 @@ export function PdfViewer({
       showMeasurements,
       bounds,
       snapTargets,
+      snapTargetsReady: needsEagerSnapTargets,
       pdfSnapTargets: activePdfSnapTargets,
     };
   }, [
     activePdfSnapTargets,
     bounds,
+    needsEagerSnapTargets,
     orthogonal,
     page.measurements,
     showMeasurements,
@@ -685,9 +700,9 @@ export function PdfViewer({
 
   const resolveVertexPoint = useCallback((request: VertexPointRequest): Point => {
     const state = vertexSnapStateRef.current;
-    let targets: readonly SnapTarget[] = [];
+    let targets: readonly SnapTarget[] = EMPTY_SNAP_TARGETS;
     if (state.snap) {
-      if (request.excludeMeasurementId === null) {
+      if (state.snapTargetsReady) {
         targets = state.snapTargets;
       } else {
         const cached = vertexSnapTargetsCacheRef.current;
@@ -696,16 +711,13 @@ export function PdfViewer({
           cached.measurements === state.measurements &&
           cached.showMeasurements === state.showMeasurements &&
           cached.bounds === state.bounds &&
-          cached.excludeId === request.excludeMeasurementId &&
           cached.pdfSnapTargets === state.pdfSnapTargets
         ) {
           targets = cached.targets;
         } else {
-          const filtered = combineSnapTargets(
+          const built = combineSnapTargets(
             extractSnapTargets(
-              state.measurements.filter(
-                (candidate) => candidate.id !== request.excludeMeasurementId,
-              ),
+              state.measurements,
               state.showMeasurements,
               state.bounds ?? undefined,
               state.pdfSnapTargets.length === 0,
@@ -717,11 +729,10 @@ export function PdfViewer({
             measurements: state.measurements,
             showMeasurements: state.showMeasurements,
             bounds: state.bounds,
-            excludeId: request.excludeMeasurementId,
             pdfSnapTargets: state.pdfSnapTargets,
-            targets: filtered,
+            targets: built,
           };
-          targets = filtered;
+          targets = built;
         }
       }
     }
@@ -735,6 +746,7 @@ export function PdfViewer({
       snapEnabled: state.snap,
       orthogonal: state.orthogonal,
       targets,
+      excludeMeasurementId: request.excludeMeasurementId,
     });
   }, []);
 
@@ -2715,13 +2727,15 @@ export function PdfViewer({
                   clipHeight={stage.data.bounds.height}
                 >
                   {pageGrid !== "off" && (
-                    <PageGridLines
-                      grid={pageGrid}
-                      zoom={viewTransform.zoom}
-                      width={stage.data.bounds.width}
-                      height={stage.data.bounds.height}
-                      range={pageGridRange}
-                    />
+                    <Suspense fallback={null}>
+                      <PageGridLines
+                        grid={pageGrid}
+                        zoom={viewTransform.zoom}
+                        width={stage.data.bounds.width}
+                        height={stage.data.bounds.height}
+                        range={pageGridRange}
+                      />
+                    </Suspense>
                   )}
                   {scaleCheckStore && (
                     <ScaleCheckLine
