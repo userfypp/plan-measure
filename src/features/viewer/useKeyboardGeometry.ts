@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
   DrawingDraft,
   LogicalPageBounds,
@@ -34,7 +34,7 @@ interface KeyboardEdit {
   rawPoint: Point;
 }
 
-interface KeyboardGeometryOptions {
+export interface KeyboardGeometryOptions {
   document: object;
   page: PageState;
   bounds: LogicalPageBounds | null;
@@ -155,28 +155,35 @@ export function useKeyboardGeometry(options: KeyboardGeometryOptions) {
     transform,
   ]);
 
-  const preview =
-    edit && bounds
-      ? keyboardEditPreview({
-          measurements: edit.base,
-          vertex: edit.vertex,
-          origin: edit.origin,
-          rawPoint: edit.rawPoint,
-          bounds,
-          zoom: transform.zoom,
-          snap,
-          orthogonal,
-          targets,
-        })
-      : null;
-  const previewPage = preview
-    ? {
-        ...page,
-        measurements: page.measurements.map(
-          (measurement) => preview.find(({ id }) => id === measurement.id) ?? measurement,
-        ),
-      }
-    : page;
+  const preview = useMemo(
+    () =>
+      edit && bounds
+        ? keyboardEditPreview({
+            measurements: edit.base,
+            vertex: edit.vertex,
+            origin: edit.origin,
+            rawPoint: edit.rawPoint,
+            bounds,
+            zoom: transform.zoom,
+            snap,
+            orthogonal,
+            targets,
+          })
+        : null,
+    [bounds, edit, orthogonal, snap, targets, transform.zoom],
+  );
+  const previewPage = useMemo(
+    () =>
+      preview
+        ? {
+            ...page,
+            measurements: page.measurements.map(
+              (measurement) => preview.find(({ id }) => id === measurement.id) ?? measurement,
+            ),
+          }
+        : page,
+    [page, preview],
+  );
 
   function startEditing() {
     if (editingBlocked || !options.showMeasurements || tool !== "select" || !bounds) return false;

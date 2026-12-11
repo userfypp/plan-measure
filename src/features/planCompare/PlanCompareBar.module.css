@@ -37,11 +37,11 @@
 }
 
 .removed {
-  background: var(--color-danger);
+  background: var(--color-danger-semantic);
 }
 
 .added {
-  background: var(--color-success);
+  background: var(--color-status-success);
 }
 
 @media (any-pointer: coarse) {

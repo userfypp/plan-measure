@@ -517,6 +517,10 @@ describe("PdfViewer render liveness", () => {
         showScaleCheckPanel={options.showScaleCheckPanel}
       />
     );
+    if (options.keyboardAuthoringEnabled ?? true) {
+      const { preloadKeyboardAuthoring } = await import("./PdfViewer");
+      await preloadKeyboardAuthoring();
+    }
     await act(async () => {
       root.render(options.strict ? <StrictMode>{content}</StrictMode> : content);
     });

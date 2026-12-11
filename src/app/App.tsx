@@ -37,12 +37,7 @@ import { useAppShortcuts } from "./useAppShortcuts";
 import { useCalibrationActions } from "./useCalibrationActions";
 import { Modal } from "../components/Modal";
 import { Button, ConfirmationDialog } from "../components/ui";
-import { preloadCustomRatioDialog, ScalesWorkspace } from "../features/calibration/ScalesWorkspace";
-import {
-  MeasurementPanel,
-  preloadMeasurementFilters,
-  type MeasurementDeleteRequest,
-} from "../features/measurements/MeasurementPanel";
+import type { MeasurementDeleteRequest } from "../features/measurements/MeasurementPanel";
 import type { AuthoringCapability } from "../features/viewer/AuthoringCapability";
 import { confirmCalibration, selectCalibrationReference } from "./calibrationFlow";
 import type { LogicalPageBounds } from "../types/domain";
@@ -100,6 +95,22 @@ const loadScaleCheck = retryableImport(() => import("../features/calibration/Sca
 const ScaleCheckPanel = recoverableLazy(
   () => loadScaleCheck().then((module) => ({ default: module.ScaleCheckPanel })),
   "scale check",
+);
+
+const loadMeasurementPanel = retryableImport(
+  () => import("../features/measurements/MeasurementPanel"),
+);
+const MeasurementPanel = recoverableLazy(
+  () => loadMeasurementPanel().then((module) => ({ default: module.MeasurementPanel })),
+  "measurements",
+);
+
+const loadScalesWorkspace = retryableImport(
+  () => import("../features/calibration/ScalesWorkspace"),
+);
+const ScalesWorkspace = recoverableLazy(
+  () => loadScalesWorkspace().then((module) => ({ default: module.ScalesWorkspace })),
+  "scales",
 );
 
 const loadTakeoff = retryableImport(() => import("../features/measurements/TakeoffWorkspace"));
@@ -482,6 +493,7 @@ function PlanMeasureApp() {
       ProjectLibraryDialog.preload,
       preloadSettingsDialog,
       PdfViewer.preload,
+      MeasurementPanel.preload,
       ContextToolbar.preload,
       preloadPdfRuntime,
     ]);
@@ -492,11 +504,12 @@ function PlanMeasureApp() {
     if (!planOpen || import.meta.env.MODE === "test") return;
     return preloadWhenIdle([
       MeasurementDetails.preload,
-      preloadMeasurementFilters,
+      () => loadMeasurementPanel().then((module) => module.preloadMeasurementFilters()),
       preloadPageBrowser,
       TakeoffWorkspace.preload,
+      ScalesWorkspace.preload,
       CalibrationDialog.preload,
-      preloadCustomRatioDialog,
+      () => loadScalesWorkspace().then((module) => module.preloadCustomRatioDialog()),
       loadExportDialog,
       SymbolCountBar.preload,
       PlanCompareBar.preload,
@@ -1332,18 +1345,20 @@ function PlanMeasureApp() {
                 />
                 <WorkspacePanel
                   measurements={
-                    <MeasurementPanel
-                      key={workspaceVersion}
-                      page={previewPage}
-                      pages={previewPages ?? session.pages}
-                      pageLabelOverrides={session.pageLabelOverrides}
-                      sourcePageLabels={sourcePageLabels}
-                      selectedMeasurementId={selectedMeasurementId}
-                      selectedMeasurementIds={selectedMeasurementIds}
-                      onSelectMeasurement={selectMeasurementFromPanel}
-                      onSetMeasurementVisibility={setMeasurementVisibility}
-                      onSetMeasurementsVisibility={setGroupVisibility}
-                    />
+                    <Suspense fallback={null}>
+                      <MeasurementPanel
+                        key={workspaceVersion}
+                        page={previewPage}
+                        pages={previewPages ?? session.pages}
+                        pageLabelOverrides={session.pageLabelOverrides}
+                        sourcePageLabels={sourcePageLabels}
+                        selectedMeasurementId={selectedMeasurementId}
+                        selectedMeasurementIds={selectedMeasurementIds}
+                        onSelectMeasurement={selectMeasurementFromPanel}
+                        onSetMeasurementVisibility={setMeasurementVisibility}
+                        onSetMeasurementsVisibility={setGroupVisibility}
+                      />
+                    </Suspense>
                   }
                   takeoff={
                     <Suspense fallback={null}>
@@ -1368,42 +1383,46 @@ function PlanMeasureApp() {
                     </Suspense>
                   }
                   scales={
-                    <ScalesWorkspace
-                      page={currentPage}
-                      displayUnit={session.settings.displayUnit}
-                      actionsDisabled={calibrationActionsDisabled}
-                      onCheckScale={(calibration) => {
-                        if (calibrationActionsDisabled || measurementEditActive || draft) return;
-                        setScaleCheckLoaded(true);
-                        scaleCheckStore.begin({
-                          pageNumber: currentPage.pageNumber,
-                          activeCalibrationId: currentPage.activeCalibrationId,
-                          workspaceVersion,
-                          calibration,
-                        });
-                        clearDraft();
-                        chooseWorkspaceTool("calibrate");
-                        clearError();
-                        focusViewer();
-                      }}
-                      onAddScale={beginNewCalibration}
-                      onAddCustomRatioScale={addCustomRatioScale}
-                      onAddPresetScale={addStandardScalePreset}
-                      onSetRatio={setScaleRatio}
-                      onRenameScale={(calibrationId, name) =>
-                        renameCalibration({
-                          pageNumber: currentPage.pageNumber,
-                          calibrationId,
-                          name,
-                        })
-                      }
-                      onRecalibrate={requestRecalibration}
-                      onEditReference={beginCalibrationReferenceEdit}
-                      onCopyScale={(calibration) => copyScale(currentPage.pageNumber, calibration)}
-                      onDeleteScale={(calibration) =>
-                        requestScaleDelete(currentPage.pageNumber, calibration)
-                      }
-                    />
+                    <Suspense fallback={null}>
+                      <ScalesWorkspace
+                        page={currentPage}
+                        displayUnit={session.settings.displayUnit}
+                        actionsDisabled={calibrationActionsDisabled}
+                        onCheckScale={(calibration) => {
+                          if (calibrationActionsDisabled || measurementEditActive || draft) return;
+                          setScaleCheckLoaded(true);
+                          scaleCheckStore.begin({
+                            pageNumber: currentPage.pageNumber,
+                            activeCalibrationId: currentPage.activeCalibrationId,
+                            workspaceVersion,
+                            calibration,
+                          });
+                          clearDraft();
+                          chooseWorkspaceTool("calibrate");
+                          clearError();
+                          focusViewer();
+                        }}
+                        onAddScale={beginNewCalibration}
+                        onAddCustomRatioScale={addCustomRatioScale}
+                        onAddPresetScale={addStandardScalePreset}
+                        onSetRatio={setScaleRatio}
+                        onRenameScale={(calibrationId, name) =>
+                          renameCalibration({
+                            pageNumber: currentPage.pageNumber,
+                            calibrationId,
+                            name,
+                          })
+                        }
+                        onRecalibrate={requestRecalibration}
+                        onEditReference={beginCalibrationReferenceEdit}
+                        onCopyScale={(calibration) =>
+                          copyScale(currentPage.pageNumber, calibration)
+                        }
+                        onDeleteScale={(calibration) =>
+                          requestScaleDelete(currentPage.pageNumber, calibration)
+                        }
+                      />
+                    </Suspense>
                   }
                   details={
                     selectedMeasurement ? (

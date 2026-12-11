@@ -349,42 +349,12 @@
   --geometry-studio-bar-percent-width: 48px;
   --geometry-studio-template-col-min-width: 220px;
 
-  /* Transitional V1 aliases. Remove as each surface migrates to V2 semantic roles. */
-  --color-surface: var(--color-surface-panel);
-  --color-surface-subdued: var(--color-surface-field);
-  --color-text: var(--color-text-primary);
-  --color-text-muted: var(--color-text-secondary);
-  --color-border: var(--color-divider);
-  --color-primary: var(--color-accent);
-  --color-selected: var(--color-selection-surface);
-  --color-info: var(--color-status-info);
-  --color-info-subdued: var(--color-status-info-surface);
-  --color-warning: var(--color-status-warning);
-  --color-warning-subdued: var(--color-status-warning-surface);
-  --color-danger: var(--color-danger-semantic);
-  --color-danger-active: var(--color-danger-active-semantic);
-  --color-danger-subdued: var(--color-status-danger-surface);
-  --color-success: var(--color-status-success);
-  --color-success-subdued: var(--color-status-success-surface);
-  --color-on-primary: var(--color-surface-panel);
-  --color-on-danger: var(--color-surface-panel);
-  --color-viewer-surface: var(--color-surface-viewer);
-  /* Legacy feature controls still depend on an inset ring until their owning
-   * surfaces migrate; base primitives and new disclosures use the V2 focus contract above. */
+  /* Focus ring and shared control dimensions. */
   --focus-ring-width: 3px;
   --focus-ring-offset: -3px;
   --focus-ring: var(--focus-ring-width) solid var(--color-focus-semantic);
-  --font-size-xs: var(--font-size-secondary);
-  --font-size-sm: var(--font-size-base);
-  --font-size-md: var(--font-size-heading);
-  --line-height-tight: var(--line-height-base);
-  --line-height-normal: var(--line-height-base);
-  --radius-flat: var(--radius-surface);
   --control-height-compact: 32px;
   --control-height-regular: 40px;
-  --space-group-gap: 0px;
-  --control-border-overlap: -1px;
-  --shadow-none: var(--shadow-structural);
   --opacity-disabled: 0.56;
 }
 
