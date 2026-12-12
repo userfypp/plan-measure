@@ -1,6 +1,6 @@
 [package]
 name = "plan-measure-desktop"
-version = "2.14.0"
+version = "2.15.0"
 description = "Plan Measure desktop shell built with Tauri v2"
 authors = ["Plan Measure Contributors"]
 license = "MIT"
