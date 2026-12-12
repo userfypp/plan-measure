@@ -76,6 +76,8 @@ import { buildDraftPreviewPoints } from "./draftPreview";
 import { drawMeasurementOutlineScene } from "./annotationKonva";
 import { flushBatchDraw } from "./konvaRuntime";
 import type { KeyboardAuthoringActions, KeyboardAuthoringSnapshot } from "./KeyboardAuthoringHost";
+import type { ViewerContextMenuRequest } from "./ViewerContextMenu";
+import { openViewerContextMenu } from "./viewerContextMenuStore";
 import { recoverableLazy } from "../../app/recoverableLazy";
 import { retryableImport } from "../../app/retryableImport";
 import { useToolShortcutHint } from "./useToolShortcutHint";
@@ -1973,6 +1975,88 @@ export function PdfViewer({
     }
   }
 
+  function handleStageContextMenu(event: KonvaEventObject<PointerEvent>) {
+    if (!getAppPreferences().viewerContextMenu) return;
+    const onContextMenu = (request: ViewerContextMenuRequest) => {
+      if (
+        request.kind === "measurement" &&
+        !selectedMeasurementIds.includes(request.measurementId)
+      ) {
+        if (activeTool !== "select") chooseWorkspaceTool("select", { keepSelection: true });
+        selectMeasurement(request.measurementId);
+      }
+      openViewerContextMenu(request);
+    };
+    if (
+      isBlockingOverlayOpen() ||
+      measurementEditingBlocked ||
+      calibrationReferenceEdit ||
+      symbolCount.active ||
+      planCompare.overlay
+    ) {
+      return;
+    }
+    event.evt.preventDefault();
+    const { clientX, clientY } = event.evt;
+    const currentDraft = workspaceDraftRef.current;
+    if (currentDraft?.type === "path") {
+      const spec = measurementPathSpecs[currentDraft.measurementType];
+      const showFinish = spec.maxVertices === null;
+      const canFinish = showFinish && currentDraft.points.length >= spec.minVertices;
+      const canUndoPoint = currentDraft.points.length > 0;
+      onContextMenu({
+        kind: "draft",
+        clientX,
+        clientY,
+        showFinish,
+        canFinish,
+        canUndoPoint,
+        onFinish: () => completeCurrentDraft(),
+        onUndoPoint: () => {
+          const latest = workspaceDraftRef.current;
+          if (latest?.type !== "path" || latest.points.length === 0) return;
+          if (latest.points.length === 1 && !latest.cutoutTargetId) {
+            clearDraftRef.current();
+          } else {
+            updateDraft({ ...latest, points: latest.points.slice(0, -1) });
+          }
+        },
+        onCancel: () => {
+          const latest = workspaceDraftRef.current;
+          clearDraftRef.current();
+          if (latest?.type === "path" && latest.cutoutTargetId) {
+            chooseWorkspaceTool("select", { keepSelection: true });
+          }
+        },
+      });
+      return;
+    }
+
+    let measurementId: string | null = null;
+    for (
+      let node: Konva.Node | null = event.target;
+      node && node !== event.currentTarget;
+      node = node.getParent()
+    ) {
+      const id = node.getAttr("measurementId");
+      if (typeof id === "string") {
+        measurementId = id;
+        break;
+      }
+    }
+    if (measurementId) {
+      onContextMenu({ kind: "measurement", clientX, clientY, measurementId });
+      return;
+    }
+    onContextMenu({
+      kind: "canvas",
+      clientX,
+      clientY,
+      onFitPage: () => fitView("fit-page"),
+      onActualSize: () => fitView("actual"),
+    });
+  }
+
   function handleWheel(event: KonvaEventObject<WheelEvent>) {
     event.evt.preventDefault();
     const { deltaX, deltaY } = normalizeWheelDelta(event.evt, viewerSize.height);
@@ -2671,6 +2755,7 @@ export function PdfViewer({
             onMouseUp={handleMouseUp}
             onMouseLeave={handleMouseLeave}
             onClick={handleStageClick}
+            onContextMenu={handleStageContextMenu}
             onWheel={handleWheel}
           >
             <Layer

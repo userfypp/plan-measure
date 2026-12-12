@@ -1330,7 +1330,7 @@ export const MeasurementShape = memo(function MeasurementShape({
   }
 
   return (
-    <Group ref={measurementGroupRef}>
+    <Group ref={measurementGroupRef} measurementId={measurement.id}>
       <Line
         name="measurement-preview-line"
         visible={measurement.type !== "count"}

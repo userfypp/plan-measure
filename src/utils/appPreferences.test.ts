@@ -56,6 +56,7 @@ describe("appPreferences", () => {
       labelTextColor: "auto",
       afterFinishing: "keep",
       zoomStep: "normal",
+      viewerContextMenu: true,
     });
     expect(FILL_OPACITY_SCALE).toEqual({ light: 0.5, normal: 1, strong: 1.5 });
     expect(HANDLE_SIZE_SCALE).toEqual({ small: 0.75, normal: 1, large: 1.5 });

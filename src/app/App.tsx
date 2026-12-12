@@ -151,6 +151,12 @@ const CalibrationDialog = recoverableLazy(
   "scale dialog",
 );
 
+const loadViewerContextMenu = retryableImport(() => import("../features/viewer/ViewerContextMenu"));
+const ViewerContextMenuLayer = recoverableLazy(
+  () => loadViewerContextMenu().then((module) => ({ default: module.ViewerContextMenuLayer })),
+  "context menu",
+);
+
 const loadExportDialog = retryableImport(() => import("../features/export/ExportDialog"));
 
 type ExportDialogComponent = typeof import("../features/export/ExportDialog").ExportDialog;
@@ -508,6 +514,7 @@ function PlanMeasureApp() {
   useEffect(() => {
     // Fetch the small on-demand panels once a plan is open so their first open is instant.
     if (!planOpen || import.meta.env.MODE === "test") return;
+    void ViewerContextMenuLayer.preload();
     return preloadWhenIdle([
       MeasurementDetails.preload,
       () => loadMeasurementPanel().then((module) => module.preloadMeasurementFilters()),
@@ -1017,6 +1024,18 @@ function PlanMeasureApp() {
       cutoutTargetId: draft.cutoutTargetId,
     });
     focusViewer();
+  }
+  function deleteSelectedMeasurements() {
+    if (!currentPage) return;
+    if (!selectedMeasurement) {
+      requestSelectedMeasurementsDelete();
+      return;
+    }
+    requestMeasurementDelete({
+      pageNumber: currentPage.pageNumber,
+      measurementId: selectedMeasurement.id,
+      measurementName: selectedMeasurement.name,
+    });
   }
   // Shared by Details and the toolbar of a picked count item.
   function moveCountItemTo(itemIndex: number, targetId: string) {
@@ -1552,17 +1571,7 @@ function PlanMeasureApp() {
                   referenceEditValid={calibrationReferenceEditIsValid}
                   measurementEditActive={measurementEditActive}
                   calibrationDialogOpen={Boolean(calibrationCandidate)}
-                  onDeleteSelectedMeasurement={() => {
-                    if (!selectedMeasurement) {
-                      requestSelectedMeasurementsDelete();
-                      return;
-                    }
-                    requestMeasurementDelete({
-                      pageNumber: currentPage.pageNumber,
-                      measurementId: selectedMeasurement.id,
-                      measurementName: selectedMeasurement.name,
-                    });
-                  }}
+                  onDeleteSelectedMeasurement={deleteSelectedMeasurements}
                   onDuplicateSelectedMeasurement={duplicateSelectedMeasurements}
                   onRenameSelectedMeasurement={(name) => {
                     if (selectedMeasurement) {
@@ -1682,6 +1691,37 @@ function PlanMeasureApp() {
               />
             }
           />
+        )}
+
+        {session && currentPage && (
+          <Suspense fallback={null}>
+            <ViewerContextMenuLayer
+              selectedMeasurements={selectedMeasurements}
+              viewerPageBounds={viewerPageBounds}
+              getViewerZoom={(pageNumber) =>
+                viewerPageZoomRef.current?.pageNumber === pageNumber
+                  ? viewerPageZoomRef.current.zoom
+                  : null
+              }
+              markApplicationCopy={() => {
+                applicationCopyRef.current = true;
+                queueMicrotask(() => {
+                  applicationCopyRef.current = false;
+                });
+              }}
+              measurementEditActive={measurementEditActive}
+              duplicateDisabled={duplicateDisabled}
+              canSubtractArea={!polygonCutoutDisabledReason}
+              onFocusViewer={focusViewer}
+              onOpenDetails={() => {
+                openMeasurementDetails();
+                focusMeasurementDetails();
+              }}
+              onDuplicate={duplicateSelectedMeasurements}
+              onSubtractArea={beginAreaCutout}
+              onDelete={deleteSelectedMeasurements}
+            />
+          </Suspense>
         )}
 
         {!recoveryChecked && <LoadingOverlay>Checking for a saved session…</LoadingOverlay>}
