@@ -25,6 +25,10 @@ jobs:
       issues: write
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      status: ${{ steps.recover.outputs.status }}
+      tag: ${{ steps.recover.outputs.tag }}
+      sha: ${{ steps.recover.outputs.sha }}
     steps:
       - name: Check out current recovery code and release history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -40,10 +44,21 @@ jobs:
           package-manager-cache: false
 
       - name: Recover the validated release
+        id: recover
         env:
           GH_TOKEN: ${{ github.token }}
           RECOVERY_RUN_ID: ${{ inputs.run_id }}
         run: node .github/scripts/recover-release.mjs
+
+  desktop-release:
+    needs: recover
+    if: ${{ github.ref == 'refs/heads/main' && needs.recover.outputs.tag != '' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/desktop.yml
+    with:
+      release_tag: ${{ needs.recover.outputs.tag }}
+      ref: ${{ needs.recover.outputs.sha }}
 
   release-please:
     needs: recover

@@ -8,15 +8,21 @@ import { renderNotes } from "./format-release-notes.mjs";
 const args = process.argv.slice(2);
 if (args.some((arg) => arg !== "--with-pull-requests"))
   throw new Error("Only --with-pull-requests is supported.");
-const [manifest, pkg, lock] = await Promise.all(
-  [".release-please-manifest.json", "package.json", "package-lock.json"].map(async (path) =>
-    JSON.parse(await readFile(path, "utf8")),
-  ),
+const [manifest, pkg, lock, tauriConf] = await Promise.all(
+  [
+    ".release-please-manifest.json",
+    "package.json",
+    "package-lock.json",
+    "src-tauri/tauri.conf.json",
+  ].map(async (path) => JSON.parse(await readFile(path, "utf8"))),
 );
-const changelog = await readFile("CHANGELOG.md", "utf8");
+const [changelog, cargoToml] = await Promise.all([
+  readFile("CHANGELOG.md", "utf8"),
+  readFile("src-tauri/Cargo.toml", "utf8"),
+]);
 const repository = process.env.GITHUB_REPOSITORY ?? "userfypp/plan-measure";
 const { entries } = releaseMetadata(
-  { manifest, pkg, lock, changelog },
+  { manifest, pkg, lock, changelog, tauriConf, cargoToml },
   { title: `chore(main): release ${manifest["."]}` },
 );
 const sources = args.includes("--with-pull-requests")

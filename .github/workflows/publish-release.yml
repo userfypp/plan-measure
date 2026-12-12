@@ -2,6 +2,13 @@ name: Publish Release
 
 on:
   workflow_call:
+    outputs:
+      status:
+        description: Publication outcome (published, already-published, or skipped)
+        value: ${{ jobs.publish.outputs.status }}
+      tag:
+        description: Published Git tag (e.g. v2.15.0) or empty when skipped
+        value: ${{ jobs.publish.outputs.tag }}
 
 permissions:
   contents: write
@@ -18,6 +25,9 @@ jobs:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      status: ${{ steps.publish.outputs.status }}
+      tag: ${{ steps.publish.outputs.tag }}
 
     steps:
       - name: Check out exact validated and deployed commit
@@ -33,6 +43,7 @@ jobs:
           package-manager-cache: false
 
       - name: Publish the exact release and reconcile labels
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: node .github/scripts/publish-release.mjs

@@ -60,7 +60,19 @@
   "packages": {
     ".": {
       "release-type": "node",
-      "component": "plan-measure"
+      "component": "plan-measure",
+      "extra-files": [
+        {
+          "type": "json",
+          "path": "src-tauri/tauri.conf.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "toml",
+          "path": "src-tauri/Cargo.toml",
+          "jsonpath": "$.package.version"
+        }
+      ]
     }
   }
 }

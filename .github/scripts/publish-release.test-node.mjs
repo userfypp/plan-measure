@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import {
   publishRelease,
   releaseMetadata,
+  cargoPackageVersion,
   collectSources,
   looksLikeReleaseCommit,
 } from "./publish-release.mjs";
@@ -867,4 +868,49 @@ test("the release branch matches the Release Please component and CI orders the 
     "utf8",
   );
   assert.match(publication, /group: release-please-main\n\s+cancel-in-progress: false/);
+  assert.match(ci, /desktop-release:\n {4}needs: \[publish-release\]/);
+  const extraFiles = config.packages["."]["extra-files"] ?? [];
+  assert.ok(
+    extraFiles.some(
+      (entry) =>
+        entry.type === "json" &&
+        entry.path === "src-tauri/tauri.conf.json" &&
+        entry.jsonpath === "$.version",
+    ),
+    "Release Please must bump src-tauri/tauri.conf.json",
+  );
+  assert.ok(
+    extraFiles.some(
+      (entry) =>
+        entry.type === "toml" &&
+        entry.path === "src-tauri/Cargo.toml" &&
+        entry.jsonpath === "$.package.version",
+    ),
+    "Release Please must bump src-tauri/Cargo.toml",
+  );
+});
+
+test("desktop manifest versions must agree with the release manifest", () => {
+  const cargoToml = `[package]\nname = "plan-measure-desktop"\nversion = "3.0.0"\n\n[dependencies]\ntauri = { version = "2", features = [] }\n`;
+  assert.equal(cargoPackageVersion(cargoToml), "3.0.0");
+  assert.equal(
+    releaseMetadata({ ...metadata, tauriConf: { version: "3.0.0" }, cargoToml }, pr).version,
+    "3.0.0",
+  );
+  assert.throws(
+    () => releaseMetadata({ ...metadata, tauriConf: { version: "2.14.0" }, cargoToml }, pr),
+    /tauri\.conf\.json/,
+  );
+  assert.throws(
+    () =>
+      releaseMetadata(
+        {
+          ...metadata,
+          tauriConf: { version: "3.0.0" },
+          cargoToml: cargoToml.replace('version = "3.0.0"', 'version = "2.14.0"'),
+        },
+        pr,
+      ),
+    /Cargo\.toml/,
+  );
 });

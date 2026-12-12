@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { appendFile, readFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { githubApi, isMain, pages, workflowContext } from "./github-api.mjs";
@@ -30,7 +30,22 @@ export async function releasePullRequest(api, repository, sha) {
   return candidates[0] ?? null;
 }
 
-export function releaseMetadata({ manifest, pkg, lock, changelog }, pr) {
+export function cargoPackageVersion(toml) {
+  let inPackage = false;
+  for (const rawLine of toml.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (/^\[.*\]$/.test(line)) {
+      inPackage = line === "[package]";
+      continue;
+    }
+    if (!inPackage) continue;
+    const match = line.match(/^version\s*=\s*"([^"]+)"(?:\s*#.*)?$/);
+    if (match) return match[1];
+  }
+  return null;
+}
+
+export function releaseMetadata({ manifest, pkg, lock, changelog, tauriConf, cargoToml }, pr) {
   const version = manifest["."];
   if (!isVersion(version))
     throw new Error("The release manifest must contain a stable X.Y.Z version.");
@@ -40,6 +55,12 @@ export function releaseMetadata({ manifest, pkg, lock, changelog }, pr) {
     lock.packages?.[""]?.version !== version
   ) {
     throw new Error("Release manifest, package.json and package-lock.json versions must agree.");
+  }
+  if (tauriConf !== undefined && tauriConf.version !== version) {
+    throw new Error("Release manifest and src-tauri/tauri.conf.json versions must agree.");
+  }
+  if (cargoToml !== undefined && cargoPackageVersion(cargoToml) !== version) {
+    throw new Error("Release manifest and src-tauri/Cargo.toml versions must agree.");
   }
   const expectedTitle = new RegExp(
     `^chore(?:\\(main\\))?: release(?: plan-measure)? ${version.replaceAll(".", "\\.")}$`,
@@ -243,15 +264,22 @@ if (isMain(import.meta.url)) {
     }
     const readMetadata = async () => {
       const files = await Promise.all(
-        [".release-please-manifest.json", "package.json", "package-lock.json", "CHANGELOG.md"].map(
-          (path) => readFile(path, "utf8"),
-        ),
+        [
+          ".release-please-manifest.json",
+          "package.json",
+          "package-lock.json",
+          "CHANGELOG.md",
+          "src-tauri/tauri.conf.json",
+          "src-tauri/Cargo.toml",
+        ].map((path) => readFile(path, "utf8")),
       );
       return {
         manifest: JSON.parse(files[0]),
         pkg: JSON.parse(files[1]),
         lock: JSON.parse(files[2]),
         changelog: files[3],
+        tauriConf: JSON.parse(files[4]),
+        cargoToml: files[5],
       };
     };
     const result = await publishRelease(githubApi(), context, readMetadata);
@@ -260,6 +288,12 @@ if (isMain(import.meta.url)) {
       throw new Error(
         `${result.reason} The commit "${subject}" looks like a release, so nothing was published; see "Errors that need a person" in docs/RELEASING.md.`,
       );
+    if (process.env.GITHUB_OUTPUT) {
+      await appendFile(
+        process.env.GITHUB_OUTPUT,
+        `status=${result.status}\ntag=${result.tag ?? ""}\n`,
+      );
+    }
     console.log(JSON.stringify(result));
   } catch (error) {
     console.error(`publish-release: ${error.message}`);

@@ -1,13 +1,14 @@
 # Releasing
 
-Release Please manages versions in `package.json`, `package-lock.json`, and `.release-please-manifest.json`, plus `CHANGELOG.md`. Do not edit these manually to prepare a release. Contribution rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
+Release Please manages versions in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `.release-please-manifest.json`, plus `CHANGELOG.md`. Do not edit these manually to prepare a release. Contribution rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Publish a release
 
 1. Review the draft release PR, version, and changelog.
 2. Mark it **Ready for review**, wait for required checks, and squash merge into `main`.
 3. CI validates the commit, deploys to GitHub Pages, then publishes its tag and GitHub Release.
-4. Release Please creates or updates the next draft release PR.
+4. On a published release, CI builds the desktop installers (`macOS-arm64`, `macOS-x64`, `windows-x64`, `linux-x64`) from the exact validated commit and attaches them (with `SHA256SUMS.txt`) to the GitHub Release.
+5. Release Please creates or updates the next draft release PR.
 
 Ordinary changes to `main` also deploy to Pages. Pushing a tag does not deploy the app. Do not create release tags or edit `autorelease` labels manually, except for the cases under [Errors that need a person](#errors-that-need-a-person).
 
@@ -58,7 +59,7 @@ If a workflow fix was merged after the failed run, its rerun still uses the orig
 
 1. Open **Actions → Recover Release → Run workflow** and select `main`.
 2. Enter the original CI run ID from its URL.
-3. Recovery verifies successful `verify`, `smoke` and `pages / deploy` jobs for the original SHA across that run's attempts, reads its version metadata, completes publication or repairs labels, and refreshes the next release PR.
+3. Recovery verifies successful `verify`, `smoke` and `pages / deploy` jobs for the original SHA across that run's attempts, reads its version metadata, completes publication or repairs labels, attaches desktop installers for the recovered commit, and refreshes the next release PR.
 
 Recovery uses current code and permissions. It never redeploys Pages or changes existing tags or published notes. It rejects runs from another branch, unvalidated or undeployed commits, and commits that are not merged release PRs.
 

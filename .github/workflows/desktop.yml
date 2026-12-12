@@ -1,14 +1,37 @@
 name: Desktop Build
 
 on:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: Existing GitHub Release tag (e.g. v2.15.0) to attach desktop installers to
+        required: false
+        type: string
+        default: ""
+      ref:
+        description: Git ref or commit SHA to build
+        required: false
+        type: string
+        default: ""
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Optional existing GitHub Release tag (e.g. v2.15.0) to attach installers to
+        required: false
+        type: string
+        default: ""
+      ref:
+        description: Optional Git ref or commit SHA to build (defaults to release_tag or current ref)
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}
-  cancel-in-progress: true
+  group: desktop-${{ inputs.release_tag != '' && inputs.release_tag || github.ref }}
+  cancel-in-progress: ${{ inputs.release_tag == '' }}
 
 jobs:
   build:
@@ -37,6 +60,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ inputs.ref != '' && inputs.ref || inputs.release_tag || github.sha }}
           persist-credentials: false
 
       - name: Use Node.js
@@ -80,3 +104,62 @@ jobs:
           name: plan-measure-${{ matrix.label }}
           path: src-tauri/target/${{ matrix.target }}/release/bundle/
           if-no-files-found: error
+
+  publish-assets:
+    name: publish desktop installers
+    needs: [build]
+    if: ${{ inputs.release_tag != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download desktop artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: plan-measure-*
+          path: desktop-artifacts
+
+      - name: Upload installers to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid release_tag: $RELEASE_TAG" >&2
+            exit 1
+          fi
+
+          mkdir -p release-assets
+          while IFS= read -r -d '' file; do
+            base="$(basename "$file")"
+            clean="${base// /-}"
+            if [[ -e "release-assets/$clean" ]]; then
+              echo "Duplicate desktop asset filename: $clean" >&2
+              exit 1
+            fi
+            cp "$file" "release-assets/$clean"
+          done < <(
+            find desktop-artifacts -type f \( \
+              -name '*.dmg' -o \
+              -name '*.msi' -o \
+              -name '*-setup.exe' -o \
+              -name '*.deb' -o \
+              -name '*.rpm' -o \
+              -name '*.AppImage' \
+            \) -print0
+          )
+
+          shopt -s nullglob
+          assets=(release-assets/*)
+          if [[ ${#assets[@]} -eq 0 ]]; then
+            echo "No desktop installer files were found in downloaded artifacts." >&2
+            exit 1
+          fi
+
+          (cd release-assets && LC_ALL=C sha256sum * > SHA256SUMS.txt)
+          assets=(release-assets/*)
+
+          gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber

@@ -129,6 +129,16 @@ jobs:
       issues: write
     uses: ./.github/workflows/publish-release.yml
 
+  desktop-release:
+    needs: [publish-release]
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.publish-release.outputs.tag != '' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/desktop.yml
+    with:
+      release_tag: ${{ needs.publish-release.outputs.tag }}
+      ref: ${{ github.sha }}
+
   release-please:
     needs: publish-release
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}

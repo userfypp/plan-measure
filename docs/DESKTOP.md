@@ -35,6 +35,8 @@ This runs `npm run build:desktop` (building `dist/` at root base `/` with bundle
 - **Explicit path allowlist**: Rust only reads or writes file paths explicitly returned by a native file dialog or OS file-open event. Arbitrary filesystem paths are rejected.
 - **Strict CSP**: Desktop builds enforce a self-contained Content Security Policy in `src-tauri/tauri.conf.json` with no external network hosts.
 
-## Manual CI builds
+## CI builds and releases
 
-Run the **Desktop Build** workflow (`.github/workflows/desktop.yml`) from the GitHub Actions tab (`workflow_dispatch`) to produce macOS (Apple Silicon and Intel), Windows, and Linux desktop artifacts on demand without slowing down regular web PR checks.
+When a Release Please PR is merged to `main`, CI automatically invokes `.github/workflows/desktop.yml` after the GitHub Release is published, builds the macOS (Apple Silicon and Intel), Windows, and Linux installers from the exact validated commit, and attaches them (along with `SHA256SUMS.txt`) to that GitHub Release.
+
+You can also run the **Desktop Build** workflow (`.github/workflows/desktop.yml`) manually from the GitHub Actions tab (`workflow_dispatch`) to produce desktop artifacts on demand without slowing down regular web PR checks. Pass `release_tag` (for example `v2.15.0`) if you want a manual run to upload or replace the installers on an existing GitHub Release.
