@@ -37,7 +37,9 @@ interface AppShellProps {
   confirmScaleDeletion?: boolean;
   recoveredPlanStartupWorkspace?: RecoveredPlanStartupWorkspace;
   onExport: () => void;
+  onPrepareExport?: () => void;
   onOpenProjects?: () => void;
+  onPrepareProjects?: () => void;
   onCloseProject?: () => void;
   onUndo?: () => void;
   onRedo?: () => void;
@@ -80,7 +82,9 @@ export function AppShell({
   confirmScaleDeletion = true,
   recoveredPlanStartupWorkspace = "scales",
   onExport,
+  onPrepareExport,
   onOpenProjects,
+  onPrepareProjects,
   onCloseProject,
   onUndo,
   onRedo,
@@ -130,7 +134,9 @@ export function AppShell({
         confirmScaleDeletion={confirmScaleDeletion}
         recoveredPlanStartupWorkspace={recoveredPlanStartupWorkspace}
         onExport={onExport}
+        onPrepareExport={onPrepareExport}
         onOpenProjects={onOpenProjects}
+        onPrepareProjects={onPrepareProjects}
         onCloseProject={onCloseProject}
         onUndo={onUndo}
         onRedo={onRedo}

@@ -55,7 +55,9 @@ interface AppBarProps {
   confirmScaleDeletion?: boolean;
   recoveredPlanStartupWorkspace?: RecoveredPlanStartupWorkspace;
   onExport: () => void;
+  onPrepareExport?: () => void;
   onOpenProjects?: () => void;
+  onPrepareProjects?: () => void;
   onCloseProject?: () => void;
   onUndo?: () => void;
   onRedo?: () => void;
@@ -151,7 +153,9 @@ export function AppBar({
   confirmScaleDeletion = true,
   recoveredPlanStartupWorkspace = "scales",
   onExport,
+  onPrepareExport,
   onOpenProjects,
+  onPrepareProjects,
   onCloseProject,
   onUndo,
   onRedo,
@@ -227,6 +231,8 @@ export function AppBar({
               tooltip={exportShortcut ? `Export (${exportShortcut})` : undefined}
               tooltipPosition="bottom"
               onClick={onExport}
+              onPointerEnter={onPrepareExport}
+              onFocus={onPrepareExport}
             >
               Export
             </Button>
@@ -241,6 +247,8 @@ export function AppBar({
             tooltip={projectsShortcut ? `Projects (${projectsShortcut})` : undefined}
             tooltipPosition="bottom"
             onClick={onOpenProjects}
+            onPointerEnter={onPrepareProjects}
+            onFocus={onPrepareProjects}
           >
             Projects
             {savedProjectCount > 0 && (

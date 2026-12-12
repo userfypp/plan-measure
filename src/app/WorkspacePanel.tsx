@@ -14,6 +14,7 @@ export interface WorkspacePanelProps {
   takeoff: ReactNode;
   scales: ReactNode;
   details?: ReactNode;
+  onPrepareModules?: () => void;
 }
 
 const WorkspaceModulePane = memo(
@@ -29,7 +30,13 @@ const WorkspaceModulePane = memo(
     (previous.active === next.active && previous.children === next.children),
 );
 
-export function WorkspacePanel({ measurements, takeoff, scales, details }: WorkspacePanelProps) {
+export function WorkspacePanel({
+  measurements,
+  takeoff,
+  scales,
+  details,
+  onPrepareModules,
+}: WorkspacePanelProps) {
   const drawer = useWorkspaceDrawerPresentation();
   const { workspaceModule, measurementDetailsOpen, setWorkspaceModule } = useWorkspaceState();
   const activeLabel = workspaceModuleLabel(workspaceModule);
@@ -47,6 +54,8 @@ export function WorkspacePanel({ measurements, takeoff, scales, details }: Works
           triggerProps={{
             className: styles.switcher,
             "aria-label": `Workspace module: ${activeLabel}`,
+            onPointerEnter: onPrepareModules,
+            onFocus: onPrepareModules,
           }}
           label="Workspace modules"
           items={WORKSPACE_MODULES.map((module) => ({
