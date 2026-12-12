@@ -126,6 +126,11 @@
   background: var(--color-divider);
 }
 
+.cutoutShapeSelect {
+  width: auto;
+  padding: 0 var(--space-8);
+}
+
 .visuallyHidden {
   position: absolute;
   width: 1px;

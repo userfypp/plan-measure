@@ -13,7 +13,11 @@ import { countItemName } from "../../utils/countItems";
 import { getMeasuringCalibration } from "../../utils/calibration";
 import { normalizeRotation } from "../../utils/coordinates";
 import { formatMeasurement } from "../../utils/format";
-import { measurementPathSpecs, measurementTypeRequiresScale } from "../../utils/geometry";
+import {
+  isAreaMeasurementType,
+  measurementPathSpecs,
+  measurementTypeRequiresScale,
+} from "../../utils/geometry";
 import { measurementOutlinePoints } from "../../utils/quickShapesOutline";
 import {
   applyLabelOffset,
@@ -370,15 +374,29 @@ function drawMeasurementGeometry(
   }
   if (points.length < 2) return;
 
+  const cutoutOutlines =
+    isAreaMeasurementType(measurement.type) && measurement.cutouts?.length
+      ? measurement.cutouts.map((cutout) => ({
+          type: cutout.type,
+          ring: (cutout.type === "ellipse"
+            ? measurementOutlinePoints("ellipse", cutout.points, 0.01)
+            : cutout.points
+          ).map((point) => pdfPoint(viewport, point)),
+        }))
+      : [];
+
   if (measurement.type === "ellipse" || measurement.type === "cloud") {
     // One closed path with fill and border so the curved contour is not split into many short segments.
     const outline = measurementOutlinePoints(measurement.type, measurement.points, 0.01).map(
       (point) => pdfPoint(viewport, point),
     );
-    const path = outline
-      .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${-point.y}`)
-      .join(" ");
-    page.drawSvgPath(`${path} Z`, {
+    const path = cutoutOutlines.length
+      ? [
+          svgRingPath(orientRing(outline, true)),
+          ...cutoutOutlines.map((cutout) => svgRingPath(orientRing(cutout.ring, false))),
+        ].join(" ")
+      : svgRingPath(outline);
+    page.drawSvgPath(path, {
       x: 0,
       y: 0,
       color: pdfLib.rgb(fillColor.red, fillColor.green, fillColor.blue),
@@ -391,17 +409,12 @@ function drawMeasurementGeometry(
     return;
   }
 
-  const cutoutRings =
-    measurement.type === "polygon" && measurement.cutouts?.length
-      ? measurement.cutouts.map((ring) => ring.map((point) => pdfPoint(viewport, point)))
-      : [];
-
   if (measurementPathSpecs[measurement.type].closed && points.length >= 3) {
     // pdf-lib fills SVG paths with the nonzero winding rule, so orient cutouts opposite to the outer ring.
-    const path = cutoutRings.length
+    const path = cutoutOutlines.length
       ? [
           svgRingPath(orientRing(points, true)),
-          ...cutoutRings.map((ring) => svgRingPath(orientRing(ring, false))),
+          ...cutoutOutlines.map((cutout) => svgRingPath(orientRing(cutout.ring, false))),
         ].join(" ")
       : svgRingPath(points);
     page.drawSvgPath(path, {
@@ -427,7 +440,20 @@ function drawMeasurementGeometry(
 
   if (measurementPathSpecs[measurement.type].closed) {
     drawClosedSegments(points);
-    for (const cutout of cutoutRings) drawClosedSegments(cutout);
+    for (const cutout of cutoutOutlines) {
+      if (cutout.type === "ellipse") {
+        page.drawSvgPath(svgRingPath(cutout.ring), {
+          x: 0,
+          y: 0,
+          borderColor: stroke,
+          borderWidth: MEASUREMENT_STROKE_PDF_PT * logicalUnitScale(viewport),
+          borderOpacity: strokeColor.alpha,
+          borderLineCap: pdfLib.LineCapStyle.Round,
+        });
+      } else {
+        drawClosedSegments(cutout.ring);
+      }
+    }
   } else {
     for (let index = 0; index < points.length - 1; index += 1) {
       page.drawLine({

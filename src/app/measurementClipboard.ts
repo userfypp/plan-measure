@@ -4,7 +4,11 @@ import type { LogicalPageBounds, Measurement, PageState } from "../types/domain"
 import { getMeasurementCalibration } from "../utils/calibration";
 import { duplicateOffsetPx } from "../utils/appPreferences";
 import { isPointInPage } from "../utils/coordinates";
-import { hasValidMeasurementPoints, measurementTypeRequiresScale } from "../utils/geometry";
+import {
+  hasValidMeasurementPoints,
+  isAreaMeasurementType,
+  measurementTypeRequiresScale,
+} from "../utils/geometry";
 
 export const MEASUREMENT_DUPLICATE_OFFSET_SCREEN_PX = 12;
 
@@ -141,11 +145,17 @@ export function pasteMeasurementsClipboard({
         : {
             ...measurement,
             points: measurement.points.map((point) => ({ x: point.x + delta, y: point.y + delta })),
-            ...(measurement.type === "polygon" && measurement.cutouts?.length
+            ...(measurement.type !== "count" &&
+            isAreaMeasurementType(measurement.type) &&
+            measurement.cutouts?.length
               ? {
-                  cutouts: measurement.cutouts.map((ring) =>
-                    ring.map((point) => ({ x: point.x + delta, y: point.y + delta })),
-                  ),
+                  cutouts: measurement.cutouts.map((cutout) => ({
+                    type: cutout.type,
+                    points: cutout.points.map((point) => ({
+                      x: point.x + delta,
+                      y: point.y + delta,
+                    })),
+                  })),
                 }
               : {}),
           },

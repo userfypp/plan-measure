@@ -5,6 +5,7 @@ import {
   type CalibrationReferenceEdit,
 } from "./calibrationReferenceEdit";
 import { getAppPreferences } from "../utils/appPreferences";
+import { isAreaMeasurementType } from "../utils/geometry";
 import type { DrawingDraft, Measurement, PageCalibration, Point, Tool } from "../types/domain";
 
 export type WorkspaceModule = "measurements" | "takeoff" | "scales";
@@ -203,8 +204,15 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       const measurements = sources.map((measurement) => ({
         ...measurement,
         points: measurement.points.map((point) => ({ ...point })),
-        ...(measurement.type === "polygon" && measurement.cutouts?.length
-          ? { cutouts: measurement.cutouts.map((ring) => ring.map((point) => ({ ...point }))) }
+        ...(measurement.type !== "count" &&
+        isAreaMeasurementType(measurement.type) &&
+        measurement.cutouts?.length
+          ? {
+              cutouts: measurement.cutouts.map((cutout) => ({
+                type: cutout.type,
+                points: cutout.points.map((point) => ({ ...point })),
+              })),
+            }
           : {}),
         classificationValueIds: [...measurement.classificationValueIds],
       }));

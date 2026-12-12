@@ -11,6 +11,7 @@ import {
 import { getAppPreferences, subscribeAppPreferences } from "../utils/appPreferences";
 import { useAppState } from "./state";
 import type {
+  AreaCutout,
   CalibrationReferenceKey,
   ClassificationValueDerivation,
   ClassificationValuePrice,
@@ -27,8 +28,9 @@ import type {
 } from "../types/domain";
 import { isCloudColor, resolveCloudColor } from "../utils/cloudColors";
 import {
+  hasValidAreaCutouts,
   hasValidMeasurementPoints,
-  hasValidPolygonCutouts,
+  isAreaMeasurementType,
   measurementPathSpecs,
 } from "../utils/geometry";
 import {
@@ -121,13 +123,13 @@ export interface UpdateMeasurementCommand {
   pageNumber: number;
   id: string;
   points: Point[];
-  cutouts?: Point[][];
+  cutouts?: AreaCutout[];
 }
 
 export interface SetPolygonCutoutsCommand {
   pageNumber: number;
   id: string;
-  cutouts: Point[][];
+  cutouts: AreaCutout[];
 }
 
 export interface MoveCountItemCommand {
@@ -240,11 +242,14 @@ function pointsEqual(left: readonly Point[], right: readonly Point[]): boolean {
 }
 
 const clonePoints = (points: readonly Point[]): Point[] => points.map((p) => ({ x: p.x, y: p.y }));
-const cloneCutouts = (cutouts: readonly (readonly Point[])[]): Point[][] =>
-  cutouts.map(clonePoints);
-const cutoutsEqual = (left?: readonly Point[][], right?: readonly Point[][]): boolean =>
+const cloneCutouts = (cutouts: readonly AreaCutout[]): AreaCutout[] =>
+  cutouts.map((cutout) => ({ type: cutout.type, points: clonePoints(cutout.points) }));
+const cutoutsEqual = (left?: readonly AreaCutout[], right?: readonly AreaCutout[]): boolean =>
   (left?.length ?? 0) === (right?.length ?? 0) &&
-  (left ?? []).every((ring, index) => pointsEqual(ring, right![index]!));
+  (left ?? []).every(
+    (cutout, index) =>
+      cutout.type === right![index]?.type && pointsEqual(cutout.points, right![index]!.points),
+  );
 
 function createPageState(pageNumber: number): PageState {
   return {
@@ -275,7 +280,7 @@ export function createEmptySession(
     pages[pageNumber] = createPageState(pageNumber);
   }
   return {
-    schemaVersion: 19,
+    schemaVersion: 20,
     pdf,
     pageCount,
     currentPage: 1,
@@ -689,12 +694,16 @@ export function sessionReducer(
         action.commands.some((command) => {
           const measurement = page.measurements.find((candidate) => candidate.id === command.id);
           const nextCutouts =
-            measurement?.type === "polygon" ? (command.cutouts ?? measurement.cutouts) : undefined;
+            measurement && measurement.type !== "count" && isAreaMeasurementType(measurement.type)
+              ? (command.cutouts ?? measurement.cutouts)
+              : undefined;
           return (
             command.pageNumber !== pageNumber ||
             !measurement ||
             !hasValidMeasurementPoints(measurement.type, command.points) ||
-            (measurement.type === "polygon" && !hasValidPolygonCutouts(command.points, nextCutouts))
+            (measurement.type !== "count" &&
+              isAreaMeasurementType(measurement.type) &&
+              !hasValidAreaCutouts(measurement.type, command.points, nextCutouts))
           );
         })
       )
@@ -708,13 +717,17 @@ export function sessionReducer(
         const unchanged =
           pointsEqual(points, measurement.points) &&
           (update.cutouts === undefined ||
-            (measurement.type === "polygon" && cutoutsEqual(measurement.cutouts, update.cutouts)));
+            (measurement.type !== "count" &&
+              isAreaMeasurementType(measurement.type) &&
+              cutoutsEqual(measurement.cutouts, update.cutouts)));
         if (unchanged) return measurement;
         changed = true;
         return {
           ...measurement,
           points: clonePoints(points),
-          ...(measurement.type === "polygon" && update.cutouts
+          ...(measurement.type !== "count" &&
+          isAreaMeasurementType(measurement.type) &&
+          update.cutouts
             ? { cutouts: cloneCutouts(update.cutouts) }
             : {}),
         };
@@ -760,8 +773,9 @@ export function sessionReducer(
         !id.trim() ||
         duplicateId ||
         !hasValidMeasurementPoints(measurement.type, measurement.points) ||
-        (measurement.type === "polygon" &&
-          !hasValidPolygonCutouts(measurement.points, measurement.cutouts))
+        (measurement.type !== "count" &&
+          isAreaMeasurementType(measurement.type) &&
+          !hasValidAreaCutouts(measurement.type, measurement.points, measurement.cutouts))
       ) {
         return {
           ...state,
@@ -781,7 +795,9 @@ export function sessionReducer(
               ? { type: "count" as const, calibrationId: null }
               : { type: measurement.type, calibrationId: calibration?.id ?? null }),
             points: clonePoints(measurement.points),
-            ...(measurement.type === "polygon" && measurement.cutouts?.length
+            ...(measurement.type !== "count" &&
+            isAreaMeasurementType(measurement.type) &&
+            measurement.cutouts?.length
               ? { cutouts: cloneCutouts(measurement.cutouts) }
               : {}),
             classificationValueIds: measurement.classificationValueIds.filter((id) =>
@@ -802,14 +818,20 @@ export function sessionReducer(
         (item) => item.id === id,
       );
       const nextCutouts =
-        measurement?.type === "polygon" ? (cutouts ?? measurement.cutouts) : undefined;
+        measurement && measurement.type !== "count" && isAreaMeasurementType(measurement.type)
+          ? (cutouts ?? measurement.cutouts)
+          : undefined;
       if (
         !measurement ||
         !hasValidMeasurementPoints(measurement.type, points) ||
-        (measurement.type === "polygon" && !hasValidPolygonCutouts(points, nextCutouts)) ||
+        (measurement.type !== "count" &&
+          isAreaMeasurementType(measurement.type) &&
+          !hasValidAreaCutouts(measurement.type, points, nextCutouts)) ||
         (pointsEqual(points, measurement.points) &&
           (cutouts === undefined ||
-            (measurement.type === "polygon" && cutoutsEqual(measurement.cutouts, cutouts))))
+            (measurement.type !== "count" &&
+              isAreaMeasurementType(measurement.type) &&
+              cutoutsEqual(measurement.cutouts, cutouts))))
       )
         return state;
       const session = updatePageState(state.session, pageNumber, (page) => ({
@@ -819,7 +841,9 @@ export function sessionReducer(
             ? {
                 ...item,
                 points,
-                ...(item.type === "polygon" && cutouts ? { cutouts: cloneCutouts(cutouts) } : {}),
+                ...(item.type !== "count" && isAreaMeasurementType(item.type) && cutouts
+                  ? { cutouts: cloneCutouts(cutouts) }
+                  : {}),
               }
             : item,
         ),
@@ -831,22 +855,26 @@ export function sessionReducer(
       const measurement = state.session.pages[action.pageNumber]?.measurements.find(
         (item) => item.id === action.id,
       );
-      if (measurement?.type !== "polygon") {
-        return { ...state, error: "The selected polygon is no longer available." };
+      if (
+        !measurement ||
+        measurement.type === "count" ||
+        !isAreaMeasurementType(measurement.type)
+      ) {
+        return { ...state, error: "The selected area measurement is no longer available." };
       }
       const next = action.cutouts.length > 0 ? cloneCutouts(action.cutouts) : undefined;
-      if (!hasValidPolygonCutouts(measurement.points, next)) {
+      if (!hasValidAreaCutouts(measurement.type, measurement.points, next)) {
         return {
           ...state,
-          error:
-            "Cutouts must stay inside the polygon without crossing its edges or other cutouts.",
+          error: "Cutouts must stay inside the area without crossing its edges or other cutouts.",
         };
       }
       if (cutoutsEqual(measurement.cutouts, next)) return { ...state, error: null };
       const session = updatePageState(state.session, action.pageNumber, (page) => ({
         ...page,
         measurements: page.measurements.map((item) => {
-          if (item.id !== action.id || item.type !== "polygon") return item;
+          if (item.id !== action.id || item.type === "count" || !isAreaMeasurementType(item.type))
+            return item;
           const updated = { ...item };
           if (next) updated.cutouts = next;
           else delete updated.cutouts;

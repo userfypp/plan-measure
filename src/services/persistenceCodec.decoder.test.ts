@@ -365,7 +365,7 @@ describe("the oldest saved schemas", () => {
     const session = deserializeSession(JSON.stringify(raw()));
     const page = session.pages[1]!;
 
-    expect(session).toMatchObject({ schemaVersion: 19, pdf: header.pdf, pageCount: 1 });
+    expect(session).toMatchObject({ schemaVersion: 20, pdf: header.pdf, pageCount: 1 });
     expect(page.calibrations).toStrictEqual([
       {
         id: calibrationId,
@@ -732,14 +732,14 @@ describe("the saved currency and classification rates", () => {
     raw.settings.currency = "X";
     raw.classificationRates = [1, "junk"];
     const migrated = deserializeSession(JSON.stringify(raw));
-    expect(migrated.schemaVersion).toBe(19);
+    expect(migrated.schemaVersion).toBe(20);
     expect(migrated.settings.currency).toBeNull();
     expect(migrated.classificationRates).toStrictEqual([]);
   });
 
   it("does not open a newer schema", () => {
     const raw = JSON.parse(serializeSession(ratesSession())) as Json;
-    raw.schemaVersion = 20;
+    raw.schemaVersion = 21;
     expect(() => deserializeSession(JSON.stringify(raw))).toThrow(
       "The saved session uses an unsupported schema.",
     );
@@ -777,8 +777,26 @@ describe("the saved currency and classification rates", () => {
     }
   });
 
-  it("round-trips V19 polygon cutouts and rejects invalid or V18 cutouts", () => {
+  it("round-trips V20 typed cutouts, migrates V19 polygon cutouts, and rejects invalid cutouts", () => {
     const session = ratesSession();
+    const polygonCutout = {
+      type: "polygon" as const,
+      points: [
+        { x: 20, y: 20 },
+        { x: 40, y: 20 },
+        { x: 40, y: 40 },
+        { x: 20, y: 40 },
+      ],
+    };
+    const ellipseCutout = {
+      type: "ellipse" as const,
+      points: [
+        { x: 55, y: 55 },
+        { x: 85, y: 55 },
+        { x: 85, y: 85 },
+        { x: 55, y: 85 },
+      ],
+    };
     const polygon = {
       id: "poly-cutout",
       name: "Floor",
@@ -790,27 +808,66 @@ describe("the saved currency and classification rates", () => {
         { x: 100, y: 100 },
         { x: 0, y: 100 },
       ],
+      cutouts: [polygonCutout, ellipseCutout],
+      classificationValueIds: [],
+      visible: true,
+    };
+    const ellipse = {
+      id: "ellipse-cutout",
+      name: "Plinth",
+      type: "ellipse" as const,
+      calibrationId: session.pages[1]!.calibrations[0]!.id,
+      points: [
+        { x: 120, y: 0 },
+        { x: 220, y: 0 },
+        { x: 220, y: 100 },
+        { x: 120, y: 100 },
+      ],
       cutouts: [
-        [
-          { x: 20, y: 20 },
-          { x: 40, y: 20 },
-          { x: 40, y: 40 },
-          { x: 20, y: 40 },
-        ],
+        {
+          type: "rectangle" as const,
+          points: [
+            { x: 155, y: 35 },
+            { x: 185, y: 35 },
+            { x: 185, y: 65 },
+            { x: 155, y: 65 },
+          ],
+        },
       ],
       classificationValueIds: [],
       visible: true,
     };
-    session.pages[1]!.measurements.push(polygon);
+    session.pages[1]!.measurements.push(polygon, ellipse);
     const decoded = deserializeSession(serializeSession(session));
-    expect(decoded.schemaVersion).toBe(19);
+    expect(decoded.schemaVersion).toBe(20);
     const decodedPoly = decoded.pages[1]!.measurements.find((m) => m.id === "poly-cutout");
     expect(
       decodedPoly && decodedPoly.type === "polygon" ? decodedPoly.cutouts : null,
     ).toStrictEqual(polygon.cutouts);
+    const decodedEllipse = decoded.pages[1]!.measurements.find((m) => m.id === "ellipse-cutout");
+    expect(
+      decodedEllipse && decodedEllipse.type === "ellipse" ? decodedEllipse.cutouts : null,
+    ).toStrictEqual(ellipse.cutouts);
+
+    // V19 legacy polygon Point[][] cutouts migrate to V20 typed polygon cutouts
+    const v19 = JSON.parse(serializeSession(session)) as Json;
+    v19.schemaVersion = 19;
+    v19.pages["1"].measurements = v19.pages["1"].measurements.filter(
+      (m: { id: string }) => m.id !== "ellipse-cutout",
+    );
+    const v19Poly = v19.pages["1"].measurements.find((m: { id: string }) => m.id === "poly-cutout");
+    v19Poly.cutouts = [polygonCutout.points];
+    const migratedV19 = deserializeSession(JSON.stringify(v19));
+    expect(migratedV19.schemaVersion).toBe(20);
+    const migratedPoly = migratedV19.pages[1]!.measurements.find((m) => m.id === "poly-cutout");
+    expect(
+      migratedPoly && migratedPoly.type === "polygon" ? migratedPoly.cutouts : null,
+    ).toStrictEqual([polygonCutout]);
 
     const base = JSON.parse(serializeSession(session)) as Json;
-    const polyIndex = base.pages["1"].measurements.length - 1;
+    const polyIndex = base.pages["1"].measurements.findIndex(
+      (m: { id: string }) => m.id === "poly-cutout",
+    );
     for (const mutate of [
       (raw: Json) => {
         raw.schemaVersion = 18;
@@ -820,11 +877,14 @@ describe("the saved currency and classification rates", () => {
       },
       (raw: Json) => {
         raw.pages["1"].measurements[polyIndex].cutouts = [
-          [
-            { x: 80, y: 80 },
-            { x: 120, y: 80 },
-            { x: 120, y: 120 },
-          ],
+          {
+            type: "polygon",
+            points: [
+              { x: 80, y: 80 },
+              { x: 120, y: 80 },
+              { x: 120, y: 120 },
+            ],
+          },
         ];
       },
       (raw: Json) => {
@@ -879,7 +939,7 @@ describe("the V5 to V10 validation branches", () => {
         raw.schemaVersion = 8;
       }),
     );
-    expect(decoded.schemaVersion).toBe(19);
+    expect(decoded.schemaVersion).toBe(20);
     expect(decoded.settings.measurementDecimalPlaces).toBe(2);
   });
 

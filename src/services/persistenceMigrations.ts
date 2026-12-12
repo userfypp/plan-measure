@@ -1,5 +1,7 @@
 import type {
+  AreaCutout,
   PageState,
+  Point,
   SessionV1,
   SessionV2,
   SessionV3,
@@ -19,8 +21,10 @@ import type {
   SessionV17,
   SessionV18,
   SessionV19,
+  SessionV20,
 } from "../types/domain";
 import { canonicalRates } from "../utils/classificationRates";
+import { isAreaMeasurementType } from "../utils/geometry";
 import { isValidCustomPageLabel } from "../utils/pageLabels";
 import { pickDefaultMeasurementFilters } from "../features/measurements/defaultMeasurementFilters";
 
@@ -84,6 +88,35 @@ export function migrateSessionV17(session: SessionV17): SessionV18 {
 
 export function migrateSessionV18(session: SessionV18): SessionV19 {
   return { ...session, schemaVersion: 19 };
+}
+
+export function migrateSessionV19(session: SessionV19): SessionV20 {
+  const pages: Record<number, PageState> = {};
+  for (let pageNumber = 1; pageNumber <= session.pageCount; pageNumber += 1) {
+    const page = session.pages[pageNumber]!;
+    pages[pageNumber] = {
+      ...page,
+      measurements: page.measurements.map((measurement) => {
+        if (measurement.type === "count" || !measurement.cutouts?.length) return measurement;
+        const rawCutouts = measurement.cutouts as ReadonlyArray<AreaCutout | Point[]>;
+        return {
+          ...measurement,
+          cutouts: rawCutouts.map((entry) =>
+            Array.isArray(entry)
+              ? {
+                  type: "polygon" as const,
+                  points: entry.map((point) => ({ x: point.x, y: point.y })),
+                }
+              : {
+                  type: entry.type,
+                  points: entry.points.map((point) => ({ x: point.x, y: point.y })),
+                },
+          ),
+        };
+      }),
+    };
+  }
+  return { ...session, schemaVersion: 20, pages };
 }
 
 export function migrateSessionV11(session: SessionV11): SessionV12 {
@@ -301,11 +334,18 @@ export function canonicalizeSessionV10(session: SessionV10 | SessionV12 | Sessio
         ...(measurement.type === "count" || measurement.color === undefined
           ? {}
           : { color: measurement.color }),
-        ...(measurement.type === "polygon" && measurement.cutouts?.length
+        ...(measurement.type !== "count" &&
+        isAreaMeasurementType(measurement.type) &&
+        measurement.cutouts?.length
           ? {
-              cutouts: measurement.cutouts.map((ring) =>
-                ring.map((point) => ({ x: point.x, y: point.y })),
-              ),
+              cutouts: (measurement.cutouts as ReadonlyArray<AreaCutout | Point[]>).map((entry) =>
+                Array.isArray(entry)
+                  ? entry.map((point) => ({ x: point.x, y: point.y }))
+                  : {
+                      type: entry.type,
+                      points: entry.points.map((point) => ({ x: point.x, y: point.y })),
+                    },
+              ) as AreaCutout[],
             }
           : {}),
         ...(measurement.labelOffset
@@ -447,6 +487,10 @@ export function canonicalizeSessionV18(session: SessionV18): SessionV18 {
 
 export function canonicalizeSessionV19(session: SessionV19): SessionV19 {
   return { ...canonicalizeSessionV18({ ...session, schemaVersion: 18 }), schemaVersion: 19 };
+}
+
+export function canonicalizeSessionV20(session: SessionV20): SessionV20 {
+  return { ...canonicalizeSessionV19({ ...session, schemaVersion: 19 }), schemaVersion: 20 };
 }
 
 export function migrateAndCanonicalizeSessionV9(session: SessionV9): SessionV11 {

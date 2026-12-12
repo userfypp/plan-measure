@@ -1,4 +1,6 @@
 import type {
+  AreaCutout,
+  AreaMeasurementType,
   Calibration,
   Measurement,
   MeasurementType,
@@ -6,7 +8,16 @@ import type {
   Point,
   PolygonMeasurement,
 } from "../types/domain";
-import { ellipseResultsMm, isAxisAlignedBoxRing } from "./quickShapesCore";
+import {
+  ellipseParams,
+  ellipseResultsMm,
+  isAxisAlignedBoxRing,
+  type EllipseParams,
+} from "./quickShapesCore";
+
+export function isAreaMeasurementType(type: unknown): type is AreaMeasurementType {
+  return type === "polygon" || type === "rectangle" || type === "ellipse";
+}
 
 export interface MeasurementPathSpec {
   label: string;
@@ -782,23 +793,175 @@ function ringsIntersect(a: readonly Point[], b: readonly Point[]): boolean {
   return false;
 }
 
+const ELLIPSE_TOL = 1e-9;
+
+function ellipseNormSq(point: Point, ellipse: EllipseParams): number {
+  const u = (point.x - ellipse.cx) / ellipse.rx;
+  const v = (point.y - ellipse.cy) / ellipse.ry;
+  return u * u + v * v;
+}
+
+function isPointStrictlyInsideEllipse(point: Point, ellipse: EllipseParams): boolean {
+  return ellipseNormSq(point, ellipse) < 1 - ELLIPSE_TOL;
+}
+
+function segmentIntersectsEllipse(a: Point, b: Point, ellipse: EllipseParams): boolean {
+  const u1 = (a.x - ellipse.cx) / ellipse.rx;
+  const v1 = (a.y - ellipse.cy) / ellipse.ry;
+  const u2 = (b.x - ellipse.cx) / ellipse.rx;
+  const v2 = (b.y - ellipse.cy) / ellipse.ry;
+  const du = u2 - u1;
+  const dv = v2 - v1;
+  const A = du * du + dv * dv;
+  const C = u1 * u1 + v1 * v1 - 1;
+  if (A === 0) return Math.abs(C) <= ELLIPSE_TOL;
+  const B = 2 * (u1 * du + v1 * dv);
+  const D = B * B - 4 * A * C;
+  if (D < -ELLIPSE_TOL) return false;
+  const sqrtD = Math.sqrt(Math.max(0, D));
+  const t1 = (-B - sqrtD) / (2 * A);
+  const t2 = (-B + sqrtD) / (2 * A);
+  return (
+    (t1 >= -ELLIPSE_TOL && t1 <= 1 + ELLIPSE_TOL) || (t2 >= -ELLIPSE_TOL && t2 <= 1 + ELLIPSE_TOL)
+  );
+}
+
+function ringIntersectsEllipse(ring: readonly Point[], ellipse: EllipseParams): boolean {
+  for (let i = 0; i < ring.length; i += 1) {
+    if (segmentIntersectsEllipse(ring[i]!, ring[(i + 1) % ring.length]!, ellipse)) return true;
+  }
+  return false;
+}
+
+const GOLDEN_RATIO = (Math.sqrt(5) - 1) / 2;
+
+function ellipseExtremaInOther(
+  source: EllipseParams,
+  target: EllipseParams,
+): { minQ: number; maxQ: number } {
+  const evalQ = (theta: number) => {
+    const u = (source.cx + source.rx * Math.cos(theta) - target.cx) / target.rx;
+    const v = (source.cy + source.ry * Math.sin(theta) - target.cy) / target.ry;
+    return u * u + v * v;
+  };
+  const samples = 64;
+  const step = (Math.PI * 2) / samples;
+  let minQ = Infinity;
+  let maxQ = -Infinity;
+  let minAngle = 0;
+  let maxAngle = 0;
+  for (let i = 0; i < samples; i += 1) {
+    const angle = i * step;
+    const q = evalQ(angle);
+    if (q < minQ) {
+      minQ = q;
+      minAngle = angle;
+    }
+    if (q > maxQ) {
+      maxQ = q;
+      maxAngle = angle;
+    }
+  }
+  const refine = (center: number, minimize: boolean) => {
+    let lo = center - step;
+    let hi = center + step;
+    for (let i = 0; i < 18; i += 1) {
+      const m1 = hi - GOLDEN_RATIO * (hi - lo);
+      const m2 = lo + GOLDEN_RATIO * (hi - lo);
+      if (minimize ? evalQ(m1) < evalQ(m2) : evalQ(m1) > evalQ(m2)) hi = m2;
+      else lo = m1;
+    }
+    return evalQ((lo + hi) / 2);
+  };
+  return {
+    minQ: Math.min(minQ, refine(minAngle, true)),
+    maxQ: Math.max(maxQ, refine(maxAngle, false)),
+  };
+}
+
+function areaBoundariesIntersect(a: AreaCutout, b: AreaCutout): boolean {
+  if (a.type === "ellipse" && b.type === "ellipse") {
+    const ea = ellipseParams(a.points);
+    const eb = ellipseParams(b.points);
+    const ab = ellipseExtremaInOther(ea, eb);
+    if (ab.minQ <= 1 + ELLIPSE_TOL && ab.maxQ >= 1 - ELLIPSE_TOL) return true;
+    const ba = ellipseExtremaInOther(eb, ea);
+    return ba.minQ <= 1 + ELLIPSE_TOL && ba.maxQ >= 1 - ELLIPSE_TOL;
+  }
+  if (a.type === "ellipse") return ringIntersectsEllipse(b.points, ellipseParams(a.points));
+  if (b.type === "ellipse") return ringIntersectsEllipse(a.points, ellipseParams(b.points));
+  return ringsIntersect(a.points, b.points);
+}
+
+function areaRepresentativePoint(area: AreaCutout): Point {
+  if (area.type === "ellipse") {
+    const { cx, cy } = ellipseParams(area.points);
+    return { x: cx, y: cy };
+  }
+  return area.points[0]!;
+}
+
+function isPointStrictlyInsideArea(point: Point, area: AreaCutout): boolean {
+  return area.type === "ellipse"
+    ? isPointStrictlyInsideEllipse(point, ellipseParams(area.points))
+    : isPointStrictlyInsidePolygon(point, area.points);
+}
+
+function isAreaStrictlyInsideArea(inner: AreaCutout, outer: AreaCutout): boolean {
+  if (inner.type === "ellipse" && outer.type === "ellipse") {
+    const { maxQ } = ellipseExtremaInOther(
+      ellipseParams(inner.points),
+      ellipseParams(outer.points),
+    );
+    return maxQ < 1 - ELLIPSE_TOL;
+  }
+  if (areaBoundariesIntersect(inner, outer)) return false;
+  if (inner.type !== "ellipse") {
+    return inner.points.every((point) => isPointStrictlyInsideArea(point, outer));
+  }
+  return isPointStrictlyInsideArea(areaRepresentativePoint(inner), outer);
+}
+
+export function isValidAreaCutout(
+  outerType: AreaMeasurementType,
+  outerPoints: readonly Point[],
+  cutout: AreaCutout,
+  existingCutouts: readonly AreaCutout[] = [],
+): boolean {
+  if (!hasValidMeasurementPoints(cutout.type, cutout.points)) return false;
+  const outer: AreaCutout = { type: outerType, points: outerPoints as Point[] };
+  if (!isAreaStrictlyInsideArea(cutout, outer)) return false;
+  return existingCutouts.every(
+    (other) =>
+      !areaBoundariesIntersect(cutout, other) &&
+      !isPointStrictlyInsideArea(areaRepresentativePoint(cutout), other) &&
+      !isPointStrictlyInsideArea(areaRepresentativePoint(other), cutout),
+  );
+}
+
+export function hasValidAreaCutouts(
+  outerType: AreaMeasurementType,
+  outerPoints: readonly Point[],
+  cutouts: readonly AreaCutout[] | undefined,
+): boolean {
+  if (!cutouts) return true;
+  if (cutouts.length === 0) return false;
+  for (let i = 0; i < cutouts.length; i += 1) {
+    if (!isValidAreaCutout(outerType, outerPoints, cutouts[i]!, cutouts.slice(0, i))) return false;
+  }
+  return true;
+}
+
 export function isValidPolygonCutout(
   outer: readonly Point[],
   cutout: readonly Point[],
   existingCutouts: readonly (readonly Point[])[] = [],
 ): boolean {
-  if (
-    !hasValidMeasurementPoints("polygon", cutout as Point[]) ||
-    !cutout.every((point) => isPointStrictlyInsidePolygon(point, outer)) ||
-    ringsIntersect(cutout, outer)
-  ) {
-    return false;
-  }
-  return existingCutouts.every(
-    (other) =>
-      !ringsIntersect(cutout, other) &&
-      !isPointStrictlyInsidePolygon(cutout[0]!, other) &&
-      !isPointStrictlyInsidePolygon(other[0]!, cutout),
+  return isValidAreaCutout(
+    "polygon",
+    outer,
+    { type: "polygon", points: cutout as Point[] },
+    existingCutouts.map((points) => ({ type: "polygon", points: points as Point[] })),
   );
 }
 
@@ -807,21 +970,53 @@ export function hasValidPolygonCutouts(
   cutouts: readonly (readonly Point[])[] | undefined,
 ): boolean {
   if (!cutouts) return true;
-  if (cutouts.length === 0) return false;
-  for (let i = 0; i < cutouts.length; i += 1) {
-    if (!isValidPolygonCutout(outer, cutouts[i]!, cutouts.slice(0, i))) return false;
+  return hasValidAreaCutouts(
+    "polygon",
+    outer,
+    cutouts.map((points) => ({ type: "polygon", points: points as Point[] })),
+  );
+}
+
+export function cutoutResultsMm(
+  cutout: AreaCutout,
+  calibration: Calibration | PageCalibration,
+): { perimeterMm: number; areaMm2: number } {
+  return cutout.type === "ellipse"
+    ? ellipseResultsMm(cutout.points, calibration)
+    : polygonResultsMm({ points: cutout.points }, calibration);
+}
+
+function applyCutoutsToAreaResults(
+  base: { perimeterMm: number; areaMm2: number },
+  cutouts: readonly (AreaCutout | readonly Point[])[] | undefined,
+  calibration: Calibration | PageCalibration,
+): { perimeterMm: number; areaMm2: number } {
+  if (!cutouts?.length) return base;
+  let { perimeterMm, areaMm2 } = base;
+  for (const cutout of cutouts) {
+    const hole = Array.isArray(cutout)
+      ? polygonResultsMm({ points: cutout as Point[] }, calibration)
+      : cutoutResultsMm(cutout as AreaCutout, calibration);
+    perimeterMm += hole.perimeterMm;
+    areaMm2 -= hole.areaMm2;
   }
-  return true;
+  areaMm2 = Math.max(0, areaMm2);
+  if (!Number.isFinite(perimeterMm) || !Number.isFinite(areaMm2)) {
+    throw new RangeError("Measurement result must be finite.");
+  }
+  return { perimeterMm, areaMm2 };
 }
 
 export function polygonResultsMm(
-  measurement: Pick<PolygonMeasurement, "points"> & { cutouts?: readonly Point[][] },
+  measurement: Pick<PolygonMeasurement, "points"> & {
+    cutouts?: readonly (AreaCutout | readonly Point[])[];
+  },
   calibration: Calibration | PageCalibration,
 ): { perimeterMm: number; areaMm2: number } {
   const scaleX = calibrationScaleX(calibration);
   const scaleY = calibrationScaleY(calibration);
   const points = measurement.points;
-  let perimeterMm = pathLengthMm(points, calibration, true);
+  const perimeterMm = pathLengthMm(points, calibration, true);
   const pageArea = polygonAreaPageUnitsSquared(points);
   let areaMm2 = pageArea * scaleX * scaleY;
   if (!Number.isFinite(areaMm2)) {
@@ -859,25 +1054,13 @@ export function polygonResultsMm(
     }
   }
   if (!Number.isFinite(areaMm2)) throw new RangeError("Measurement result must be finite.");
-  if (measurement.cutouts?.length) {
-    for (const cutout of measurement.cutouts) {
-      const hole = polygonResultsMm({ points: cutout }, calibration);
-      perimeterMm += hole.perimeterMm;
-      areaMm2 -= hole.areaMm2;
-    }
-    areaMm2 = Math.max(0, areaMm2);
-    if (!Number.isFinite(perimeterMm) || !Number.isFinite(areaMm2)) {
-      throw new RangeError("Measurement result must be finite.");
-    }
-  }
-  return {
-    perimeterMm,
-    areaMm2,
-  };
+  return applyCutoutsToAreaResults({ perimeterMm, areaMm2 }, measurement.cutouts, calibration);
 }
 
 export function measurementResultsMm(
-  measurement: Pick<Measurement, "type" | "points"> & { cutouts?: readonly Point[][] },
+  measurement: Pick<Measurement, "type" | "points"> & {
+    cutouts?: readonly (AreaCutout | readonly Point[])[];
+  },
   calibration: Calibration | PageCalibration | null,
 ): { lengthMm: number | null; perimeterMm: number | null; areaMm2: number | null } {
   if (measurement.type === "count") {
@@ -890,7 +1073,11 @@ export function measurementResultsMm(
   if (!calibration) throw new RangeError("Measurement requires a calibration.");
   const spec = measurementPathSpecs[measurement.type];
   if (measurement.type === "ellipse") {
-    const ellipse = ellipseResultsMm(measurement.points, calibration);
+    const ellipse = applyCutoutsToAreaResults(
+      ellipseResultsMm(measurement.points, calibration),
+      measurement.cutouts,
+      calibration,
+    );
     return { lengthMm: null, perimeterMm: ellipse.perimeterMm, areaMm2: ellipse.areaMm2 };
   }
   if (!spec.closed) {

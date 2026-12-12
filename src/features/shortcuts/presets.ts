@@ -72,6 +72,7 @@ const DUPLICATE_RENAME_AND_APP: PartialBindings = {
 const KEYBOARD_FIRST = preset({
   ...DEFAULT_BINDINGS,
   "tool.calibrate": ["B"],
+  "area.subtract": ["X"],
   "measurement.toggleDetails": ["D"],
   "measurement.toggleVisibility": ["Mod+Shift+H"],
   "workspace.next": ["Alt+PageDown"],

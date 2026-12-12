@@ -1445,4 +1445,106 @@ describe("selection shortcuts", () => {
       expect(trigger().hasAttribute("aria-keyshortcuts")).toBe(false);
     });
   });
+
+  describe("area cutouts in the context bar", () => {
+    it("starts Subtract area as a normal button with S and Shift+shape shortcuts, and shows active state plus shape selector while active", () => {
+      const startCutout = vi.fn();
+      const switchShape = vi.fn();
+      const exitDrawing = vi.fn();
+      for (const type of ["polygon", "rectangle", "ellipse"] as const) {
+        renderToolbar(
+          props({
+            selectedMeasurementId: `${type}-1`,
+            selectedMeasurementName: `Area ${type}`,
+            selectedMeasurements: [
+              {
+                id: `${type}-1`,
+                name: `Area ${type}`,
+                type,
+                points: [
+                  { x: 0, y: 0 },
+                  { x: 100, y: 0 },
+                  { x: 100, y: 100 },
+                  { x: 0, y: 100 },
+                ],
+                calibrationId: "scale",
+                visible: true,
+                classificationValueIds: [],
+              },
+            ],
+            onStartPolygonCutout: startCutout,
+            onSwitchCutoutShape: switchShape,
+            onExitDrawingTool: exitDrawing,
+          }),
+        );
+        act(() => workspace!.selectMeasurement(`${type}-1`));
+        const subtractBtn = buttonByLabel("Subtract area");
+        expect(subtractBtn.getAttribute("aria-haspopup")).toBeNull();
+        expect(tooltipOf(subtractBtn)).toBe("Subtract area (S)");
+        act(() => subtractBtn.click());
+        expect(startCutout).toHaveBeenLastCalledWith();
+      }
+
+      // Contextual shortcuts while an area measurement is selected: S, Shift+P, Shift+R, Shift+I
+      startCutout.mockClear();
+      expect(pressKey("s").defaultPrevented).toBe(true);
+      expect(startCutout).toHaveBeenLastCalledWith();
+
+      expect(pressKey("R", { shiftKey: true }).defaultPrevented).toBe(true);
+      expect(startCutout).toHaveBeenLastCalledWith("rectangle");
+
+      expect(pressKey("I", { shiftKey: true }).defaultPrevented).toBe(true);
+      expect(startCutout).toHaveBeenLastCalledWith("ellipse");
+
+      expect(pressKey("P", { shiftKey: true }).defaultPrevented).toBe(true);
+      expect(startCutout).toHaveBeenLastCalledWith("polygon");
+
+      // Bare P/R/I in Select mode still pass through (not intercepted)
+      expect(pressKey("r").defaultPrevented).toBe(false);
+
+      // In cutout mode: Subtract area button is pressed, shape Select is visible, and P/R/I switch shape
+      act(() => {
+        workspace!.chooseTool("polygon", { keepSelection: true });
+        workspace!.startDraft({
+          type: "path",
+          measurementType: "polygon",
+          points: [],
+          cutoutTargetId: "ellipse-1",
+        });
+      });
+      const activeSubtractBtn = buttonByLabel("Subtract area");
+      expect(activeSubtractBtn.getAttribute("aria-pressed")).toBe("true");
+      const shapeTrigger = container!.querySelector<HTMLButtonElement>(
+        'button[aria-label="Cutout shape"]',
+      )!;
+      expect(shapeTrigger).not.toBeNull();
+      expect(shapeTrigger.textContent).toContain("Polygon");
+
+      // Switching via dropdown
+      act(() => shapeTrigger.click());
+      const menuItems = Array.from(
+        document.body.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'),
+      );
+      expect(menuItems.map((item) => item.textContent?.trim())).toEqual([
+        "Polygon",
+        "Rectangle",
+        "Ellipse",
+      ]);
+      act(() => menuItems[2]!.click());
+      expect(switchShape).toHaveBeenCalledWith("ellipse");
+
+      // Switching via P / R / I keyboard shortcuts takes priority in Subtract mode
+      switchShape.mockClear();
+      expect(pressKey("r").defaultPrevented).toBe(true);
+      expect(switchShape).toHaveBeenCalledWith("rectangle");
+      expect(pressKey("i").defaultPrevented).toBe(true);
+      expect(switchShape).toHaveBeenCalledWith("ellipse");
+      expect(pressKey("p").defaultPrevented).toBe(true);
+      expect(switchShape).toHaveBeenCalledWith("polygon");
+
+      // Clicking the active Subtract button exits cutout mode
+      act(() => activeSubtractBtn.click());
+      expect(exitDrawing).toHaveBeenCalled();
+    });
+  });
 });

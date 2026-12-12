@@ -16,6 +16,7 @@ import {
 import {
   areEffectivelyIdentical,
   constrainOrthogonal,
+  isAreaMeasurementType,
   isMeasurementType,
   measurementPathSpecs,
 } from "../../utils/geometry";
@@ -399,12 +400,14 @@ export function clipSegmentToPage(
 /** The ellipse snaps to its centre, its four quadrant points and its true outline (not the bbox corners). */
 function pushEllipseTargets(
   targets: SnapTarget[],
-  measurement: Measurement,
+  measurementId: string,
+  points: readonly Point[],
   measurementIndex: number,
+  firstPrimitiveIndex: number,
   bounds?: LogicalPageBounds,
-): void {
-  if (!measurement.points.every(finitePoint)) return;
-  const { cx, cy, rx, ry } = ellipseParams(measurement.points);
+): number {
+  if (!points.every(finitePoint)) return firstPrimitiveIndex;
+  const { cx, cy, rx, ry } = ellipseParams(points);
   const anchors: Point[] = [
     { x: cx, y: cy },
     { x: cx + rx, y: cy },
@@ -412,28 +415,38 @@ function pushEllipseTargets(
     { x: cx - rx, y: cy },
     { x: cx, y: cy - ry },
   ];
-  anchors.forEach((point, primitiveIndex) => {
+  anchors.forEach((point, index) => {
     if (bounds && !isPointInPage(point, bounds)) return;
     targets.push({
       kind: "vertex",
-      measurementId: measurement.id,
+      measurementId,
       measurementIndex,
-      primitiveIndex,
+      primitiveIndex: firstPrimitiveIndex + index,
       point,
     });
   });
-  pushOutlineTargets(targets, measurement, measurementIndex, anchors.length, bounds);
+  return pushOutlineTargets(
+    targets,
+    measurementId,
+    "ellipse",
+    points,
+    measurementIndex,
+    firstPrimitiveIndex + anchors.length,
+    bounds,
+  );
 }
 
 /** Segments of the visible curved outline of an Ellipse or Cloud. */
 function pushOutlineTargets(
   targets: SnapTarget[],
-  measurement: Measurement,
+  measurementId: string,
+  type: "ellipse" | "cloud",
+  points: readonly Point[],
   measurementIndex: number,
   firstPrimitiveIndex: number,
   bounds?: LogicalPageBounds,
-): void {
-  const outline = measurementOutlinePoints(measurement.type, measurement.points);
+): number {
+  const outline = measurementOutlinePoints(type, points);
   for (let index = 0; index < outline.length; index += 1) {
     const start = outline[index]!;
     const end = outline[(index + 1) % outline.length]!;
@@ -442,7 +455,7 @@ function pushOutlineTargets(
     if (!visibleSegment) continue;
     targets.push({
       kind: "segment",
-      measurementId: measurement.id,
+      measurementId,
       measurementIndex,
       // Offset past the vertex indices so incident-vertex suppression never matches.
       primitiveIndex: firstPrimitiveIndex + index,
@@ -451,6 +464,7 @@ function pushOutlineTargets(
       endVertexIndex: -1,
     });
   }
+  return firstPrimitiveIndex + outline.length;
 }
 
 // Measurements are immutable, so an edit only re-extracts the measurements it replaced.
@@ -515,32 +529,6 @@ function measurementSnapTargets(
   bounds: LogicalPageBounds | undefined,
 ): SnapTarget[] {
   const targets: SnapTarget[] = [];
-  if (measurement.type === "ellipse") {
-    pushEllipseTargets(targets, measurement, measurementIndex, bounds);
-    return targets;
-  }
-
-  measurement.points.forEach((point, primitiveIndex) => {
-    if (!finitePoint(point)) return;
-    if (bounds && !isPointInPage(point, bounds)) return;
-    targets.push({
-      kind: "vertex",
-      measurementId: measurement.id,
-      measurementIndex,
-      primitiveIndex,
-      point,
-    });
-  });
-
-  if (measurement.type === "count") return targets;
-  if (measurement.type === "cloud") {
-    // Snap to the visible scalloped outline, not the control polygon.
-    if (measurement.points.every(finitePoint)) {
-      pushOutlineTargets(targets, measurement, measurementIndex, measurement.points.length, bounds);
-    }
-    return targets;
-  }
-
   const pushClosedSegments = (ring: readonly Point[], offset: number) => {
     for (let index = 0; index < ring.length; index += 1) {
       const start = ring[index];
@@ -561,26 +549,83 @@ function measurementSnapTargets(
     }
   };
 
+  const pushCutoutTargets = (startOffset: number) => {
+    if (measurement.type === "count" || !isAreaMeasurementType(measurement.type)) return;
+    if (!measurement.cutouts?.length) return;
+    let offset = startOffset;
+    for (const cutout of measurement.cutouts) {
+      if (cutout.type === "ellipse") {
+        offset = pushEllipseTargets(
+          targets,
+          measurement.id,
+          cutout.points,
+          measurementIndex,
+          offset,
+          bounds,
+        );
+        continue;
+      }
+      cutout.points.forEach((point, index) => {
+        if (!finitePoint(point)) return;
+        if (bounds && !isPointInPage(point, bounds)) return;
+        targets.push({
+          kind: "vertex",
+          measurementId: measurement.id,
+          measurementIndex,
+          primitiveIndex: offset + index,
+          point,
+        });
+      });
+      pushClosedSegments(cutout.points, offset);
+      offset += cutout.points.length;
+    }
+  };
+
+  if (measurement.type === "ellipse") {
+    const nextOffset = pushEllipseTargets(
+      targets,
+      measurement.id,
+      measurement.points,
+      measurementIndex,
+      0,
+      bounds,
+    );
+    pushCutoutTargets(nextOffset);
+    return targets;
+  }
+
+  measurement.points.forEach((point, primitiveIndex) => {
+    if (!finitePoint(point)) return;
+    if (bounds && !isPointInPage(point, bounds)) return;
+    targets.push({
+      kind: "vertex",
+      measurementId: measurement.id,
+      measurementIndex,
+      primitiveIndex,
+      point,
+    });
+  });
+
+  if (measurement.type === "count") return targets;
+  if (measurement.type === "cloud") {
+    // Snap to the visible scalloped outline, not the control polygon.
+    if (measurement.points.every(finitePoint)) {
+      pushOutlineTargets(
+        targets,
+        measurement.id,
+        "cloud",
+        measurement.points,
+        measurementIndex,
+        measurement.points.length,
+        bounds,
+      );
+    }
+    return targets;
+  }
+
   if (measurementPathSpecs[measurement.type].closed) {
     pushClosedSegments(measurement.points, 0);
-    if (measurement.type === "polygon" && measurement.cutouts?.length) {
-      let offset = measurement.points.length;
-      for (const cutout of measurement.cutouts) {
-        cutout.forEach((point, index) => {
-          if (!finitePoint(point)) return;
-          if (bounds && !isPointInPage(point, bounds)) return;
-          targets.push({
-            kind: "vertex",
-            measurementId: measurement.id,
-            measurementIndex,
-            primitiveIndex: offset + index,
-            point,
-          });
-        });
-        pushClosedSegments(cutout, offset);
-        offset += cutout.length;
-      }
-    }
+    pushCutoutTargets(measurement.points.length);
     return targets;
   }
 

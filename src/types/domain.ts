@@ -183,8 +183,14 @@ export interface SessionV3 {
 }
 
 export type LegacyPathMeasurementType = "line" | "polyline" | "polygon";
+export type AreaMeasurementType = "polygon" | "rectangle" | "ellipse";
 export type PathMeasurementType = LegacyPathMeasurementType | "rectangle" | "ellipse" | "cloud";
 export type MeasurementType = PathMeasurementType | "count";
+
+export interface AreaCutout {
+  type: AreaMeasurementType;
+  points: Point[];
+}
 
 export interface PathMeasurementV4 extends MeasurementBase {
   type: LegacyPathMeasurementType;
@@ -282,8 +288,8 @@ export interface PathMeasurement extends Omit<MeasurementBase, "calibrationId"> 
   note?: string;
   /** Palette color (`#rrggbb`); only valid on revision clouds. */
   color?: string;
-  /** Optional interior cutout rings (only valid on polygon measurements). */
-  cutouts?: Point[][];
+  /** Optional interior cutouts (only valid on polygon, rectangle, and ellipse measurements). */
+  cutouts?: AreaCutout[];
   /** Where the user dragged the label, relative to its default position (page units); absent = default. */
   labelOffset?: Point;
 }
@@ -449,7 +455,11 @@ export interface SessionV19 extends Omit<SessionV18, "schemaVersion"> {
   schemaVersion: 19;
 }
 
-export type CurrentSession = SessionV19;
+export interface SessionV20 extends Omit<SessionV19, "schemaVersion"> {
+  schemaVersion: 20;
+}
+
+export type CurrentSession = SessionV20;
 
 export type Tool = "select" | "hand" | "calibrate" | MeasurementType;
 
@@ -471,6 +481,6 @@ export type DrawingDraft =
       type: "path";
       measurementType: MeasurementType;
       points: Point[];
-      /** When set, finishing this polygon draft subtracts it as a cutout from that polygon. */
+      /** When set, finishing this draft subtracts it as a cutout from that area measurement. */
       cutoutTargetId?: string;
     };

@@ -32,7 +32,7 @@ import type {
   Point,
   ViewTransform,
 } from "../../types/domain";
-import { measurementPathSpecs } from "../../utils/geometry";
+import { isAreaMeasurementType, measurementPathSpecs } from "../../utils/geometry";
 import {
   applyMeasurementVertexEdit,
   measurementEditTargetPoint,
@@ -298,26 +298,30 @@ export const MeasurementShape = memo(function MeasurementShape({
   const visibleMeasurement = useMemo<Measurement>(() => {
     const points = dragPoints ?? groupPreviewPoints;
     if (!points) return measurement;
+    const isWholeMove = wholeDragPrepared || (!dragPoints && Boolean(groupPreviewPoints));
     if (
-      !dragPoints &&
-      groupPreviewPoints &&
-      measurement.type === "polygon" &&
+      isWholeMove &&
+      measurement.type !== "count" &&
+      isAreaMeasurementType(measurement.type) &&
       measurement.cutouts?.length &&
-      groupPreviewPoints[0] &&
+      points[0] &&
       measurement.points[0]
     ) {
       const delta = {
-        x: groupPreviewPoints[0].x - measurement.points[0].x,
-        y: groupPreviewPoints[0].y - measurement.points[0].y,
+        x: points[0].x - measurement.points[0].x,
+        y: points[0].y - measurement.points[0].y,
       };
       return {
         ...measurement,
         points,
-        cutouts: measurement.cutouts.map((ring) => translateMeasurementPoints(ring, delta)),
+        cutouts: measurement.cutouts.map((cutout) => ({
+          type: cutout.type,
+          points: translateMeasurementPoints(cutout.points, delta),
+        })),
       };
     }
     return { ...measurement, points };
-  }, [dragPoints, groupPreviewPoints, measurement]);
+  }, [dragPoints, groupPreviewPoints, measurement, wholeDragPrepared]);
   const flatPoints = useMemo(
     () => pointsToFlat(visibleMeasurement.points),
     [visibleMeasurement.points],
@@ -1076,14 +1080,20 @@ export const MeasurementShape = memo(function MeasurementShape({
       commit: (points) => {
         const source = wholeDragRef.current?.sourceMeasurements;
         if (!source || source.length === 1 || !result) {
-          if (measurement.type === "polygon" && measurement.cutouts?.length && result) {
+          if (
+            measurement.type !== "count" &&
+            isAreaMeasurementType(measurement.type) &&
+            measurement.cutouts?.length &&
+            result
+          ) {
             return updateSessionMeasurement({
               pageNumber,
               id: measurement.id,
               points,
-              cutouts: measurement.cutouts.map((ring) =>
-                translateMeasurementPoints(ring, result.delta),
-              ),
+              cutouts: measurement.cutouts.map((cutout) => ({
+                type: cutout.type,
+                points: translateMeasurementPoints(cutout.points, result.delta),
+              })),
             });
           }
           return updateMeasurementPoints(points);
@@ -1093,11 +1103,12 @@ export const MeasurementShape = memo(function MeasurementShape({
             pageNumber,
             id: item.id,
             points: translateMeasurementPoints(item.points, result.delta),
-            ...(item.type === "polygon" && item.cutouts?.length
+            ...(item.type !== "count" && isAreaMeasurementType(item.type) && item.cutouts?.length
               ? {
-                  cutouts: item.cutouts.map((ring) =>
-                    translateMeasurementPoints(ring, result.delta),
-                  ),
+                  cutouts: item.cutouts.map((cutout) => ({
+                    type: cutout.type,
+                    points: translateMeasurementPoints(cutout.points, result.delta),
+                  })),
                 }
               : {}),
           })),
@@ -1367,14 +1378,19 @@ export const MeasurementShape = memo(function MeasurementShape({
           : {})}
         hitStrokeWidth={HIT_TOLERANCE_PX[hitTolerance] / zoom}
         hitFunc={drawMeasurementHit}
-        {...(measurement.type === "ellipse" || measurement.type === "cloud"
-          ? { measurementType: measurement.type, sceneFunc: drawMeasurementOutlineScene }
-          : visibleMeasurement.type === "polygon" && visibleMeasurement.cutouts?.length
-            ? {
-                cutouts: visibleMeasurement.cutouts,
-                fillRule: "evenodd" as const,
-                sceneFunc: drawMeasurementOutlineScene,
-              }
+        {...(visibleMeasurement.type !== "count" &&
+        isAreaMeasurementType(visibleMeasurement.type) &&
+        visibleMeasurement.cutouts?.length
+          ? {
+              ...(visibleMeasurement.type === "ellipse"
+                ? { measurementType: "ellipse" as const }
+                : {}),
+              cutouts: visibleMeasurement.cutouts,
+              fillRule: "evenodd" as const,
+              sceneFunc: drawMeasurementOutlineScene,
+            }
+          : measurement.type === "ellipse" || measurement.type === "cloud"
+            ? { measurementType: measurement.type, sceneFunc: drawMeasurementOutlineScene }
             : {})}
         lineCap="round"
         lineJoin="round"

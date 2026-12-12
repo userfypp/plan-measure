@@ -33,6 +33,7 @@ import { useAppState } from "../../app/state";
 import { useSessionState } from "../../app/sessionState";
 import { useWorkspaceState } from "../../app/workspaceState";
 import type {
+  AreaMeasurementType,
   LogicalPageBounds,
   MeasurementType,
   PageState,
@@ -43,6 +44,7 @@ import type {
 } from "../../types/domain";
 import {
   areEffectivelyIdentical,
+  isAreaMeasurementType,
   isMeasurementType,
   measurementPathSpecs,
 } from "../../utils/geometry";
@@ -76,7 +78,6 @@ import { flushBatchDraw } from "./konvaRuntime";
 import type { KeyboardAuthoringActions, KeyboardAuthoringSnapshot } from "./KeyboardAuthoringHost";
 import { recoverableLazy } from "../../app/recoverableLazy";
 import { retryableImport } from "../../app/retryableImport";
-import { toolRegistry } from "./toolRegistry";
 import { useToolShortcutHint } from "./useToolShortcutHint";
 import {
   registerWholeMeasurementDragEnvironmentCancellation,
@@ -134,7 +135,6 @@ import { BoxDraftGuides } from "./BoxDraftGuides";
 import { SOFTWARE_CURSORS } from "./softwareCursor";
 import { useSymbolCount } from "../symbolCount/symbolCountStore";
 import { usePlanCompare } from "../planCompare/planCompareStore";
-import { LiveLengthLabel } from "./LiveLengthLabel";
 import { useSoftwareCursor } from "./useSoftwareCursor";
 import type { DetailRaster } from "./pdfDetailRaster";
 import {
@@ -165,6 +165,12 @@ const PageGridLines = lazy(
   ),
 );
 
+const LiveLengthLabel = lazy(
+  retryableImport(() =>
+    import("./LiveLengthLabel").then((module) => ({ default: module.LiveLengthLabel })),
+  ),
+);
+
 const IDLE_KEYBOARD_SNAPSHOT: KeyboardAuthoringSnapshot = {
   editing: false,
   cursor: null,
@@ -187,11 +193,12 @@ function viewerKeyboardActionFor(action: ActionId): ViewerKeyboardAction | null 
   if (action === "view.fitPage") return "fit-page";
   if (action === "view.fitWidth") return "fit-width";
   if (action === "view.actualSize") return "actual";
-  const definition = toolRegistry.find((entry) => entry.actionId === action);
-  if (!definition || definition.id === "calibrate") return null;
-  if (definition.id === "orthogonal") return "toggle-orthogonal";
-  if (definition.id === "snap") return "toggle-snap";
-  return { type: "choose-tool", tool: definition.id };
+  if (action === "mode.orthogonal") return "toggle-orthogonal";
+  if (action === "mode.snap") return "toggle-snap";
+  if (action.startsWith("tool.") && action !== "tool.calibrate") {
+    return { type: "choose-tool", tool: action.slice(5) as Exclude<Tool, "calibrate"> };
+  }
+  return null;
 }
 
 interface PdfViewerProps {
@@ -203,6 +210,7 @@ interface PdfViewerProps {
   activeMeasurementEditId: string | null;
   onMeasurementEditActiveChange: (measurementId: string, active: boolean) => void;
   onChooseTool: (tool: Tool) => void;
+  onSwitchCutoutShape?: (shape: AreaMeasurementType) => void;
   onCalibrationCandidate: (points: [Point, Point]) => void;
   onCalibrationCancel: () => void;
   scaleCheckStore?: ScaleCheckStore;
@@ -252,6 +260,7 @@ export function PdfViewer({
   activeMeasurementEditId,
   onMeasurementEditActiveChange,
   onChooseTool,
+  onSwitchCutoutShape,
   onCalibrationCandidate,
   onCalibrationCancel,
   calibrationReferenceEdit,
@@ -513,11 +522,15 @@ export function PdfViewer({
       if (sourceDraft?.type === "path" && sourceDraft.cutoutTargetId) {
         const targetId = sourceDraft.cutoutTargetId;
         const target = page.measurements.find((item) => item.id === targetId);
-        const existing = target?.type === "polygon" ? (target.cutouts ?? []) : [];
+        const existing =
+          target && target.type !== "count" && isAreaMeasurementType(target.type)
+            ? (target.cutouts ?? [])
+            : [];
+        const cutoutType = isAreaMeasurementType(measurementType) ? measurementType : "polygon";
         const accepted = setPolygonCutouts({
           pageNumber: page.pageNumber,
           id: targetId,
-          cutouts: [...existing, points],
+          cutouts: [...existing, { type: cutoutType, points }],
         });
         if (!accepted) {
           if (completedDraftCommandRef.current === sourceDraft)
@@ -1424,6 +1437,26 @@ export function PdfViewer({
         toggleSnap();
       } else {
         if (precisionAuthoringBlocked && isMeasurementType(action.tool)) return;
+        const current = workspaceDraftRef.current;
+        if (
+          current?.type === "path" &&
+          current.cutoutTargetId &&
+          isAreaMeasurementType(action.tool)
+        ) {
+          setDraftPointer(null);
+          if (onSwitchCutoutShape) {
+            onSwitchCutoutShape(action.tool);
+          } else {
+            chooseWorkspaceTool(action.tool, { keepSelection: true });
+            startDraft({
+              type: "path",
+              measurementType: action.tool,
+              points: [],
+              cutoutTargetId: current.cutoutTargetId,
+            });
+          }
+          return;
+        }
         onChooseToolRef.current(action.tool);
       }
     },
@@ -1434,7 +1467,9 @@ export function PdfViewer({
       closeMeasurementDetails,
       completeCurrentDraft,
       fitView,
+      onSwitchCutoutShape,
       precisionAuthoringBlocked,
+      startDraft,
       toggleOrthogonal,
       toggleSnap,
       zoomAround,
@@ -2856,16 +2891,18 @@ export function PdfViewer({
                     LIVE_LENGTH_TYPES.has(workspaceDraft.measurementType) &&
                     draftPreviewPointer &&
                     workspaceDraft.points.length >= 1 && (
-                      <LiveLengthLabel
-                        from={workspaceDraft.points.at(-1)!}
-                        to={draftPreviewPointer}
-                        bounds={bounds}
-                        zoom={viewTransform.zoom}
-                        roles={canvasVisualRoles}
-                        calibration={getActiveCalibration(page)}
-                        displayUnit={displayUnit}
-                        decimalPlaces={measurementDecimalPlaces}
-                      />
+                      <Suspense fallback={null}>
+                        <LiveLengthLabel
+                          from={workspaceDraft.points.at(-1)!}
+                          to={draftPreviewPointer}
+                          bounds={bounds}
+                          zoom={viewTransform.zoom}
+                          roles={canvasVisualRoles}
+                          calibration={getActiveCalibration(page)}
+                          displayUnit={displayUnit}
+                          decimalPlaces={measurementDecimalPlaces}
+                        />
+                      </Suspense>
                     )}
                   {workspaceDraft?.type === "path" &&
                     measurementPathSpecs[workspaceDraft.measurementType].closed &&

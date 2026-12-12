@@ -17,18 +17,19 @@ import {
   PlusIcon,
   SaveIcon,
   SearchIcon,
+  Select,
   Tooltip,
   TrashIcon,
 } from "../components/ui";
 import { useRovingFocusGroup } from "../components/ui/rovingFocus";
 import { useViewerInteractionCommands } from "../features/viewer/ViewerInteractionCommands";
-import { isMeasurementType, measurementPathSpecs } from "../utils/geometry";
+import { isAreaMeasurementType, isMeasurementType, measurementPathSpecs } from "../utils/geometry";
 import type { ActionId } from "../utils/shortcuts/bindings";
 import { isBlockingOverlayOpen, useShortcutHandlers } from "../utils/shortcuts/dispatcher";
 import { useShortcutAria, useShortcutLabel } from "../utils/shortcuts/store";
 import { MEASUREMENT_NAME_EMPTY_ERROR, normalizeMeasurementName } from "../utils/measurementName";
 import { useWorkspaceState } from "./workspaceState";
-import type { ClassificationCatalog, Measurement } from "../types/domain";
+import type { AreaMeasurementType, ClassificationCatalog, Measurement } from "../types/domain";
 import type { BulkMeasurementCommand } from "./sessionState";
 import { CountItemToolbar } from "./countItemToolbarLazy";
 import { SymbolCountBar } from "../features/symbolCount/symbolCountLazy";
@@ -47,7 +48,8 @@ export interface ContextToolbarProps {
   onClearMeasurementSelection?: () => void;
   onAddCountItems?: () => void;
   addCountItemsDisabledReason?: string;
-  onStartPolygonCutout?: () => void;
+  onStartPolygonCutout?: (shape?: AreaMeasurementType) => void;
+  onSwitchCutoutShape?: (shape: AreaMeasurementType) => void;
   polygonCutoutDisabledReason?: string;
   onMoveItem: (index: number, targetId: string) => void;
   duplicateDisabled: boolean;
@@ -213,6 +215,42 @@ function ShortcutButton({
   );
 }
 
+const CUTOUT_SHAPE_OPTIONS = [
+  { value: "polygon", label: "Polygon" },
+  { value: "rectangle", label: "Rectangle" },
+  { value: "ellipse", label: "Ellipse" },
+] as const;
+
+function SubtractAreaButton({
+  disabled,
+  disabledReason,
+  onClick,
+}: {
+  disabled?: boolean;
+  disabledReason?: string;
+  onClick: () => void;
+}) {
+  const customLabel = useShortcutLabel("area.subtract");
+  const customAria = useShortcutAria("area.subtract");
+  const snapLabel = useShortcutLabel("mode.snap");
+  const snapAria = useShortcutAria("mode.snap");
+  const shortcut = customLabel || snapLabel;
+  const keyShortcuts = customAria || snapAria;
+  return (
+    <IconButton
+      className={styles.selectionIconButton}
+      icon={<CutoutIcon />}
+      aria-label="Subtract area"
+      aria-keyshortcuts={keyShortcuts || undefined}
+      tooltip={shortcut ? `Subtract area (${shortcut})` : "Subtract area"}
+      tooltipPosition="bottom"
+      disabled={disabled}
+      disabledReason={disabledReason}
+      onClick={onClick}
+    />
+  );
+}
+
 /**
  * Renders nothing. It is mounted with a toolbar and given only the commands whose buttons are
  * currently shown and enabled, so each key is live exactly while its button is.
@@ -220,13 +258,13 @@ function ShortcutButton({
 function ToolbarShortcuts({
   handlers,
 }: {
-  handlers: Partial<Record<ActionId, (() => void) | null>>;
+  handlers: Partial<Record<ActionId, ((event: KeyboardEvent) => boolean | void) | null>>;
 }) {
   useShortcutHandlers((action, event) => {
     const run = handlers[action];
     if (!run || isBlockingOverlayOpen()) return false;
+    if (run(event) === false) return false;
     event.preventDefault();
-    run();
     return true;
   });
   return null;
@@ -420,6 +458,7 @@ export function ContextToolbar({
   onAddCountItems,
   addCountItemsDisabledReason,
   onStartPolygonCutout,
+  onSwitchCutoutShape,
   polygonCutoutDisabledReason,
   onMoveItem,
   duplicateDisabled,
@@ -450,6 +489,7 @@ export function ContextToolbar({
     clearDraft,
   } = useWorkspaceState();
   const { completeCurrentDraft } = useViewerInteractionCommands();
+  const customSubtractShortcut = useShortcutLabel("area.subtract");
   const symbolCountActive = useSymbolCount().active;
   const planCompareActive = usePlanCompare().active;
 
@@ -607,9 +647,40 @@ export function ContextToolbar({
       >
         {cutoutMode && (
           <>
-            <span className={styles.toolIdentity} role="status">
-              Subtract area
-            </span>
+            {onSwitchCutoutShape && (
+              <ToolbarShortcuts
+                handlers={{
+                  "tool.polygon": () => onSwitchCutoutShape("polygon"),
+                  "tool.rectangle": () => onSwitchCutoutShape("rectangle"),
+                  "tool.ellipse": () => onSwitchCutoutShape("ellipse"),
+                  "area.subtract": () => {
+                    clearDraft();
+                    onExitDrawingTool();
+                  },
+                }}
+              />
+            )}
+            <IconButton
+              className={styles.selectionIconButton}
+              icon={<CutoutIcon />}
+              aria-label="Subtract area"
+              tooltip="Exit subtract area"
+              tooltipPosition="bottom"
+              pressed
+              onClick={() => {
+                clearDraft();
+                onExitDrawingTool();
+              }}
+            />
+            {onSwitchCutoutShape && isAreaMeasurementType(activeTool) && (
+              <Select<AreaMeasurementType>
+                className={styles.cutoutShapeSelect}
+                label="Cutout shape"
+                value={activeTool}
+                options={CUTOUT_SHAPE_OPTIONS}
+                onChange={onSwitchCutoutShape}
+              />
+            )}
             <Divider />
           </>
         )}
@@ -712,6 +783,14 @@ export function ContextToolbar({
           })
       : null;
 
+  const canSubtractArea = Boolean(
+    singleSelection &&
+    selectedMeasurements?.[0] &&
+    isAreaMeasurementType(selectedMeasurements[0].type) &&
+    onStartPolygonCutout &&
+    !polygonCutoutDisabledReason,
+  );
+
   const toolbar = (
     <ToolbarComposite label="Selected measurement controls" contextKind="selection">
       <ToolbarShortcuts
@@ -729,6 +808,27 @@ export function ContextToolbar({
             !addCountItemsDisabledReason
               ? (onAddCountItems ?? null)
               : null,
+          "area.subtract": canSubtractArea ? () => onStartPolygonCutout!() : null,
+          "mode.snap":
+            canSubtractArea && !customSubtractShortcut ? () => onStartPolygonCutout!() : null,
+          "tool.polygon": canSubtractArea
+            ? (event) => {
+                if (!event.shiftKey) return false;
+                onStartPolygonCutout!("polygon");
+              }
+            : null,
+          "tool.rectangle": canSubtractArea
+            ? (event) => {
+                if (!event.shiftKey) return false;
+                onStartPolygonCutout!("rectangle");
+              }
+            : null,
+          "tool.ellipse": canSubtractArea
+            ? (event) => {
+                if (!event.shiftKey) return false;
+                onStartPolygonCutout!("ellipse");
+              }
+            : null,
         }}
       />
       {singleSelection ? (
@@ -753,18 +853,16 @@ export function ContextToolbar({
           onClick={onAddCountItems}
         />
       )}
-      {singleSelection && selectedMeasurements?.[0]?.type === "polygon" && onStartPolygonCutout && (
-        <IconButton
-          className={styles.selectionIconButton}
-          icon={<CutoutIcon />}
-          aria-label="Subtract area"
-          tooltip="Subtract area"
-          tooltipPosition="bottom"
-          disabled={Boolean(polygonCutoutDisabledReason)}
-          disabledReason={polygonCutoutDisabledReason}
-          onClick={onStartPolygonCutout}
-        />
-      )}
+      {singleSelection &&
+        selectedMeasurements?.[0] &&
+        isAreaMeasurementType(selectedMeasurements[0].type) &&
+        onStartPolygonCutout && (
+          <SubtractAreaButton
+            disabled={Boolean(polygonCutoutDisabledReason)}
+            disabledReason={polygonCutoutDisabledReason}
+            onClick={() => onStartPolygonCutout()}
+          />
+        )}
       <ShortcutButton
         label="Duplicate"
         icon={<DuplicateIcon />}
