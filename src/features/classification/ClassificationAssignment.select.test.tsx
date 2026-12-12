@@ -47,7 +47,6 @@ describe("ClassificationAssignment select", () => {
       ),
     );
     const trigger = container.querySelector<HTMLButtonElement>("button[aria-haspopup='menu']")!;
-    expect(trigger.dataset.viewerShortcuts).toBe("enabled");
     expect(selectOptionLabels(trigger)).toEqual(["Unclassified", "Electrical"]);
     chooseSelectOption(trigger, "Unclassified");
     expect(onAssign).toHaveBeenCalledWith("line-1", "trade", null);

@@ -18,5 +18,5 @@
   text-align: center;
   text-wrap: balance;
   white-space: normal;
-  pointer-events: none;
+  pointer-events: auto;
 }

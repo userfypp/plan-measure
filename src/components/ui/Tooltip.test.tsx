@@ -314,6 +314,8 @@ describe("Tooltip dismissal", () => {
       });
     press({ key: "Escape", isComposing: true });
     expect(tooltip()).not.toBeNull();
+    press({ key: "Escape", keyCode: 229 });
+    expect(tooltip()).not.toBeNull();
     press({ key: "Enter" });
     expect(tooltip()).not.toBeNull();
     press({ key: "Escape" });
@@ -366,6 +368,47 @@ describe("Tooltip on hover after a press", () => {
     render(true);
     act(() => vi.advanceTimersByTime(400));
     render(false);
+    expect(tooltip()).toBeNull();
+  });
+
+  it("stays open when moving the pointer from the trigger onto the tooltip bubble and closes after leaving", () => {
+    renderTooltip("top", "Hide measurement", 0);
+    const trigger = container.querySelector("button")!;
+    act(() => {
+      trigger.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    });
+    expect(tooltip()).not.toBeNull();
+
+    // Leaving the trigger without entering the bubble closes after the grace delay.
+    act(() => {
+      trigger.dispatchEvent(
+        new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }),
+      );
+    });
+    act(() => vi.advanceTimersByTime(100));
+    expect(tooltip()).toBeNull();
+
+    // Moving from trigger into the bubble keeps it open past the grace delay.
+    act(() => {
+      trigger.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    });
+    expect(tooltip()).not.toBeNull();
+    act(() => {
+      trigger.dispatchEvent(
+        new MouseEvent("mouseout", { bubbles: true, relatedTarget: tooltip() }),
+      );
+      tooltip().dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    });
+    act(() => vi.advanceTimersByTime(500));
+    expect(tooltip()).not.toBeNull();
+
+    // Leaving the bubble closes it after the grace delay.
+    act(() => {
+      tooltip().dispatchEvent(
+        new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }),
+      );
+    });
+    act(() => vi.advanceTimersByTime(100));
     expect(tooltip()).toBeNull();
   });
 });

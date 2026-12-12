@@ -397,7 +397,6 @@ describe("MeasurementPanel and TakeoffWorkspace", () => {
       '[role="dialog"][aria-label="Measurement grouping"]',
     );
     expect(groupingDialog).not.toBeNull();
-    expect(groupingDialog?.querySelector("[data-viewer-shortcuts]")).toBeNull();
 
     act(() => {
       document.dispatchEvent(

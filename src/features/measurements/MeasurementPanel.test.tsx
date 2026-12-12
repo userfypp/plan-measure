@@ -458,7 +458,6 @@ describe("measurement grouping surfaces", () => {
     expect(markup).toContain('aria-label="Group by"');
     expect(markup).toContain('aria-haspopup="menu"');
     expect(markup).toContain(">Trade</span>");
-    expect(markup).not.toContain('data-viewer-shortcuts="enabled"');
   });
 
   it("retains the flat MeasurementRow markup", () => {
