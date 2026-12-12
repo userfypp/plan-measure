@@ -159,7 +159,7 @@ jobs:
             exit 1
           fi
 
-          (cd release-assets && LC_ALL=C sha256sum * > SHA256SUMS.txt)
+          (cd release-assets && LC_ALL=C sha256sum -- * > SHA256SUMS.txt)
           assets=(release-assets/*)
 
           gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
