@@ -6,7 +6,7 @@ import type { LogicalPageBounds, Point } from "../../types/domain";
 import { logicalPageBoundsFromViewport } from "../../utils/coordinates";
 import { chooseRasterScale, renderPageGray } from "../symbolCount/pageRaster";
 import type { GrayImage } from "../symbolCount/templateMatch";
-import type { PlanDiffImage, PlanDiffPalette } from "./planDiff";
+import type { PlanDiffImage, PlanDiffPalette, Rgb } from "./planDiff";
 import { createPlanDiff, type CreatePlanDiff } from "./planDiffWorkerClient";
 
 export type PlanComparePhase = "idle" | "loading" | "ready" | "error";
@@ -71,6 +71,25 @@ const defaultDependencies: PlanCompareDependencies = {
   renderGray: renderPageGray,
 };
 
+function sameRgb(a: Rgb, b: Rgb): boolean {
+  return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+}
+
+function samePalette(a: PlanDiffPalette | null, b: PlanDiffPalette | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    sameRgb(a.paper, b.paper) &&
+    sameRgb(a.common, b.common) &&
+    sameRgb(a.added, b.added) &&
+    sameRgb(a.removed, b.removed)
+  );
+}
+
+function sameBounds(a: LogicalPageBounds, b: LogicalPageBounds): boolean {
+  return a.width === b.width && a.height === b.height && a.rotation === b.rotation;
+}
+
 /** The page of the other PDF a page of the plan is compared with by default. */
 export function defaultOtherPage(pageNumber: number, pageCount: number): number {
   return Math.min(Math.max(pageNumber, 1), Math.max(pageCount, 1));
@@ -87,6 +106,12 @@ export function createPlanCompareSession(dependencies: Partial<PlanCompareDepend
   let controller: AbortController | null = null;
   let openGeneration = 0;
   let alignReference: Point | null = null;
+  let renderedFor: {
+    pdfPage: PDFPageProxy;
+    bounds: LogicalPageBounds;
+    pageNumber: number;
+  } | null = null;
+  let lastPalette: PlanDiffPalette | null = null;
   const listeners = new Set<() => void>();
 
   function set(patch: Partial<PlanCompareState>) {
@@ -103,6 +128,7 @@ export function createPlanCompareSession(dependencies: Partial<PlanCompareDepend
 
   function fail(message: string) {
     endDiff();
+    renderedFor = null;
     set({ phase: "error", message, result: null, align: "off" });
   }
 
@@ -118,6 +144,8 @@ export function createPlanCompareSession(dependencies: Partial<PlanCompareDepend
     const job = new AbortController();
     controller = job;
     const { pdfPage, bounds, pageNumber } = current;
+    renderedFor = { pdfPage, bounds, pageNumber };
+    lastPalette = palette;
     const document = other.document;
     const otherPage = state.otherPage;
     // A half-finished alignment belongs to the pages it started on; the offset is kept.
@@ -150,6 +178,8 @@ export function createPlanCompareSession(dependencies: Partial<PlanCompareDepend
   function release() {
     openGeneration += 1;
     endDiff();
+    renderedFor = null;
+    lastPalette = null;
     const loaded = other;
     other = null;
     void loaded?.loadingTask.destroy().catch(() => undefined);
@@ -210,17 +240,36 @@ export function createPlanCompareSession(dependencies: Partial<PlanCompareDepend
     },
     /** The page of the plan on screen; the other page follows its number. */
     setCurrentPage(page: PlanCompareCurrentPage) {
-      const changed = current?.pageNumber !== page.pageNumber || current?.pdfPage !== page.pdfPage;
+      const changed =
+        current?.pageNumber !== page.pageNumber ||
+        current?.pdfPage !== page.pdfPage ||
+        (current ? !sameBounds(current.bounds, page.bounds) : false);
       current = page;
       if (!changed) return;
+      if (
+        renderedFor &&
+        (diff || controller) &&
+        renderedFor.pageNumber === page.pageNumber &&
+        renderedFor.pdfPage === page.pdfPage &&
+        sameBounds(renderedFor.bounds, page.bounds)
+      ) {
+        return;
+      }
       if (other) set({ otherPage: defaultOtherPage(page.pageNumber, state.pageCount) });
       void start();
     },
     /** The paper and ink colours for the active theme. */
     setPalette(next: PlanDiffPalette) {
+      const paletteChanged = !samePalette(lastPalette ?? palette, next);
       palette = next;
-      if (diff) requestDiff();
-      else void start();
+      if (diff) {
+        if (paletteChanged) {
+          lastPalette = next;
+          requestDiff();
+        }
+        return;
+      }
+      if (!controller) void start();
     },
     selectPage(otherPage: number) {
       if (!other || otherPage === state.otherPage) return;

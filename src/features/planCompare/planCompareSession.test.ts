@@ -298,4 +298,40 @@ describe("plan compare session", () => {
     expect(createDiff).toHaveBeenCalledTimes(1);
     expect(session.getState().fileName).toBe("b.pdf");
   });
+
+  it("reuses the ready diff when the same page unmounts and remounts without changing", async () => {
+    const page2 = currentPage(2);
+    const { session, renderGray, createDiff, diff, terminate } = setup(3);
+    session.setPalette(palette);
+    session.setCurrentPage(page2);
+    await session.open(pdfFile());
+    await flush();
+    expect(renderGray).toHaveBeenCalledTimes(2);
+    expect(createDiff).toHaveBeenCalledTimes(1);
+    expect(diff).toHaveBeenCalledTimes(1);
+
+    session.selectPage(3);
+    await flush();
+    expect(renderGray).toHaveBeenCalledTimes(4);
+    expect(createDiff).toHaveBeenCalledTimes(2);
+    expect(diff).toHaveBeenCalledTimes(2);
+
+    // Transient unmount + remount on the same page and palette must not re-render or re-diff.
+    session.forgetPage();
+    session.setPalette({ ...palette });
+    session.setCurrentPage({ ...page2, bounds: { ...page2.bounds } });
+    await flush();
+
+    expect(renderGray).toHaveBeenCalledTimes(4);
+    expect(createDiff).toHaveBeenCalledTimes(2);
+    expect(diff).toHaveBeenCalledTimes(2);
+    expect(terminate).toHaveBeenCalledTimes(1);
+    expect(session.getState().otherPage).toBe(3);
+
+    // A genuinely different page still recomputes as normal.
+    session.setCurrentPage(currentPage(1));
+    await flush();
+    expect(renderGray).toHaveBeenCalledTimes(6);
+    expect(createDiff).toHaveBeenCalledTimes(3);
+  });
 });

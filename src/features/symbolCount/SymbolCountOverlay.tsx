@@ -77,14 +77,13 @@ export function SymbolCountOverlay({
   const existingPoints = target?.points ?? [];
   const onAddPoints = (points: Point[]) => {
     if (target) {
-      updateMeasurement({
+      return updateMeasurement({
         pageNumber: page.pageNumber,
         id: target.id,
         points: [...target.points, ...points],
       });
-    } else {
-      completePath("count", points);
     }
+    return completePath("count", points);
   };
   const state = useSymbolCountState();
   const roles = useCanvasVisualRoles();

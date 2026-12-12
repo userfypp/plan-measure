@@ -200,6 +200,29 @@ describe("symbol count session", () => {
     expect(getSymbolCount().active).toBe(false);
   });
 
+  it("keeps review state and exclusions intact when the commit handler returns false", () => {
+    const { session, start, callbacks } = setup();
+    const commit = vi.fn(() => false);
+    session.setCommitHandler(commit);
+    startSymbolCount();
+    start();
+    callbacks().onResult({ matches: [match(20, 20, 1), match(100, 20, 0.9), match(180, 20, 0.9)] });
+    session.toggleExcluded(1);
+    const snapshotBefore = session.getState();
+
+    expect(session.commit()).toBe(false);
+    expect(commit).toHaveBeenCalledWith([
+      { x: 10, y: 10 },
+      { x: 90, y: 10 },
+    ]);
+    expect(getSymbolCount().active).toBe(true);
+    expect(session.getState()).toEqual(snapshotBefore);
+    expect(acceptedPoints(session.getState())).toEqual([
+      { x: 10, y: 10 },
+      { x: 90, y: 10 },
+    ]);
+  });
+
   it("does not commit with nothing accepted, and reset ends the search", () => {
     const { session, terminate, start, callbacks } = setup();
     const commit = vi.fn();
