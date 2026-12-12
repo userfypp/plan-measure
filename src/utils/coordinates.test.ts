@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_APP_PREFERENCES } from "./appPreferences";
+import { DEFAULT_APP_PREFERENCES, resetAppPreferences, setAppPreference } from "./appPreferences";
 import {
   canvasLayout,
   clampPointToPage,
@@ -433,9 +433,74 @@ describe("fitToScreen edge cases", () => {
     ).toBe(0.25);
   });
 
-  it("keeps a usable positive zoom in a viewer that has no room left", () => {
-    const view = fitToScreen({ width: 100, height: 100 }, { width: 10, height: 10 });
-    expect(view.zoom).toBeGreaterThan(0);
-    expect(Number.isFinite(view.panX)).toBe(true);
+  it("respects equal or inverted min/max bounds, zero-sized viewers/pages, rotated bounds, and extreme aspects", () => {
+    expect(
+      fitToScreen({ width: 400, height: 300 }, { width: 800, height: 600 }, 24, 4, 4).zoom,
+    ).toBe(4);
+    expect(
+      fitToScreen({ width: 400, height: 300 }, { width: 800, height: 600 }, 24, 8, 4).zoom,
+    ).toBe(4);
+
+    const zeroViewer = fitToScreen({ width: 200, height: 100 }, { width: 0, height: 0 });
+    expect(zeroViewer).toEqual({
+      zoom: 1 / 200,
+      panX: -0.5,
+      panY: -0.25,
+    });
+
+    const zeroPage = fitToScreen({ width: 0, height: 0 }, { width: 800, height: 600 }, 24, 0, 8);
+    expect(zeroPage).toEqual({ zoom: 8, panX: 400, panY: 300 });
+
+    const oversizedPadding = fitToScreen(
+      { width: 200, height: 100 },
+      { width: 100, height: 80 },
+      60,
+    );
+    expect(oversizedPadding).toEqual({
+      zoom: 1 / 200,
+      panX: 49.5,
+      panY: 39.75,
+    });
+
+    const rotated90 = logicalPageBoundsFromViewport({ width: 600, height: 1200, rotation: 90 });
+    const rotated270 = logicalPageBoundsFromViewport({ width: 600, height: 1200, rotation: 270 });
+    expect(fitToScreen(rotated90, { width: 648, height: 448 })).toEqual({
+      zoom: 400 / 1200,
+      panX: 224,
+      panY: 24,
+    });
+    expect(fitToScreen(rotated270, { width: 648, height: 448 })).toEqual({
+      zoom: 400 / 1200,
+      panX: 224,
+      panY: 24,
+    });
+
+    const extremeWide = fitToScreen(
+      { width: 20_000, height: 100 },
+      { width: 1048, height: 648 },
+      24,
+      0,
+      8,
+    );
+    expect(extremeWide.zoom).toBe(1000 / 20_000);
+    const extremeTall = fitToScreen(
+      { width: 100, height: 20_000 },
+      { width: 1048, height: 648 },
+      24,
+      0,
+      8,
+    );
+    expect(extremeTall.zoom).toBe(600 / 20_000);
+  });
+
+  it("clamps zoom against updated user maxZoom preference", () => {
+    try {
+      setAppPreference("maxZoom", 4);
+      expect(clampViewerZoom(6)).toBe(4);
+      expect(clampViewerZoom(4)).toBe(4);
+      expect(clampViewerZoom(VIEWER_MIN_ZOOM)).toBe(VIEWER_MIN_ZOOM);
+    } finally {
+      resetAppPreferences();
+    }
   });
 });

@@ -479,3 +479,55 @@ describe("what add, paste, update and apply-template report", () => {
     expect(session.canUndo).toBe(true);
   });
 });
+
+describe("consecutive rename and note commit semantics", () => {
+  it("records each explicit renameMeasurement commit as an independent Undo and Redo step", () => {
+    load();
+    rename("Wall A");
+    rename("Wall B");
+    rename("Wall C");
+    expect(session.session!.pages[1]!.measurements[0]!.name).toBe("Wall C");
+
+    act(() => session.undo());
+    expect(session.session!.pages[1]!.measurements[0]!.name).toBe("Wall B");
+    act(() => session.undo());
+    expect(session.session!.pages[1]!.measurements[0]!.name).toBe("Wall A");
+    act(() => session.undo());
+    expect(session.session!.pages[1]!.measurements[0]!.name).toBe("a");
+    expect(session.canUndo).toBe(false);
+
+    act(() => session.redo());
+    expect(session.session!.pages[1]!.measurements[0]!.name).toBe("Wall A");
+    act(() => session.redo());
+    expect(session.session!.pages[1]!.measurements[0]!.name).toBe("Wall B");
+    act(() => session.redo());
+    expect(session.session!.pages[1]!.measurements[0]!.name).toBe("Wall C");
+    expect(session.canRedo).toBe(false);
+  });
+
+  it("records each explicit setMeasurementNote commit as an independent Undo and Redo step", () => {
+    load();
+    const setNote = (note: string) => act(() => session.setMeasurementNote(1, "a", note));
+
+    setNote("Draft note");
+    setNote("Verified on site");
+    setNote("   ");
+    expect(session.session!.pages[1]!.measurements[0]!.note).toBeUndefined();
+
+    act(() => session.undo());
+    expect(session.session!.pages[1]!.measurements[0]!.note).toBe("Verified on site");
+    act(() => session.undo());
+    expect(session.session!.pages[1]!.measurements[0]!.note).toBe("Draft note");
+    act(() => session.undo());
+    expect(session.session!.pages[1]!.measurements[0]!.note).toBeUndefined();
+    expect(session.canUndo).toBe(false);
+
+    act(() => session.redo());
+    expect(session.session!.pages[1]!.measurements[0]!.note).toBe("Draft note");
+    act(() => session.redo());
+    expect(session.session!.pages[1]!.measurements[0]!.note).toBe("Verified on site");
+    act(() => session.redo());
+    expect(session.session!.pages[1]!.measurements[0]!.note).toBeUndefined();
+    expect(session.canRedo).toBe(false);
+  });
+});

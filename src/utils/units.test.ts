@@ -103,4 +103,23 @@ describe("unit conversions", () => {
     expect(fromCubicMillimetres(16_387.064, "in")).toBeCloseTo(1, 12);
     expect(fromCubicMillimetres(28_316_846.592, "ft")).toBe(1);
   });
+
+  it("handles overflow, underflow, subnormals, Infinity and NaN with exact contracts", () => {
+    expect(scaleByRatio(Number.MAX_VALUE, 2, 1)).toBe(Infinity);
+    expect(scaleByRatio(-Number.MAX_VALUE, 2, 1)).toBe(-Infinity);
+    expect(toMillimetres(Number.MAX_VALUE, "m")).toBe(Infinity);
+    expect(toMillimetres(Number.MAX_VALUE, "ft")).toBe(Infinity);
+
+    expect(scaleByRatio(Number.MIN_VALUE, 1, 2)).toBe(0);
+    expect(scaleByRatio(-Number.MIN_VALUE, 1, 2)).toBe(-0);
+    expect(fromMillimetres(Number.MIN_VALUE, "m")).toBe(0);
+    expect(fromSquareMillimetres(Number.MIN_VALUE, "m")).toBe(0);
+    expect(fromCubicMillimetres(Number.MIN_VALUE, "cm")).toBe(0);
+    expect(scaleByRatio(Number.MIN_VALUE * 3, 2, 1)).toBe(Number.MIN_VALUE * 6);
+
+    expect(scaleByRatio(Infinity, 10, 1)).toBe(Infinity);
+    expect(scaleByRatio(-Infinity, 10, 1)).toBe(-Infinity);
+    expect(Number.isNaN(scaleByRatio(Number.NaN, 10, 1))).toBe(true);
+    expect(Number.isNaN(toMillimetres(Number.NaN, "ft"))).toBe(true);
+  });
 });

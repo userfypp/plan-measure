@@ -4,8 +4,19 @@ import {
   constrainMeasurementTranslation,
   translateMeasurementPoints,
 } from "../viewer/measurementDrag";
-import { calibrationScaleX, calibrationScaleY, millimetresPerPageUnit } from "../../utils/geometry";
-import { fromMillimetres, fromSquareMillimetres, toMillimetres } from "../../utils/units";
+import {
+  calibrationScaleX,
+  calibrationScaleY,
+  measurementResultsMm,
+  millimetresPerPageUnit,
+} from "../../utils/geometry";
+import {
+  fromCubicMillimetres,
+  fromMillimetres,
+  fromSquareMillimetres,
+  fromSquareMillimetresToAcres,
+  toMillimetres,
+} from "../../utils/units";
 import {
   copyCalibrationToPage,
   createPageCalibrationFromRatio,
@@ -154,11 +165,116 @@ describe("numerical conservation", () => {
           toMillimetres(value, unit),
           fromMillimetres(value, unit),
           fromSquareMillimetres(value, unit),
+          fromCubicMillimetres(value, unit),
         ]) {
           expect(converted).toBeGreaterThan(0);
           expect(Number.isFinite(converted)).toBe(true);
         }
       }
+      const acres = fromSquareMillimetresToAcres(value);
+      expect(acres).toBeGreaterThan(0);
+      expect(Number.isFinite(acres)).toBe(true);
+    }
+  });
+
+  it("copies a drawn X/Y calibration without changing either axis factor", () => {
+    const drawnXy: PageCalibration = {
+      id: "drawn-xy",
+      name: "Drawn X/Y",
+      mode: "xy",
+      xReference: { start: { x: 10, y: 20 }, end: { x: 50, y: 20 }, referenceDistanceMm: 4000 },
+      yReference: { start: { x: 10, y: 20 }, end: { x: 10, y: 45 }, referenceDistanceMm: 2500 },
+    };
+    const copied = named(copyCalibrationToPage(drawnXy));
+    expect(calibrationScaleX(copied)).toBe(calibrationScaleX(drawnXy));
+    expect(calibrationScaleY(copied)).toBe(calibrationScaleY(drawnXy));
+  });
+
+  it("conserves measurements across valid translations for all 7 measurement types", () => {
+    const calibration: PageCalibration = {
+      id: "scale",
+      name: "Scale",
+      mode: "uniform",
+      start: { x: 0, y: 0 },
+      end: { x: 10, y: 0 },
+      referenceDistanceMm: 1000,
+    };
+    const bounds = { width: 10_000, height: 10_000, rotation: 0 as const };
+    const samples = [
+      {
+        type: "line" as const,
+        points: [
+          { x: 100, y: 200 },
+          { x: 400, y: 600 },
+        ],
+      },
+      {
+        type: "polyline" as const,
+        points: [
+          { x: 100, y: 200 },
+          { x: 400, y: 200 },
+          { x: 400, y: 600 },
+        ],
+      },
+      {
+        type: "polygon" as const,
+        points: [
+          { x: 100, y: 100 },
+          { x: 500, y: 100 },
+          { x: 500, y: 300 },
+          { x: 300, y: 300 },
+          { x: 300, y: 500 },
+          { x: 100, y: 500 },
+        ],
+      },
+      {
+        type: "rectangle" as const,
+        points: [
+          { x: 100, y: 100 },
+          { x: 500, y: 100 },
+          { x: 500, y: 400 },
+          { x: 100, y: 400 },
+        ],
+      },
+      {
+        type: "ellipse" as const,
+        points: [
+          { x: 100, y: 100 },
+          { x: 500, y: 100 },
+          { x: 500, y: 300 },
+          { x: 100, y: 300 },
+        ],
+      },
+      {
+        type: "cloud" as const,
+        points: [
+          { x: 100, y: 100 },
+          { x: 400, y: 100 },
+          { x: 400, y: 400 },
+          { x: 100, y: 400 },
+        ],
+      },
+      {
+        type: "count" as const,
+        points: [
+          { x: 150, y: 150 },
+          { x: 350, y: 250 },
+        ],
+      },
+    ];
+
+    for (const measurement of samples) {
+      const before = measurementResultsMm(measurement, calibration);
+      const delta = constrainMeasurementTranslation(
+        measurement.points,
+        { x: 1024, y: 2048 },
+        bounds,
+      );
+      const movedPoints = translateMeasurementPoints(measurement.points, delta);
+      expect(movedPoints).toHaveLength(measurement.points.length);
+      expect(
+        measurementResultsMm({ type: measurement.type, points: movedPoints }, calibration),
+      ).toEqual(before);
     }
   });
 });
