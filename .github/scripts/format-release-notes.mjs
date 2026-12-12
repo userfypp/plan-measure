@@ -145,12 +145,20 @@ export function sentence(value) {
   return text;
 }
 
-/** How to open the app, and the guide to installing it and using it offline. */
+/** How to open the app, install the desktop builds, and use it offline. */
 function useSection(repository) {
   const [owner, name] = repository.split("/");
   const app = `https://${owner.toLowerCase()}.github.io/${name}/`;
   const guide = `https://github.com/${repository}/blob/main/docs/user-guide.md#install-the-app-and-use-it-offline`;
-  return `## Use\n\nOpen [Plan Measure](${app}) in your browser. An open copy updates on its next reload. To install it as an app or use it offline, see [Install and use offline](${guide}).`;
+  const desktop = `https://github.com/${repository}/blob/main/docs/DESKTOP.md#installing-from-github-releases`;
+  const issues = `https://github.com/${repository}/issues`;
+  return [
+    "## Use",
+    "",
+    `Open [Plan Measure](${app}) in your browser. An open copy updates on its next reload. To install it as a web app or use it offline, see [Install and use offline](${guide}).`,
+    "",
+    `Desktop installers are attached under Assets below (unsigned; see [Desktop installation](${desktop})). On macOS, drag Plan Measure.app to Applications and run \`xattr -cr "/Applications/Plan Measure.app"\` once in Terminal if Gatekeeper reports it as damaged. On Windows, choose More info and Run anyway if SmartScreen warns. Windows and Linux builds have not been tested on real hardware yet; if you try them and can confirm they work properly (or hit any issue), please let me know in [Issues](${issues}).`,
+  ].join("\n");
 }
 
 export function renderNotes(entries, sources = new Map(), repository) {

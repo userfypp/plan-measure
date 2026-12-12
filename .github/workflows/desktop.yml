@@ -148,7 +148,7 @@ jobs:
               -name '*-setup.exe' -o \
               -name '*.deb' -o \
               -name '*.rpm' -o \
-              -name '*.AppImage' \
+              \( -name '*.AppImage' ! -name 'linuxdeploy*' \) \
             \) -print0
           )
 

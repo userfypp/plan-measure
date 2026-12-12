@@ -126,7 +126,7 @@ function assertPublished(state) {
   assert.doesNotMatch(state.release.body, /Validation|actions\/runs|\*\*|^---$/m);
   assert.match(
     state.release.body,
-    /## Use\n\nOpen \[Plan Measure\]\(https:\/\/userfypp\.github\.io\/plan-measure\/\) in your browser\..*\[Install and use offline\]\(https:\/\/github\.com\/userfypp\/plan-measure\/blob\/main\/docs\/user-guide\.md#install-the-app-and-use-it-offline\)\.\n$/,
+    /## Use\n\nOpen \[Plan Measure\]\(https:\/\/userfypp\.github\.io\/plan-measure\/\) in your browser\..*\[Install and use offline\]\(https:\/\/github\.com\/userfypp\/plan-measure\/blob\/main\/docs\/user-guide\.md#install-the-app-and-use-it-offline\)\.\n\nDesktop installers are attached under Assets below \(unsigned; see \[Desktop installation\]\(https:\/\/github\.com\/userfypp\/plan-measure\/blob\/main\/docs\/DESKTOP\.md#installing-from-github-releases\)\)\..*\[Issues\]\(https:\/\/github\.com\/userfypp\/plan-measure\/issues\)\.\n$/,
   );
   assert.deepEqual(state.labels.map(({ name }) => name).sort(), [tagged, "unrelated"].sort());
 }
