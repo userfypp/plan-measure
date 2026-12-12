@@ -4,6 +4,49 @@ All notable changes to Plan Measure are documented in this file.
 
 This changelog starts with v2.3.0. Earlier releases are documented in GitHub Releases.
 
+## [2.15.0](https://github.com/userfypp/plan-measure/compare/v2.14.0...v2.15.0) (2026-12-12)
+
+
+### Added
+
+* add viewer right-click context menu with settings toggle ([#622](https://github.com/userfypp/plan-measure/issues/622)) ([22d20cd](https://github.com/userfypp/plan-measure/commit/22d20cd73f95f1f1d96337f56d46a8a0220e1a42))
+* apply Snap and Ortho when dragging measurement vertices and scale references ([#603](https://github.com/userfypp/plan-measure/issues/603)) ([c2afd89](https://github.com/userfypp/plan-measure/commit/c2afd899176929d4d1dbe99a15f0216dc69e0a6d)), closes [#503](https://github.com/userfypp/plan-measure/issues/503)
+* **desktop:** add optional Tauri v2 desktop build and native file bridge ([#614](https://github.com/userfypp/plan-measure/issues/614)) ([60efa6d](https://github.com/userfypp/plan-measure/commit/60efa6d024a5fc913ce1a5eafa3379f42e20071e))
+* **drawing:** snap to vector PDF geometry via Web Worker ([#612](https://github.com/userfypp/plan-measure/issues/612)) ([14745e7](https://github.com/userfypp/plan-measure/commit/14745e74ad29379223afe6cb4bcfa26a0ddaff05)), closes [#596](https://github.com/userfypp/plan-measure/issues/596)
+* **measurements:** add polygon cutouts to subtract interior areas ([#613](https://github.com/userfypp/plan-measure/issues/613)) ([0a9c07f](https://github.com/userfypp/plan-measure/commit/0a9c07f125e35b40dc725f5728a6c94cc7d7759b))
+* open and save .planmeasure files directly on disk when supported ([#607](https://github.com/userfypp/plan-measure/issues/607)) ([17d0d7d](https://github.com/userfypp/plan-measure/commit/17d0d7dd0377af246053269b1441db51895a5b1b)), closes [#597](https://github.com/userfypp/plan-measure/issues/597)
+* pan and pinch-zoom the plan on touch screens and Safari trackpads ([#606](https://github.com/userfypp/plan-measure/issues/606)) ([48f56ec](https://github.com/userfypp/plan-measure/commit/48f56ecf47949efaf5edfb2685b8351fe90e4759)), closes [#504](https://github.com/userfypp/plan-measure/issues/504)
+* support polygon, rectangle, and ellipse area cutouts ([#621](https://github.com/userfypp/plan-measure/issues/621)) ([3f42c64](https://github.com/userfypp/plan-measure/commit/3f42c645a96cb5c97f93090b0238d545d141784c))
+* **takeoff:** add waste percentage and slope factor to classification rates ([#609](https://github.com/userfypp/plan-measure/issues/609)) ([fdc699f](https://github.com/userfypp/plan-measure/commit/fdc699f4c85438cfb908d671b44db0e4a0fbcf5c)), closes [#595](https://github.com/userfypp/plan-measure/issues/595)
+* **viewer:** render sharp viewport detail window at high zoom on large plans ([#610](https://github.com/userfypp/plan-measure/issues/610)) ([af32710](https://github.com/userfypp/plan-measure/commit/af327102193a2db9e25ba82966cd78add847ba62)), closes [#507](https://github.com/userfypp/plan-measure/issues/507)
+
+
+### Fixed
+
+* align the saved-session dialog and shortcut popover buttons with other dialogs ([#585](https://github.com/userfypp/plan-measure/issues/585)) ([8d32393](https://github.com/userfypp/plan-measure/commit/8d32393c35f0690fa89edbe4fb2ec7ab03a9e455)), closes [#500](https://github.com/userfypp/plan-measure/issues/500)
+* **ci:** resolve Dependabot alerts in release-please-cli ([#624](https://github.com/userfypp/plan-measure/issues/624)) ([e5d8b3b](https://github.com/userfypp/plan-measure/commit/e5d8b3b25fbaa4cd61e95e76deb2cde02626ab35))
+* darken field borders and pressed secondary text to meet WCAG contrast ([#587](https://github.com/userfypp/plan-measure/issues/587)) ([893d988](https://github.com/userfypp/plan-measure/commit/893d988c0c22bffb15b668fccaa4d6f5a7df8a0d))
+* **deps:** pin the minimatch overrides to 11.0.10 ([#593](https://github.com/userfypp/plan-measure/issues/593)) ([1af46e7](https://github.com/userfypp/plan-measure/commit/1af46e7bed954b503b9d14505762923e1e5eda71))
+* fire tool shortcuts on non-Latin keyboard layouts ([#506](https://github.com/userfypp/plan-measure/issues/506)) ([#586](https://github.com/userfypp/plan-measure/issues/586)) ([0e32655](https://github.com/userfypp/plan-measure/commit/0e32655764dc5bf4f68ba78e86174d7b571bd6dd))
+* include Count item names in JSON, CSV, spreadsheet and annotated PDF exports ([#602](https://github.com/userfypp/plan-measure/issues/602)) ([6c55aaf](https://github.com/userfypp/plan-measure/commit/6c55aafd0587c52f9635e5a779b763c67ad90d40)), closes [#514](https://github.com/userfypp/plan-measure/issues/514)
+* normalize wheel zoom and pan for line- and page-based mouse wheels ([#601](https://github.com/userfypp/plan-measure/issues/601)) ([4ea8f53](https://github.com/userfypp/plan-measure/commit/4ea8f53f0a2a05c1521b02b2657b7a966d5a2f4a)), closes [#502](https://github.com/userfypp/plan-measure/issues/502)
+* stop Find similar when Compare starts ([#573](https://github.com/userfypp/plan-measure/issues/573)) ([11b141c](https://github.com/userfypp/plan-measure/commit/11b141cbc6fb5d3920446b3cf78eb781079aed86))
+* stop the viewer dock fade when the system asks for reduced motion ([#577](https://github.com/userfypp/plan-measure/issues/577)) ([9679512](https://github.com/userfypp/plan-measure/commit/9679512eeb0c97cdec29bdcd3dad19b9f78746dc))
+* warn in JSON export when cost, derived area or volume is unavailable ([#571](https://github.com/userfypp/plan-measure/issues/571)) ([5e61e96](https://github.com/userfypp/plan-measure/commit/5e61e96ae7d7f73fd214c80ab49e6431ccfe3785))
+
+
+### Improved
+
+* defer workspace panels and keyboard authoring, drop V1 CSS aliases ([#618](https://github.com/userfypp/plan-measure/issues/618)) ([9a7ae8d](https://github.com/userfypp/plan-measure/commit/9a7ae8d5ed44191d2a0c5c93ca61e3bcd1c7a933))
+* reuse unaffected labels, optimize culling and snap-index work ([#619](https://github.com/userfypp/plan-measure/issues/619)) ([ba7a8a5](https://github.com/userfypp/plan-measure/commit/ba7a8a5a66fdc7243119bf497cacf654d518ad14))
+* skip redundant PDF blob copies and reduce PageBrowser scroll work ([#620](https://github.com/userfypp/plan-measure/issues/620)) ([4d9be66](https://github.com/userfypp/plan-measure/commit/4d9be6659516296b253004cd2268adecc2f3ae9a))
+
+
+### Documentation
+
+* say what perf: and revert: release ([#574](https://github.com/userfypp/plan-measure/issues/574)) ([ba27728](https://github.com/userfypp/plan-measure/commit/ba2772899bdb52610a0b3f050fbb348468ea44a0))
+* update README screenshot and align assets with monochrome palette ([#623](https://github.com/userfypp/plan-measure/issues/623)) ([9a1df6d](https://github.com/userfypp/plan-measure/commit/9a1df6d41f961102e27adcc13af2622241771c45))
+
 ## [2.14.0](https://github.com/userfypp/plan-measure/compare/v2.13.0...v2.14.0) (2026-11-25)
 
 
