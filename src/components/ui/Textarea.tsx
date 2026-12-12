@@ -99,7 +99,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
         disabled={disabled}
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
-        aria-invalid={hasError || undefined}
+        aria-invalid={hasError || textareaProps["aria-invalid"] || undefined}
         aria-describedby={describedBy || undefined}
       />
       {hasDescription && (

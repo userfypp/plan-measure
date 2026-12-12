@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { AnchoredMenu, type AnchoredMenuItem } from "./AnchoredMenu";
 import { ChevronDownIcon } from "./ChevronDownIcon";
 import type { PopoverTriggerProps } from "./Popover";
@@ -43,6 +43,8 @@ export function Select<T extends string>({
   className,
   triggerProps,
 }: SelectProps<T>) {
+  const generatedId = useId();
+  const triggerId = id ?? generatedId;
   const selected = options.find((option) => option.value === value);
   const items: AnchoredMenuItem[] = options.map((option) => ({
     id: option.value,
@@ -70,10 +72,10 @@ export function Select<T extends string>({
       triggerProps={{
         ...restTriggerProps,
         ...SELECT_TRIGGER_ATTRIBUTES,
-        id,
+        id: triggerId,
         disabled,
         "aria-label": labelledBy ? undefined : label,
-        "aria-labelledby": labelledBy && id ? `${labelledBy} ${id}` : undefined,
+        "aria-labelledby": labelledBy ? `${labelledBy} ${triggerId}` : undefined,
         "aria-describedby": describedBy,
         className: [styles.trigger, className, triggerClassName].filter(Boolean).join(" "),
       }}
