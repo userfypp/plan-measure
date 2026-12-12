@@ -2,7 +2,22 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { preloadWhenIdle } from "./idlePreload";
 
-afterEach(() => vi.useRealTimers());
+const originalConnection = Object.getOwnPropertyDescriptor(window.navigator, "connection");
+const originalRequestIdleCallback = Object.getOwnPropertyDescriptor(window, "requestIdleCallback");
+const originalCancelIdleCallback = Object.getOwnPropertyDescriptor(window, "cancelIdleCallback");
+
+function restoreProperty(target: object, key: string, descriptor: PropertyDescriptor | undefined) {
+  if (descriptor) Object.defineProperty(target, key, descriptor);
+  else delete (target as Record<string, unknown>)[key];
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  restoreProperty(window.navigator, "connection", originalConnection);
+  restoreProperty(window, "requestIdleCallback", originalRequestIdleCallback);
+  restoreProperty(window, "cancelIdleCallback", originalCancelIdleCallback);
+});
 
 it("runs preloads one at a time and continues after a failure", async () => {
   vi.useFakeTimers();
@@ -19,10 +34,70 @@ it("runs preloads one at a time and continues after a failure", async () => {
   cancel();
 });
 
-it("stops scheduling once cancelled", async () => {
+it("stops scheduling once cancelled and clears the active timeout", async () => {
   vi.useFakeTimers();
+  const clearTimeoutSpy = vi.spyOn(window, "clearTimeout");
   const task = vi.fn(() => Promise.resolve());
-  preloadWhenIdle([task])();
+  const cancel = preloadWhenIdle([task]);
+  expect(vi.getTimerCount()).toBe(1);
+  cancel();
+  expect(clearTimeoutSpy).toHaveBeenCalledTimes(1);
+  expect(vi.getTimerCount()).toBe(0);
   await vi.advanceTimersByTimeAsync(5000);
   expect(task).not.toHaveBeenCalled();
+});
+
+it("skips scheduling when navigator.connection.saveData is true", async () => {
+  vi.useFakeTimers();
+  Object.defineProperty(window.navigator, "connection", {
+    configurable: true,
+    value: { saveData: true },
+  });
+  const idleSpy = vi.fn();
+  Object.defineProperty(window, "requestIdleCallback", {
+    configurable: true,
+    value: idleSpy,
+  });
+  const task = vi.fn(() => Promise.resolve());
+  const cancel = preloadWhenIdle([task]);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(idleSpy).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+  expect(task).not.toHaveBeenCalled();
+  cancel();
+});
+
+it("uses requestIdleCallback sequentially and calls cancelIdleCallback on cancel", async () => {
+  const callbacks: Array<() => void> = [];
+  const cancelIdle = vi.fn();
+  const requestIdle = vi.fn((cb: () => void) => {
+    callbacks.push(cb);
+    return callbacks.length;
+  });
+  Object.defineProperty(window, "requestIdleCallback", {
+    configurable: true,
+    value: requestIdle,
+  });
+  Object.defineProperty(window, "cancelIdleCallback", {
+    configurable: true,
+    value: cancelIdle,
+  });
+
+  const order: string[] = [];
+  const cancel = preloadWhenIdle([
+    () => (order.push("first"), Promise.resolve()),
+    () => (order.push("second"), Promise.resolve()),
+  ]);
+  expect(requestIdle).toHaveBeenCalledTimes(1);
+  callbacks[0]?.();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(order).toEqual(["first"]);
+  expect(requestIdle).toHaveBeenCalledTimes(2);
+
+  cancel();
+  expect(cancelIdle).toHaveBeenCalledWith(2);
+  callbacks[1]?.();
+  await Promise.resolve();
+  expect(order).toEqual(["first"]);
 });

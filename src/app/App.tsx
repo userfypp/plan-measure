@@ -524,6 +524,7 @@ function PlanMeasureApp() {
       CalibrationDialog.preload,
       () => loadScalesWorkspace().then((module) => module.preloadCustomRatioDialog()),
       loadExportDialog,
+      TakeoffClassificationsDialog.preload,
       SymbolCountBar.preload,
       PlanCompareBar.preload,
       CountItemToolbar.preload,
@@ -1263,7 +1264,13 @@ function PlanMeasureApp() {
         confirmScaleDeletion={confirmScaleDeletion}
         recoveredPlanStartupWorkspace={recoveredPlanStartupWorkspace}
         onExport={openExportDialog}
+        onPrepareExport={() => {
+          void loadExportDialog().catch(() => undefined);
+        }}
         onOpenProjects={openProjectLibrary}
+        onPrepareProjects={() => {
+          void ProjectLibraryDialog.preload().catch(() => undefined);
+        }}
         onCloseProject={() => {
           if (hasUnsavedMemoryProject()) setConfirmingCloseProject(true);
           else void closeProject();
@@ -1390,6 +1397,10 @@ function PlanMeasureApp() {
                   onAddScale={beginNewCalibration}
                 />
                 <WorkspacePanel
+                  onPrepareModules={() => {
+                    void TakeoffWorkspace.preload().catch(() => undefined);
+                    void ScalesWorkspace.preload().catch(() => undefined);
+                  }}
                   measurements={
                     <Suspense fallback={null}>
                       <MeasurementPanel

@@ -1,23 +1,63 @@
-const idle = () =>
-  new Promise<void>((resolve) => {
-    if (typeof window.requestIdleCallback === "function") {
-      window.requestIdleCallback(() => resolve(), { timeout: 4000 });
-    } else window.setTimeout(resolve, 1000);
-  });
+function shouldSkipIdlePreload(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return Boolean(
+    (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData,
+  );
+}
 
 /** Downloads `tasks` one by one while the browser is idle; returns a cancel function. */
 export function preloadWhenIdle(tasks: readonly (() => Promise<unknown>)[]): () => void {
+  if (tasks.length === 0 || shouldSkipIdlePreload()) return () => {};
   let cancelled = false;
-  // A failed preload is retried by the regular on-demand path.
-  void tasks.reduce<Promise<unknown>>(
-    (previous, task) =>
-      previous
-        .then(idle)
-        .then(() => cancelled || task())
-        .catch(() => undefined),
-    Promise.resolve(),
-  );
+  let index = 0;
+  let idleHandle: number | null = null;
+  let timeoutHandle: number | null = null;
+
+  const clearScheduled = () => {
+    if (idleHandle !== null && typeof window.cancelIdleCallback === "function") {
+      window.cancelIdleCallback(idleHandle);
+      idleHandle = null;
+    }
+    if (timeoutHandle !== null) {
+      window.clearTimeout(timeoutHandle);
+      timeoutHandle = null;
+    }
+  };
+
+  const runNext = async () => {
+    if (cancelled || index >= tasks.length) return;
+    const task = tasks[index++];
+    if (!task) return;
+    try {
+      await task();
+    } catch {
+      // A failed preload is retried by the regular on-demand path.
+    }
+    scheduleNext();
+  };
+
+  const scheduleNext = () => {
+    if (cancelled || index >= tasks.length) return;
+    if (typeof window.requestIdleCallback === "function") {
+      idleHandle = window.requestIdleCallback(
+        () => {
+          idleHandle = null;
+          void runNext();
+        },
+        { timeout: 4000 },
+      );
+      return;
+    }
+    timeoutHandle = window.setTimeout(() => {
+      timeoutHandle = null;
+      void runNext();
+    }, 1000);
+  };
+
+  scheduleNext();
+
   return () => {
     cancelled = true;
+    clearScheduled();
   };
 }
