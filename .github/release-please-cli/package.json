@@ -3,9 +3,10 @@
   "private": true,
   "description": "Pinned Release Please CLI used by .github/workflows/release-please.yml when a version is chosen by hand.",
   "dependencies": {
-    "release-please": "17.6.0"
+    "release-please": "17.12.0"
   },
   "overrides": {
-    "minimatch": "11.0.10"
+    "minimatch": "11.0.10",
+    "node-html-parser": "9.0.20"
   }
 }
