@@ -3,8 +3,11 @@ import type { Calibration, MeasurementType, Point } from "../types/domain";
 import {
   areEffectivelyIdentical,
   calibrationPointTolerance,
+  distance,
   hasValidMeasurementPoints,
+  lineLengthMm,
   measurementResultsMm,
+  polygonAreaPageUnitsSquared,
 } from "./geometry";
 
 const p = (x: number, y: number): Point => ({ x, y });
@@ -168,5 +171,34 @@ describe("measurementResultsMm with hand-computed values", () => {
     expect(measurementResultsMm({ type: "cloud", points }, scale)).toEqual(
       measurementResultsMm({ type: "polygon", points }, scale),
     );
+  });
+
+  it("produces exact overflow, subnormal, and underflow behavior in primitive geometry helpers", () => {
+    expect(distance(p(0, 0), p(Number.MAX_VALUE, Number.MAX_VALUE))).toBe(Infinity);
+    expect(distance(p(0, 0), p(3 * Number.MIN_VALUE, 4 * Number.MIN_VALUE))).toBe(
+      5 * Number.MIN_VALUE,
+    );
+
+    const subnormalScale: Calibration = {
+      start: p(0, 0),
+      end: p(1, 0),
+      referenceDistanceMm: 1,
+    };
+    expect(lineLengthMm([p(0, 0), p(Number.MIN_VALUE, 0)], subnormalScale)).toBe(Number.MIN_VALUE);
+    expect(() =>
+      lineLengthMm([p(0, 0), p(Number.MAX_VALUE, Number.MAX_VALUE)], subnormalScale),
+    ).toThrow(RangeError);
+
+    expect(polygonAreaPageUnitsSquared([p(0, 0), p(1, 0), p(1, Number.MIN_VALUE)])).toBe(0);
+    expect(
+      measurementResultsMm(
+        { type: "polygon", points: [p(0, 0), p(1, 0), p(1, Number.MIN_VALUE)] },
+        subnormalScale,
+      ),
+    ).toEqual({
+      lengthMm: null,
+      perimeterMm: 2,
+      areaMm2: 0,
+    });
   });
 });
