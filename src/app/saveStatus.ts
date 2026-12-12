@@ -2,7 +2,7 @@ export type SaveState =
   "inactive" | "saving" | "saved" | "failed" | "conflict" | "repair-required" | "unavailable";
 
 export const SAVE_STATUS_TEXT: Record<SaveState, string> = {
-  inactive: "Saving…",
+  inactive: "Autosave off",
   saving: "Saving…",
   saved: "Saved on this device",
   failed: "Couldn't save",

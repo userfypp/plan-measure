@@ -170,9 +170,23 @@ export function usePdfSessionLifecycle({
   const [autosaveWarning, setAutosaveWarning] = useState<string | null>(null);
   const [autosaveRetryable, setAutosaveRetryable] = useState(false);
 
+  function isQuotaExceededError(error: unknown): boolean {
+    let current: unknown = error;
+    const seen = new Set<unknown>();
+    for (let depth = 0; depth < 6 && current && typeof current === "object"; depth += 1) {
+      if (seen.has(current)) return false;
+      seen.add(current);
+      const name = "name" in current ? current.name : undefined;
+      if (name === "QuotaExceededError" || name === "NS_ERROR_DOM_QUOTA_REACHED") return true;
+      current = "cause" in current ? current.cause : undefined;
+    }
+    return false;
+  }
+
   const reportAutosaveFailure = useCallback(
     (error: unknown) => {
       const conflict = error instanceof PersistenceConflictError;
+      const quotaExceeded = !conflict && isQuotaExceededError(error);
       saveStatusStore.set(
         conflict ? "conflict" : persistenceRevisionRef.current == null ? "unavailable" : "failed",
       );
@@ -180,7 +194,9 @@ export function usePdfSessionLifecycle({
       setAutosaveWarning(
         conflict
           ? "Autosave stopped because another tab changed the saved project. Export your edits before reloading the saved projects. The other tab's changes have been kept."
-          : "Autosave unavailable. Retry or export before leaving.",
+          : quotaExceeded
+            ? "Browser storage is full. Export a backup or delete saved projects to free space."
+            : "Autosave unavailable. Retry or export before leaving.",
       );
       autosaveStatusRef.current = "unavailable";
       setAutosaveStatus("unavailable");
@@ -704,7 +720,11 @@ export function usePdfSessionLifecycle({
               updateAutosaveStatus(previousAutosaveStatus);
             }
             if (pdfLoadLifecycleRef.current.isCurrent(candidate.loadGeneration)) {
-              setError("The new PDF could not be saved. The current project remains open.");
+              setError(
+                isQuotaExceededError(error)
+                  ? "Browser storage is full, so the new PDF could not be saved. Export a backup or delete saved projects to free space. The current project remains open."
+                  : "The new PDF could not be saved. The current project remains open.",
+              );
             }
             await destroyPdf(candidate.loaded);
             return;

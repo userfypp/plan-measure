@@ -2482,3 +2482,156 @@ describe("persisted undo history", () => {
     expect(lifecycle!.autosaveUnavailable).toBe(false);
   });
 });
+
+describe("quota-exceeded errors and close prompts", () => {
+  afterEach(() => {
+    resetAppPreferences();
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "visible",
+    });
+  });
+
+  function triggerImmediateSave() {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "hidden",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }
+
+  it.each([
+    ["QuotaExceededError", new DOMException("Full", "QuotaExceededError")],
+    ["NS_ERROR_DOM_QUOTA_REACHED", new DOMException("Full", "NS_ERROR_DOM_QUOTA_REACHED")],
+    [
+      "wrapped cause QuotaExceededError",
+      new Error("IndexedDB write aborted", {
+        cause: new DOMException("Full", "QuotaExceededError"),
+      }),
+    ],
+  ])("surfaces an actionable storage-full warning for %s", async (_label, failure) => {
+    await seedRecoverySession();
+    await renderLifecycleHarness();
+    await act(async () => {
+      await lifecycle!.continueRecovery();
+    });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(persistenceService, "saveSessionMetadata").mockRejectedValueOnce(failure);
+
+    const edited = {
+      ...harnessSession!,
+      settings: { ...harnessSession!.settings, displayUnit: "mm" as const },
+    };
+    act(() => setHarnessSession!(edited));
+    act(() => triggerImmediateSave());
+    await vi.waitFor(() => expect(lifecycle!.autosaveFailed).toBe(true));
+
+    expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("failed");
+    expect(lifecycle!.canRetryAutosave).toBe(true);
+    expect(lifecycle!.autosaveWarning).toBe(
+      "Browser storage is full. Export a backup or delete saved projects to free space.",
+    );
+  });
+
+  it("mentions storage full when opening a new PDF hits QuotaExceededError and keeps the open project", async () => {
+    await seedRecoverySession();
+    await renderLifecycleHarness();
+    await act(async () => {
+      await lifecycle!.continueRecovery();
+    });
+    const openProjectSession = harnessSession!;
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(persistenceService, "replaceSavedSession").mockRejectedValueOnce(
+      new DOMException("Full", "QuotaExceededError"),
+    );
+
+    await act(async () => {
+      await lifecycle!.chooseFile(new File(["pdf"], "Next.pdf", { type: "application/pdf" }));
+    });
+
+    expect(harnessSession).toBe(openProjectSession);
+    expect(latestLifecycleError).toBe(
+      "Browser storage is full, so the new PDF could not be saved. Export a backup or delete saved projects to free space. The current project remains open.",
+    );
+  });
+
+  it.each(["failed", "unavailable", "conflict", "repair-required", "memory-only"] as const)(
+    "warns before closing when confirmBeforeClosing is enabled in %s state",
+    async (state) => {
+      setAppPreference("confirmBeforeClosing", true);
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+      if (state === "unavailable") {
+        vi.spyOn(persistenceService, "replaceSavedSession").mockRejectedValueOnce(
+          new DOMException("Unavailable", "SecurityError"),
+        );
+        await renderLifecycleHarness();
+        await act(async () => {
+          await lifecycle!.chooseFile(new File(["pdf"], "plan.pdf", { type: "application/pdf" }));
+        });
+        expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("unavailable");
+      } else if (state === "memory-only") {
+        vi.spyOn(persistenceService, "loadSavedSession").mockRejectedValueOnce(
+          new DOMException("Unreadable", "SecurityError"),
+        );
+        await renderLifecycleHarness();
+        act(() => lifecycle!.continueWithoutRecovery());
+        await act(async () => {
+          await lifecycle!.chooseFile(new File(["pdf"], "plan.pdf", { type: "application/pdf" }));
+        });
+        expect(lifecycle!.hasUnsavedMemoryProject()).toBe(true);
+      } else {
+        await seedRecoverySession();
+        await renderLifecycleHarness();
+        await act(async () => {
+          await lifecycle!.continueRecovery();
+        });
+        if (state === "failed") {
+          vi.spyOn(persistenceService, "saveSessionMetadata").mockRejectedValueOnce(
+            new DOMException("Full", "QuotaExceededError"),
+          );
+          const edited = {
+            ...harnessSession!,
+            settings: { ...harnessSession!.settings, displayUnit: "mm" as const },
+          };
+          act(() => setHarnessSession!(edited));
+          await act(async () => {
+            triggerImmediateSave();
+            await vi.waitFor(() =>
+              expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("failed"),
+            );
+          });
+        } else if (state === "conflict") {
+          const saved = (await loadSavedSession())!;
+          await persistenceService.saveSessionMetadata(
+            { ...saved.session, settings: { ...saved.session.settings, showLabels: false } },
+            saved.revision,
+            saved.pdfBlob,
+          );
+          const edited = {
+            ...harnessSession!,
+            settings: { ...harnessSession!.settings, displayUnit: "mm" as const },
+          };
+          act(() => setHarnessSession!(edited));
+          await act(async () => {
+            triggerImmediateSave();
+            await vi.waitFor(() =>
+              expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("conflict"),
+            );
+          });
+        } else {
+          const invalid = {
+            ...harnessSession!,
+            pdf: { ...harnessSession!.pdf, size: Number.NaN },
+          };
+          act(() => setHarnessSession!(invalid));
+          expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("repair-required");
+        }
+      }
+
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    },
+  );
+});
