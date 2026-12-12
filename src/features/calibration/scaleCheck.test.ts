@@ -101,6 +101,36 @@ describe("scale check calculations", () => {
     expect(huge.percentageDifference).toBe(-100);
     expect(formatScaleCheckResult(huge, "ft-in", 2).difference).not.toMatch(/Infinity|NaN/);
   });
+
+  it("omits signs when difference or percentage formats to zero", () => {
+    const exactZero = formatScaleCheckResult(
+      { measuredMm: 1000, realMm: 1000, differenceMm: -0, percentageDifference: -0 },
+      "m",
+      2,
+    );
+    expect(exactZero).toEqual({
+      measured: "1.00 m",
+      real: "1.00 m",
+      difference: "0.00 m",
+      percentage: "0.00%",
+    });
+
+    const underflowNeg = formatScaleCheckResult(
+      { measuredMm: 1000, realMm: 1000, differenceMm: -Number.MIN_VALUE, percentageDifference: -0 },
+      "m",
+      2,
+    );
+    expect(underflowNeg.difference).toBe("0.00 m");
+    expect(underflowNeg.percentage).toBe("0.00%");
+
+    const underflowPos = formatScaleCheckResult(
+      { measuredMm: 1000, realMm: 1000, differenceMm: Number.MIN_VALUE, percentageDifference: 0 },
+      "m",
+      2,
+    );
+    expect(underflowPos.difference).toBe("0.00 m");
+    expect(underflowPos.percentage).toBe("0.00%");
+  });
 });
 
 describe("scale check export boundary", () => {

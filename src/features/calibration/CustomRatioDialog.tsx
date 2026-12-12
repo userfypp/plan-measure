@@ -64,13 +64,13 @@ function RatioField({ id, label, value, error, inputRef, onChange }: RatioFieldP
   );
 }
 
-function ratioInputError(value: string): string | null {
+export function ratioInputError(value: string): string | null {
   if (!value.trim()) return "Enter a ratio denominator.";
   const denominator = Number(value);
-  if (!Number.isFinite(denominator) || denominator <= 0) {
+  if (Number.isNaN(denominator) || denominator <= 0) {
     return "Enter a ratio denominator greater than zero.";
   }
-  return isValidScaleRatioDenominator(denominator)
+  return Number.isFinite(denominator) && isValidScaleRatioDenominator(denominator)
     ? null
     : "Enter a ratio denominator within the supported range.";
 }

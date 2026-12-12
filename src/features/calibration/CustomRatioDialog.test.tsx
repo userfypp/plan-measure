@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPageCalibrationFromRatio } from "./ratioCalibration";
-import { CustomRatioDialog } from "./CustomRatioDialog";
+import { CustomRatioDialog, ratioInputError } from "./CustomRatioDialog";
 import { stubDialogMethods } from "../../test/domTestUtils";
 
 let root: Root | null = null;
@@ -198,6 +198,17 @@ describe("CustomRatioDialog", () => {
     act(() => button("Save scale").click());
     expect(document.body.textContent).toContain("greater than zero");
     expect(onConfirm).not.toHaveBeenCalled();
+
+    setInputValue(uniform, "1e308");
+    act(() => button("Save scale").click());
+    expect(document.getElementById(uniform.getAttribute("aria-describedby")!)?.textContent).toBe(
+      "Enter a ratio denominator within the supported range.",
+    );
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    expect(ratioInputError("1e999")).toBe("Enter a ratio denominator within the supported range.");
+    expect(ratioInputError("-1e999")).toBe("Enter a ratio denominator greater than zero.");
+    expect(ratioInputError("NaN")).toBe("Enter a ratio denominator greater than zero.");
 
     act(() => document.querySelector<HTMLInputElement>('input[value="xy"]')!.click());
     const x = document.querySelector<HTMLInputElement>("#custom-ratio-x")!;

@@ -33,15 +33,32 @@ export function formatScaleCheckResult(
   unit: MeasurementDisplayUnit,
   decimals: MeasurementDecimalPlaces,
 ) {
-  const sign = result.differenceMm > 0 ? "+" : result.differenceMm < 0 ? "−" : "";
+  const formattedDifference = formatLinearValue(Math.abs(result.differenceMm), unit, decimals);
+  const differenceSign = !/[1-9]/.test(formattedDifference)
+    ? ""
+    : result.differenceMm > 0
+      ? "+"
+      : result.differenceMm < 0
+        ? "−"
+        : "";
   const percentage = result.percentageDifference;
+  const formattedPercentage =
+    percentage === null ? null : formatDisplayNumber(Math.abs(percentage), decimals);
+  const percentageSign =
+    percentage === null || formattedPercentage === null || !/[1-9]/.test(formattedPercentage)
+      ? ""
+      : percentage > 0
+        ? "+"
+        : percentage < 0
+          ? "−"
+          : "";
   return {
     measured: formatLinearValue(result.measuredMm, unit, decimals),
     real: formatLinearValue(result.realMm, unit, decimals),
-    difference: `${sign}${formatLinearValue(Math.abs(result.differenceMm), unit, decimals)}`,
+    difference: `${differenceSign}${formattedDifference}`,
     percentage:
-      percentage === null
+      formattedPercentage === null
         ? "Unavailable: real distance is too small for a reliable percentage."
-        : `${percentage > 0 ? "+" : percentage < 0 ? "−" : ""}${formatDisplayNumber(Math.abs(percentage), decimals)}%`,
+        : `${percentageSign}${formattedPercentage}%`,
   };
 }
