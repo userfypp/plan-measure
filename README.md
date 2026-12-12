@@ -12,7 +12,7 @@
   <p><a href="https://userfypp.github.io/plan-measure/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/button-open-dark.svg"><img src="assets/readme/button-open-light.svg" alt="Open the app" height="32"></picture></a><a href="https://userfypp.github.io/plan-measure/?sample=1"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/button-sample-dark.svg"><img src="assets/readme/button-sample-light.svg" alt="Try the sample project" height="32"></picture></a></p>
 </div>
 
-![Plan Measure with a ground floor plan open: rooms measured as polygons, rectangles and an ellipse, doors and windows counted, and every measurement listed with its perimeter and area](assets/screenshots/plan-measure-overview.webp)
+![Plan Measure with a ground floor plan open: rooms measured as polygons, rectangles and an ellipse, wall and countertop lengths, a revision cloud, doors and windows counted, and every measurement listed with its perimeter and area](assets/screenshots/plan-measure-overview.webp)
 
 Drop in a PDF, set the scale once, and measure lengths, perimeters, areas and counts directly on the drawing. Totals add up across every page and leave as the spreadsheet or annotated PDF you already work with.
 
@@ -56,7 +56,7 @@ Missing something? [Open an issue](https://github.com/userfypp/plan-measure/issu
 
 [![CI](https://img.shields.io/github/actions/workflow/status/userfypp/plan-measure/ci.yml?label=CI)](https://github.com/userfypp/plan-measure/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/userfypp/plan-measure)](https://github.com/userfypp/plan-measure/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2c5e6b)](LICENSE)
 
 Requires Node.js 24 (pinned in `.nvmrc`):
 
