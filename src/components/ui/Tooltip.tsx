@@ -1,5 +1,6 @@
 import {
   cloneElement,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -46,6 +47,8 @@ function matchesFocusVisible(target: EventTarget): boolean {
   }
 }
 
+let activeTooltipCloser: (() => void) | null = null;
+
 export function Tooltip({
   content,
   children,
@@ -67,6 +70,7 @@ export function Tooltip({
   // A modal dialog sits in the top layer: portal into it or the bubble would render beneath.
   const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
   const timerRef = useRef<number | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
   const rootRef = useRef<HTMLSpanElement>(null);
   const tooltipRef = useRef<HTMLSpanElement>(null);
   const tooltipId = useId();
@@ -79,28 +83,62 @@ export function Tooltip({
   const requestedDelay = delay ?? TOOLTIP_DELAY_MS[tooltipDelay];
   const normalizedDelay = Number.isFinite(requestedDelay) ? Math.max(0, requestedDelay) : 0;
 
+  const hideImmediate = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setVisible(false);
+  }, []);
+
   useEffect(() => {
     return () => {
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current);
       }
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+      if (activeTooltipCloser === hideImmediate) {
+        activeTooltipCloser = null;
+      }
     };
-  }, []);
+  }, [hideImmediate]);
 
   // A pending show timer must not outlive the suppression (e.g. a click that opens the trigger's
   // popover within the delay): it would mark the tooltip hovered and pop it up, with the pointer
   // elsewhere, as soon as the popover closes.
   useEffect(() => {
-    if (!suppressed || timerRef.current === null) return;
-    window.clearTimeout(timerRef.current);
-    timerRef.current = null;
+    if (!suppressed) return;
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
   }, [suppressed]);
 
   // WCAG 1.4.13: a bubble covering content can be dismissed without moving the pointer or focus.
   useEffect(() => {
     if (!visible) return;
     function dismissOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape" && !event.isComposing) setVisible(false);
+      if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229) {
+        if (timerRef.current !== null) {
+          window.clearTimeout(timerRef.current);
+          timerRef.current = null;
+        }
+        if (closeTimerRef.current !== null) {
+          window.clearTimeout(closeTimerRef.current);
+          closeTimerRef.current = null;
+        }
+        setVisible(false);
+      }
     }
     document.addEventListener("keydown", dismissOnEscape);
     return () => document.removeEventListener("keydown", dismissOnEscape);
@@ -180,22 +218,52 @@ export function Tooltip({
     }
   }
 
+  function clearCloseTimer() {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }
+
+  function revealTooltip() {
+    if (activeTooltipCloser && activeTooltipCloser !== hideImmediate) {
+      activeTooltipCloser();
+    }
+    activeTooltipCloser = hideImmediate;
+    setVisible(true);
+  }
+
   function showTooltip() {
     clearTimer();
+    clearCloseTimer();
     setPortalHost(rootRef.current?.closest("dialog") ?? null);
     if (normalizedDelay === 0) {
-      setVisible(true);
+      revealTooltip();
       return;
     }
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null;
-      setVisible(true);
+      revealTooltip();
     }, normalizedDelay);
   }
 
   function hideTooltip() {
     clearTimer();
+    clearCloseTimer();
+    if (activeTooltipCloser === hideImmediate) activeTooltipCloser = null;
     setVisible(false);
+  }
+
+  // WCAG 1.4.13 (Hoverable): brief grace window so the pointer can travel from trigger to bubble.
+  function scheduleHoverHide() {
+    clearTimer();
+    if (!visible) return;
+    clearCloseTimer();
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      if (activeTooltipCloser === hideImmediate) activeTooltipCloser = null;
+      setVisible(false);
+    }, 100);
   }
 
   const describedTrigger = children as ReactElement<DescribedTriggerProps>;
@@ -210,7 +278,7 @@ export function Tooltip({
       ref={rootRef}
       className={styles.root}
       onMouseEnter={showTooltip}
-      onMouseLeave={hideTooltip}
+      onMouseLeave={scheduleHoverHide}
       onFocusCapture={(event) => {
         // Programmatic focus (e.g. a dialog's initial focus) must not pin the tooltip open; some
         // browsers still report it as focus-visible, so the dialog marks its own focus move. The
@@ -230,6 +298,8 @@ export function Tooltip({
             className={styles.content}
             role="tooltip"
             style={{ left: anchor.x, top: anchor.y }}
+            onMouseEnter={clearCloseTimer}
+            onMouseLeave={scheduleHoverHide}
           >
             {content}
           </span>,

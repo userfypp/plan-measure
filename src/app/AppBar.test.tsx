@@ -112,7 +112,10 @@ function tooltipOf(button: HTMLElement): string | undefined {
   act(() => setAppPreference("tooltipDelay", "instant"));
   act(() => button.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
   const text = document.querySelector('[role="tooltip"]')?.textContent ?? undefined;
-  act(() => button.dispatchEvent(new MouseEvent("mouseout", { bubbles: true })));
+  act(() => {
+    button.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  });
   return text;
 }
 

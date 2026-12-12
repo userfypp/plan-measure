@@ -71,7 +71,7 @@ function handlePopoverMouseDown(event: MouseEvent) {
 
 function handlePopoverKeyDown(event: KeyboardEvent) {
   // Escape during IME composition cancels the composition, not the popover.
-  if (event.key !== "Escape" || event.isComposing) return;
+  if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
   const layer = topPopoverLayer();
   if (!layer) return;
   event.preventDefault();

@@ -281,7 +281,7 @@ export function Dialog({
         }
 
         // Escape during IME composition cancels the composition, not the dialog.
-        if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+        if (event.key === "Escape" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
           event.preventDefault();
           onClose();
         }

@@ -1,4 +1,6 @@
-import { describe, expect, it, beforeEach } from "vitest";
+/* @vitest-environment jsdom */
+
+import { afterEach, describe, expect, it } from "vitest";
 import {
   getDrawingKeyboardAction,
   getFixedViewerKeyboardAction,
@@ -10,41 +12,22 @@ import {
 import { eventToCombo, type ActionId } from "./shortcuts/bindings";
 import { getShortcutLabel, getShortcutSnapshot } from "./shortcuts/store";
 
-class FakeHTMLElement {
-  constructor(
-    private readonly kind: string,
-    private readonly insideDialog = false,
-    private readonly inputType: string | null = null,
-    private readonly insideEditable = false,
-    private readonly viewerShortcutsEnabled = false,
-  ) {}
-
-  get isContentEditable(): boolean {
-    return this.kind.includes("contenteditable");
-  }
-
-  getAttribute(name: string): string | null {
-    return name === "type" ? this.inputType : null;
-  }
-
-  matches(selector: string): boolean {
-    if (selector === "[data-viewer-shortcuts]") return this.viewerShortcutsEnabled;
-    return selector.split(", ").includes(this.kind);
-  }
-
-  closest(selector: string): FakeHTMLElement | null {
-    if (selector.includes("dialog") && this.insideDialog) return this;
-    if (selector.includes("contenteditable") && this.insideEditable) return this;
-    return null;
-  }
-}
-
-beforeEach(() => {
-  Object.defineProperty(globalThis, "HTMLElement", {
-    configurable: true,
-    value: FakeHTMLElement,
-  });
+afterEach(() => {
+  document.body.innerHTML = "";
 });
+
+function domElement(
+  tagName: string,
+  attributes: Record<string, string> = {},
+  parent?: HTMLElement,
+): HTMLElement {
+  const element = document.createElement(tagName);
+  for (const [name, value] of Object.entries(attributes)) {
+    element.setAttribute(name, value);
+  }
+  (parent ?? document.body).append(element);
+  return element;
+}
 
 function keyboardEvent(
   key: string,
@@ -78,24 +61,28 @@ function resolveViewerKey(
 
 describe("measurement clipboard shortcut targets", () => {
   it.each([
-    ["measurement search", new FakeHTMLElement("input", false, "search")],
-    ["measurement filter", new FakeHTMLElement("select")],
-  ])("preserves native keyboard behavior in the %s control", (_name, target) => {
+    ["measurement search", () => domElement("input", { type: "search" })],
+    ["measurement filter", () => domElement("select")],
+  ])("preserves native keyboard behavior in the %s control", (_name, createTarget) => {
+    const target = createTarget();
     for (const key of ["v", "h", "l", "m", "p", "o", "s", " ", "+", "-"]) {
-      expect(
-        resolveViewerKey(keyboardEvent(key, target as unknown as EventTarget), "select", null),
-      ).toBeNull();
+      expect(resolveViewerKey(keyboardEvent(key, target), "select", null)).toBeNull();
     }
   });
 
-  it("does not claim shortcuts inside dialogs", () => {
-    const dialogTarget = new FakeHTMLElement("span", true) as unknown as EventTarget;
-    expect(shouldIgnoreMeasurementClipboardShortcutTarget(dialogTarget)).toBe(true);
+  it("does not claim shortcuts inside native or ARIA dialogs", () => {
+    const nativeDialog = domElement("dialog");
+    const nativeTarget = domElement("span", {}, nativeDialog);
+    expect(shouldIgnoreMeasurementClipboardShortcutTarget(nativeTarget)).toBe(true);
+
+    const ariaDialog = domElement("div", { role: "dialog" });
+    const ariaTarget = domElement("span", {}, ariaDialog);
+    expect(shouldIgnoreMeasurementClipboardShortcutTarget(ariaTarget)).toBe(true);
   });
 
   it("allows clipboard shortcuts after focus moves to non-editing application controls", () => {
-    for (const kind of ["button", "a", "body"]) {
-      const target = new FakeHTMLElement(kind) as unknown as EventTarget;
+    for (const tagName of ["button", "a", "div"]) {
+      const target = domElement(tagName);
       expect(shouldIgnoreMeasurementClipboardShortcutTarget(target)).toBe(false);
     }
   });
@@ -103,7 +90,7 @@ describe("measurement clipboard shortcut targets", () => {
   it.each(["checkbox", "radio", "range", "button", "submit"])(
     "allows clipboard shortcuts from non-editing input type %s",
     (type) => {
-      const target = new FakeHTMLElement("input", false, type) as unknown as EventTarget;
+      const target = domElement("input", { type });
       expect(shouldIgnoreMeasurementClipboardShortcutTarget(target)).toBe(false);
     },
   );
@@ -111,29 +98,25 @@ describe("measurement clipboard shortcut targets", () => {
 
 describe("global keyboard shortcut targets", () => {
   it("ignores buttons and other interactive controls", () => {
-    expect(
-      shouldIgnoreGlobalKeyboardShortcut(new FakeHTMLElement("button") as unknown as EventTarget),
-    ).toBe(true);
-    expect(
-      shouldIgnoreGlobalKeyboardShortcut(new FakeHTMLElement("a") as unknown as EventTarget),
-    ).toBe(true);
+    expect(shouldIgnoreGlobalKeyboardShortcut(domElement("button"))).toBe(true);
+    expect(shouldIgnoreGlobalKeyboardShortcut(domElement("a", { href: "#" }))).toBe(true);
+    expect(shouldIgnoreGlobalKeyboardShortcut(domElement("span", { role: "button" }))).toBe(true);
+    expect(shouldIgnoreGlobalKeyboardShortcut(domElement("span", { role: "link" }))).toBe(true);
   });
 
   it("ignores editable controls and dialog content", () => {
-    expect(
-      shouldIgnoreGlobalKeyboardShortcut(new FakeHTMLElement("input") as unknown as EventTarget),
-    ).toBe(true);
-    expect(
-      shouldIgnoreGlobalKeyboardShortcut(
-        new FakeHTMLElement("canvas", true) as unknown as EventTarget,
-      ),
-    ).toBe(true);
+    expect(shouldIgnoreGlobalKeyboardShortcut(domElement("input"))).toBe(true);
+    expect(shouldIgnoreGlobalKeyboardShortcut(domElement("textarea"))).toBe(true);
+    expect(shouldIgnoreGlobalKeyboardShortcut(domElement("select"))).toBe(true);
+    expect(shouldIgnoreGlobalKeyboardShortcut(domElement("div", { contenteditable: "true" }))).toBe(
+      true,
+    );
+    const dialog = domElement("dialog");
+    expect(shouldIgnoreGlobalKeyboardShortcut(domElement("canvas", {}, dialog))).toBe(true);
   });
 
   it("allows shortcuts from the viewer canvas", () => {
-    expect(
-      shouldIgnoreGlobalKeyboardShortcut(new FakeHTMLElement("canvas") as unknown as EventTarget),
-    ).toBe(false);
+    expect(shouldIgnoreGlobalKeyboardShortcut(domElement("canvas"))).toBe(false);
   });
 });
 
@@ -147,34 +130,49 @@ describe("viewer-local keyboard policy", () => {
     ["O", "mode.orthogonal"],
     ["S", "mode.snap"],
   ] as const)("maps %s from the focused viewer surface", (key, action) => {
-    const viewerSurface = new FakeHTMLElement("canvas") as unknown as EventTarget;
+    const viewerSurface = domElement("canvas");
     expect(resolveViewerKey(keyboardEvent(key, viewerSurface), "select", null)).toEqual(action);
   });
 
   it.each(["input", "textarea", "select"])(
     "does not consume viewer shortcuts while %s has focus",
-    (kind) => {
-      const target = new FakeHTMLElement(kind) as unknown as EventTarget;
+    (tagName) => {
+      const target = domElement(tagName);
       for (const key of ["l", "s", " ", "+", "-"]) {
         expect(resolveViewerKey(keyboardEvent(key, target), "select", null)).toBeNull();
       }
     },
   );
 
-  it.each(["button", "a", "[role='button']", "[role='link']"])(
-    "allows tools and zoom from %s while preserving activation keys",
-    (kind) => {
-      const target = new FakeHTMLElement(kind) as unknown as EventTarget;
-      expect(resolveViewerKey(keyboardEvent("l", target), "select", null)).toBe("tool.line");
-      expect(resolveViewerKey(keyboardEvent("s", target), "select", null)).toBe("mode.snap");
-      expect(resolveViewerKey(keyboardEvent("+", target), "select", null)).toBe("view.zoomIn");
-      expect(resolveViewerKey(keyboardEvent(" ", target), "select", null)).toBeNull();
-      expect(resolveViewerKey(keyboardEvent("Enter", target), "line", null)).toBeNull();
-    },
-  );
+  it.each([
+    ["dialog", () => domElement("dialog")],
+    ["role=dialog", () => domElement("div", { role: "dialog" })],
+    ["role=menu", () => domElement("div", { role: "menu" })],
+    ["role=listbox", () => domElement("div", { role: "listbox" })],
+  ])("ignores viewer shortcuts inside %s", (_name, createContainer) => {
+    const host = createContainer();
+    const child = domElement("button", {}, host);
+    expect(resolveViewerKey(keyboardEvent("l", child), "select", null)).toBeNull();
+    expect(resolveViewerKey(keyboardEvent("Escape", child), "line", null)).toBeNull();
+  });
+
+  it.each([
+    ["button", () => domElement("button")],
+    ["a", () => domElement("a", { href: "#" })],
+    ["[role='button']", () => domElement("span", { role: "button" })],
+    ["[role='link']", () => domElement("span", { role: "link" })],
+  ])("allows tools and zoom from %s while preserving activation keys", (_name, createTarget) => {
+    const target = createTarget();
+    expect(resolveViewerKey(keyboardEvent("l", target), "select", null)).toBe("tool.line");
+    expect(resolveViewerKey(keyboardEvent("s", target), "select", null)).toBe("mode.snap");
+    expect(resolveViewerKey(keyboardEvent("+", target), "select", null)).toBe("view.zoomIn");
+    expect(resolveViewerKey(keyboardEvent(" ", target), "select", null)).toBeNull();
+    expect(resolveViewerKey(keyboardEvent("Enter", target), "line", null)).toBeNull();
+  });
 
   it("ignores composition and editable descendants", () => {
-    const nested = new FakeHTMLElement("span", false, null, true) as unknown as EventTarget;
+    const editableHost = domElement("div", { contenteditable: "true" });
+    const nested = domElement("span", {}, editableHost);
     expect(resolveViewerKey(keyboardEvent("l", nested), "select", null)).toBeNull();
     expect(
       resolveViewerKey(keyboardEvent("l", null, { isComposing: true }), "select", null),
@@ -184,13 +182,13 @@ describe("viewer-local keyboard policy", () => {
   it.each(["checkbox", "radio", "range"])(
     "preserves native Space for a focused %s",
     (inputType) => {
-      const target = new FakeHTMLElement("input", false, inputType) as unknown as EventTarget;
+      const target = domElement("input", { type: inputType });
       expect(resolveViewerKey(keyboardEvent(" ", target), "select", null)).toBeNull();
     },
   );
 
   it("does not consume an event that a viewer child already handled", () => {
-    const target = new FakeHTMLElement("canvas") as unknown as EventTarget;
+    const target = domElement("canvas");
     expect(
       resolveViewerKey(keyboardEvent("l", target, { defaultPrevented: true }), "select", null),
     ).toBeNull();
@@ -220,10 +218,22 @@ describe("drawing keyboard actions", () => {
       { x: 10, y: 1 },
     ],
   };
+  const countDraft = {
+    type: "path" as const,
+    measurementType: "count" as const,
+    points: [{ x: 4, y: 8 }],
+  };
 
   it("completes a polygon with Enter and exits it with the next Enter", () => {
     expect(getDrawingKeyboardAction("Enter", "polygon", polygonDraft)).toBe("complete-path");
     expect(getDrawingKeyboardAction("Enter", "polygon", null)).toBe("exit-tool");
+  });
+
+  it("completes a count with Enter when it has at least one point and exits when empty", () => {
+    expect(getDrawingKeyboardAction("Enter", "count", countDraft)).toBe("complete-path");
+    expect(getDrawingKeyboardAction("Enter", "count", null)).toBe("exit-tool");
+    expect(getDrawingKeyboardAction("Escape", "count", countDraft)).toBe("cancel-draft");
+    expect(getDrawingKeyboardAction("Escape", "count", null)).toBe("exit-tool");
   });
 
   it("cancels only the current Line or Polygon draft with Escape", () => {
@@ -269,7 +279,7 @@ describe("tool keyboard shortcuts", () => {
     ["H", "tool.hand"],
     ["v", "tool.select"],
   ] as const)("maps %s to %s", (key, action) => {
-    const canvas = new FakeHTMLElement("canvas") as unknown as EventTarget;
+    const canvas = domElement("canvas");
     expect(resolveViewerKey(keyboardEvent(key, canvas), "select", null)).toBe(action);
   });
 
@@ -303,7 +313,7 @@ describe("tool keyboard shortcuts", () => {
   });
 
   it("does not claim drawing completion or cancellation keys", () => {
-    const canvas = new FakeHTMLElement("canvas") as unknown as EventTarget;
+    const canvas = domElement("canvas");
     expect(resolveViewerKey(keyboardEvent("Enter", canvas), "select", null)).toBeNull();
     expect(resolveViewerKey(keyboardEvent("Escape", canvas), "select", null)).toBeNull();
   });
@@ -326,8 +336,8 @@ describe("viewer keyboard policy", () => {
   };
 
   it("allows shortcuts immediately after toolbar interaction", () => {
-    const toolbarButton = new FakeHTMLElement("button") as unknown as EventTarget;
-    const canvas = new FakeHTMLElement("canvas") as unknown as EventTarget;
+    const toolbarButton = domElement("button");
+    const canvas = domElement("canvas");
 
     expect(resolveViewerKey(keyboardEvent("l", toolbarButton), "select", null)).toBe("tool.line");
     expect(resolveViewerKey(keyboardEvent("m", canvas), "select", null)).toBe("tool.polyline");
@@ -341,17 +351,17 @@ describe("viewer keyboard policy", () => {
   });
 
   it("starts temporary pan when the viewer already has focus", () => {
-    const canvas = new FakeHTMLElement("canvas") as unknown as EventTarget;
+    const canvas = domElement("canvas");
     expect(resolveViewerKey(keyboardEvent(" ", canvas), "select", null)).toBe("start-pan");
   });
 
   it("toggles Ortho from the viewer surface", () => {
-    const canvas = new FakeHTMLElement("canvas") as unknown as EventTarget;
+    const canvas = domElement("canvas");
     expect(resolveViewerKey(keyboardEvent("o", canvas), "line", null)).toBe("mode.orthogonal");
   });
 
   it("toggles Snap from the viewer surface", () => {
-    const canvas = new FakeHTMLElement("canvas") as unknown as EventTarget;
+    const canvas = domElement("canvas");
     expect(resolveViewerKey(keyboardEvent("s", canvas), "line", null)).toBe("mode.snap");
   });
 
@@ -361,22 +371,14 @@ describe("viewer keyboard policy", () => {
     ["l", "tool.line"],
     ["P", "tool.polygon"],
   ] as const)("maps %s from the viewer surface to %s", (key, action) => {
-    expect(
-      resolveViewerKey(
-        keyboardEvent(key, new FakeHTMLElement("canvas") as unknown as EventTarget),
-        "select",
-        null,
-      ),
-    ).toBe(action);
+    expect(resolveViewerKey(keyboardEvent(key, domElement("canvas")), "select", null)).toBe(action);
   });
 
   it.each(["metaKey", "ctrlKey", "altKey"] as const)(
     "does not claim %s combinations reserved for the browser or operating system",
     (modifier) => {
       for (const key of ["v", "h", "l", "m", "o", "p", "s", "+", "-"]) {
-        const event = keyboardEvent(key, new FakeHTMLElement("canvas") as unknown as EventTarget, {
-          [modifier]: true,
-        });
+        const event = keyboardEvent(key, domElement("canvas"), { [modifier]: true });
         expect(shouldIgnoreViewerKeyboardShortcut(event)).toBe(true);
         expect(resolveViewerKey(event, "select", null)).toBeNull();
       }
@@ -384,7 +386,7 @@ describe("viewer keyboard policy", () => {
   );
 
   it("does not claim input editing keys", () => {
-    const input = new FakeHTMLElement("input") as unknown as EventTarget;
+    const input = domElement("input");
     expect(resolveViewerKey(keyboardEvent("p", input), "select", null)).toBeNull();
     expect(resolveViewerKey(keyboardEvent("Escape", input), "line", lineDraft)).toBeNull();
   });

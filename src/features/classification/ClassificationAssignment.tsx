@@ -118,7 +118,6 @@ export function ClassificationAssignment({
             <Select
               id={fieldId}
               label={`${dimension.name}${dimension.archived ? " (archived)" : ""}`}
-              triggerProps={{ "data-viewer-shortcuts": "enabled" }}
               value={current?.id ?? ""}
               disabled={fieldDisabled}
               options={[

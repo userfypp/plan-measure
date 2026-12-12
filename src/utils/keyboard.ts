@@ -96,7 +96,7 @@ export function getDrawingKeyboardAction(
       ? "complete-path"
       : null;
   }
-  if ((tool === "line" || tool === "count") && !draft) return "exit-tool";
+  if (tool === "line" && !draft) return "exit-tool";
   return null;
 }
 
