@@ -77,6 +77,7 @@ import { drawMeasurementOutlineScene } from "./annotationKonva";
 import { flushBatchDraw } from "./konvaRuntime";
 import type { KeyboardAuthoringActions, KeyboardAuthoringSnapshot } from "./KeyboardAuthoringHost";
 import type { ViewerContextMenuRequest } from "./ViewerContextMenu";
+import { openViewerContextMenu } from "./viewerContextMenuStore";
 import { recoverableLazy } from "../../app/recoverableLazy";
 import { retryableImport } from "../../app/retryableImport";
 import { useToolShortcutHint } from "./useToolShortcutHint";
@@ -212,7 +213,6 @@ interface PdfViewerProps {
   onMeasurementEditActiveChange: (measurementId: string, active: boolean) => void;
   onChooseTool: (tool: Tool) => void;
   onSwitchCutoutShape?: (shape: AreaMeasurementType) => void;
-  onContextMenu?: (request: ViewerContextMenuRequest) => void;
   onCalibrationCandidate: (points: [Point, Point]) => void;
   onCalibrationCancel: () => void;
   scaleCheckStore?: ScaleCheckStore;
@@ -263,7 +263,6 @@ export function PdfViewer({
   onMeasurementEditActiveChange,
   onChooseTool,
   onSwitchCutoutShape,
-  onContextMenu,
   onCalibrationCandidate,
   onCalibrationCancel,
   calibrationReferenceEdit,
@@ -1977,7 +1976,17 @@ export function PdfViewer({
   }
 
   function handleStageContextMenu(event: KonvaEventObject<PointerEvent>) {
-    if (!onContextMenu || !getAppPreferences().viewerContextMenu) return;
+    if (!getAppPreferences().viewerContextMenu) return;
+    const onContextMenu = (request: ViewerContextMenuRequest) => {
+      if (
+        request.kind === "measurement" &&
+        !selectedMeasurementIds.includes(request.measurementId)
+      ) {
+        if (activeTool !== "select") chooseWorkspaceTool("select", { keepSelection: true });
+        selectMeasurement(request.measurementId);
+      }
+      openViewerContextMenu(request);
+    };
     if (
       isBlockingOverlayOpen() ||
       measurementEditingBlocked ||

@@ -1,4 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   isMeasurementClipboardActionBlocked,
@@ -9,6 +15,11 @@ import { useSessionState } from "../../app/sessionState";
 import { useWorkspaceState } from "../../app/workspaceState";
 import type { LogicalPageBounds, Measurement } from "../../types/domain";
 import { isAreaMeasurementType } from "../../utils/geometry";
+import {
+  closeViewerContextMenu,
+  getViewerContextMenu,
+  subscribeViewerContextMenu,
+} from "./viewerContextMenuStore";
 import styles from "./ViewerContextMenu.module.css";
 
 export interface ViewerContextMenuItem {
@@ -334,6 +345,30 @@ export function buildViewerContextMenuItems({
       onSelect: onSelectAll,
     },
   ];
+}
+
+export function ViewerContextMenuLayer({
+  onFocusViewer,
+  ...props
+}: Omit<ViewerContextMenuHostProps, "request" | "onClose"> & { onFocusViewer: () => void }) {
+  const request = useSyncExternalStore(
+    subscribeViewerContextMenu,
+    getViewerContextMenu,
+    getViewerContextMenu,
+  );
+  const currentPage = useSessionState().session?.currentPage;
+  useEffect(() => closeViewerContextMenu, [currentPage]);
+  if (!request) return null;
+  return (
+    <ViewerContextMenuHost
+      {...props}
+      request={request}
+      onClose={(restoreFocus) => {
+        closeViewerContextMenu();
+        if (restoreFocus) onFocusViewer();
+      }}
+    />
+  );
 }
 
 export interface ViewerContextMenuHostProps {

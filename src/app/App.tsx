@@ -38,7 +38,6 @@ import { Modal } from "../components/Modal";
 import { Button, ConfirmationDialog } from "../components/ui";
 import type { MeasurementDeleteRequest } from "../features/measurements/MeasurementPanel";
 import type { AuthoringCapability } from "../features/viewer/AuthoringCapability";
-import type { ViewerContextMenuRequest } from "../features/viewer/ViewerContextMenu";
 import { confirmCalibration, selectCalibrationReference } from "./calibrationFlow";
 import type { AreaMeasurementType, LogicalPageBounds } from "../types/domain";
 import { isBlockingOverlayOpen, useShortcutHandlers } from "../utils/shortcuts/dispatcher";
@@ -153,8 +152,8 @@ const CalibrationDialog = recoverableLazy(
 );
 
 const loadViewerContextMenu = retryableImport(() => import("../features/viewer/ViewerContextMenu"));
-const ViewerContextMenuHost = recoverableLazy(
-  () => loadViewerContextMenu().then((module) => ({ default: module.ViewerContextMenuHost })),
+const ViewerContextMenuLayer = recoverableLazy(
+  () => loadViewerContextMenu().then((module) => ({ default: module.ViewerContextMenuLayer })),
   "context menu",
 );
 
@@ -515,6 +514,7 @@ function PlanMeasureApp() {
   useEffect(() => {
     // Fetch the small on-demand panels once a plan is open so their first open is instant.
     if (!planOpen || import.meta.env.MODE === "test") return;
+    void ViewerContextMenuLayer.preload();
     return preloadWhenIdle([
       MeasurementDetails.preload,
       () => loadMeasurementPanel().then((module) => module.preloadMeasurementFilters()),
@@ -527,7 +527,6 @@ function PlanMeasureApp() {
       SymbolCountBar.preload,
       PlanCompareBar.preload,
       CountItemToolbar.preload,
-      ViewerContextMenuHost.preload,
     ]);
   }, [planOpen]);
 
@@ -688,10 +687,8 @@ function PlanMeasureApp() {
     ],
   );
 
-  const [viewerContextMenu, setViewerContextMenu] = useState<ViewerContextMenuRequest | null>(null);
   const handlePageChange = useCallback(
     (pageNumber: number) => {
-      setViewerContextMenu(null);
       scaleCheckStore.clear();
       pageChanged();
       closeConfirmation();
@@ -1027,13 +1024,6 @@ function PlanMeasureApp() {
       cutoutTargetId: draft.cutoutTargetId,
     });
     focusViewer();
-  }
-  function handleViewerContextMenu(request: ViewerContextMenuRequest) {
-    if (request.kind === "measurement" && !selectedMeasurementIds.includes(request.measurementId)) {
-      if (activeTool !== "select") chooseWorkspaceTool("select", { keepSelection: true });
-      selectWorkspaceMeasurement(request.measurementId);
-    }
-    setViewerContextMenu(request);
   }
   function deleteSelectedMeasurements() {
     if (!currentPage) return;
@@ -1635,7 +1625,6 @@ function PlanMeasureApp() {
                   onMeasurementEditActiveChange={handleMeasurementEditActiveChange}
                   onChooseTool={chooseTool}
                   onSwitchCutoutShape={switchCutoutShape}
-                  onContextMenu={handleViewerContextMenu}
                   scaleCheckStore={scaleCheckStore}
                   onCalibrationCandidate={(points) => {
                     if (scaleCheckStore.getSnapshot()) {
@@ -1704,10 +1693,9 @@ function PlanMeasureApp() {
           />
         )}
 
-        {viewerContextMenu && (
+        {session && currentPage && (
           <Suspense fallback={null}>
-            <ViewerContextMenuHost
-              request={viewerContextMenu}
+            <ViewerContextMenuLayer
               selectedMeasurements={selectedMeasurements}
               viewerPageBounds={viewerPageBounds}
               getViewerZoom={(pageNumber) =>
@@ -1724,10 +1712,7 @@ function PlanMeasureApp() {
               measurementEditActive={measurementEditActive}
               duplicateDisabled={duplicateDisabled}
               canSubtractArea={!polygonCutoutDisabledReason}
-              onClose={(restoreFocus) => {
-                setViewerContextMenu(null);
-                if (restoreFocus) focusViewer();
-              }}
+              onFocusViewer={focusViewer}
               onOpenDetails={() => {
                 openMeasurementDetails();
                 focusMeasurementDetails();
