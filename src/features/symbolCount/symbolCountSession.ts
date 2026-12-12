@@ -122,7 +122,7 @@ export function createSymbolCountSession(createSearch: CreateSymbolSearch = crea
   let searchId = 0;
   let scale = 1;
   let box: PixelRect = { x: 0, y: 0, width: 0, height: 0 };
-  let commitHandler: ((points: Point[]) => void) | null = null;
+  let commitHandler: ((points: Point[]) => boolean | void) | null = null;
   const listeners = new Set<() => void>();
 
   function set(patch: Partial<SymbolCountState>) {
@@ -252,14 +252,14 @@ export function createSymbolCountSession(createSearch: CreateSymbolSearch = crea
       set({ excluded });
     },
     /** The overlay says how to add the points; the bar asks for it. */
-    setCommitHandler(handler: ((points: Point[]) => void) | null) {
+    setCommitHandler(handler: ((points: Point[]) => boolean | void) | null) {
       commitHandler = handler;
     },
     /** Adds the accepted items in one step and ends the search. */
     commit(): boolean {
       const points = acceptedPoints(state);
       if (state.phase !== "review" || points.length === 0 || !commitHandler) return false;
-      commitHandler(points);
+      if (commitHandler(points) === false) return false;
       stopSymbolCount();
       return true;
     },

@@ -301,4 +301,34 @@ describe("SymbolCountOverlay error recovery", () => {
     expect(mocks.renderPageGray).not.toHaveBeenCalled();
     expect(statusText()).toBe("The box is too small.");
   });
+
+  it("keeps reviewed matches when completePath rejects by returning false", async () => {
+    mocks.renderPageGray.mockResolvedValue({
+      data: new Uint8Array(40_000),
+      width: 200,
+      height: 200,
+    });
+    completePath.mockReturnValueOnce(false);
+
+    mount();
+    await dragBox(20, 20, 60, 60);
+    act(() => {
+      callbacks!.onResult({
+        matches: [
+          { x: 50, y: 50, width: 20, height: 20, score: 0.95 },
+          { x: 90, y: 50, width: 20, height: 20, score: 0.95 },
+        ],
+      });
+    });
+
+    const add = Array.from(container.querySelectorAll("button")).find((candidate) =>
+      candidate.textContent?.startsWith("Add 2 items"),
+    )!;
+    act(() => add.click());
+
+    expect(completePath).toHaveBeenCalledOnce();
+    expect(getSymbolCount().active).toBe(true);
+    expect(overlayPhase()).toBe("review");
+    expect(symbolCountSession.getState().matches).toHaveLength(2);
+  });
 });
