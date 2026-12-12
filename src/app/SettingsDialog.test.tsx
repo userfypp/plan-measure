@@ -1278,6 +1278,11 @@ describe("SettingsDialog", () => {
       "About Keyboard drawing and editing",
       "About Recovered plan workspace",
     ]);
+
+    const contextMenuSwitch = switchControl("Right-click context menu");
+    expect(contextMenuSwitch.checked).toBe(true);
+    act(() => contextMenuSwitch.click());
+    expect(getAppPreferences().viewerContextMenu).toBe(false);
     openTab("View");
     expect(helpLabels()).toEqual([
       "About Polygon area",

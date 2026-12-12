@@ -78,6 +78,7 @@ export interface AppPreferences {
   wheelBehavior: WheelBehavior;
   dateFormat: DateFormat;
   widerSidebar: boolean;
+  viewerContextMenu: boolean;
   crosshairCursor: boolean;
   liveLength: boolean;
   finishOnDoubleClick: boolean;
@@ -135,6 +136,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   wheelBehavior: "zoom",
   dateFormat: "medium",
   widerSidebar: false,
+  viewerContextMenu: true,
   crosshairCursor: true,
   liveLength: false,
   finishOnDoubleClick: false,
@@ -195,6 +197,7 @@ const VALIDATORS: { [K in keyof AppPreferences]: (value: unknown) => value is Ap
     wheelBehavior: oneOf("zoom", "pan"),
     dateFormat: oneOf("short", "medium", "with-time"),
     widerSidebar: isBoolean,
+    viewerContextMenu: isBoolean,
     crosshairCursor: isBoolean,
     liveLength: isBoolean,
     finishOnDoubleClick: isBoolean,

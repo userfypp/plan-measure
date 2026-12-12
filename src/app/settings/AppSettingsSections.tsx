@@ -280,6 +280,11 @@ export function InterfaceSettingsSection({
         options={WHEEL_BEHAVIOR_OPTIONS}
         onChange={set("wheelBehavior")}
       />
+      <SwitchRow
+        label="Right-click context menu"
+        checked={preferences.viewerContextMenu}
+        onChange={set("viewerContextMenu")}
+      />
       {onKeyboardAuthoringEnabledChange && (
         <SwitchRow
           label="Keyboard drawing and editing"

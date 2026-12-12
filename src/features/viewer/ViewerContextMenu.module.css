@@ -1,0 +1,93 @@
+.menu {
+  composes: overlaySurface overlayEnter from global;
+  position: fixed;
+  z-index: var(--z-popover);
+  min-width: calc(var(--geometry-select-width) + var(--space-16));
+  max-width: min(var(--geometry-menu-max-width), calc(100vw - var(--space-16)));
+  padding: var(--space-4);
+  border-color: transparent;
+}
+
+.menu:focus {
+  outline: none;
+}
+
+:global(:root[data-contrast="more"]) .menu {
+  border-color: var(--color-divider);
+}
+
+.items {
+  display: grid;
+  gap: 0;
+}
+
+.divider {
+  height: var(--border-width);
+  margin: var(--space-4) 0;
+  background: var(--color-divider);
+}
+
+.item {
+  composes: focusRing from global;
+  width: 100%;
+  min-height: var(--target-current);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  padding: 0 var(--space-8);
+  background: transparent;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-base);
+  text-align: left;
+  cursor: pointer;
+  transition: var(--transition-interactive);
+}
+
+.item:hover:not(:disabled) {
+  background: var(--color-control-hover-surface);
+}
+
+.item:active:not(:disabled) {
+  background: var(--color-control-active-surface);
+}
+
+.item:focus-visible {
+  background: var(--color-control-hover-surface);
+}
+
+.item:disabled {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+.danger {
+  color: var(--color-danger-semantic);
+}
+
+.danger:hover:not(:disabled) {
+  color: var(--color-danger-hover-semantic);
+  background: var(--color-danger-hover-surface);
+}
+
+.danger:active:not(:disabled) {
+  color: var(--color-danger-active-semantic);
+  background: var(--color-danger-active-surface);
+}
+
+.danger:focus-visible {
+  color: var(--color-danger-hover-semantic);
+  background: var(--color-danger-hover-surface);
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

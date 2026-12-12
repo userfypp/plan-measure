@@ -38,6 +38,7 @@ import { Modal } from "../components/Modal";
 import { Button, ConfirmationDialog } from "../components/ui";
 import type { MeasurementDeleteRequest } from "../features/measurements/MeasurementPanel";
 import type { AuthoringCapability } from "../features/viewer/AuthoringCapability";
+import type { ViewerContextMenuRequest } from "../features/viewer/ViewerContextMenu";
 import { confirmCalibration, selectCalibrationReference } from "./calibrationFlow";
 import type { AreaMeasurementType, LogicalPageBounds } from "../types/domain";
 import { isBlockingOverlayOpen, useShortcutHandlers } from "../utils/shortcuts/dispatcher";
@@ -149,6 +150,12 @@ const loadCalibrationDialog = retryableImport(
 const CalibrationDialog = recoverableLazy(
   () => loadCalibrationDialog().then((module) => ({ default: module.CalibrationDialog })),
   "scale dialog",
+);
+
+const loadViewerContextMenu = retryableImport(() => import("../features/viewer/ViewerContextMenu"));
+const ViewerContextMenuHost = recoverableLazy(
+  () => loadViewerContextMenu().then((module) => ({ default: module.ViewerContextMenuHost })),
+  "context menu",
 );
 
 const loadExportDialog = retryableImport(() => import("../features/export/ExportDialog"));
@@ -520,6 +527,7 @@ function PlanMeasureApp() {
       SymbolCountBar.preload,
       PlanCompareBar.preload,
       CountItemToolbar.preload,
+      ViewerContextMenuHost.preload,
     ]);
   }, [planOpen]);
 
@@ -680,8 +688,10 @@ function PlanMeasureApp() {
     ],
   );
 
+  const [viewerContextMenu, setViewerContextMenu] = useState<ViewerContextMenuRequest | null>(null);
   const handlePageChange = useCallback(
     (pageNumber: number) => {
+      setViewerContextMenu(null);
       scaleCheckStore.clear();
       pageChanged();
       closeConfirmation();
@@ -1017,6 +1027,25 @@ function PlanMeasureApp() {
       cutoutTargetId: draft.cutoutTargetId,
     });
     focusViewer();
+  }
+  function handleViewerContextMenu(request: ViewerContextMenuRequest) {
+    if (request.kind === "measurement" && !selectedMeasurementIds.includes(request.measurementId)) {
+      if (activeTool !== "select") chooseWorkspaceTool("select", { keepSelection: true });
+      selectWorkspaceMeasurement(request.measurementId);
+    }
+    setViewerContextMenu(request);
+  }
+  function deleteSelectedMeasurements() {
+    if (!currentPage) return;
+    if (!selectedMeasurement) {
+      requestSelectedMeasurementsDelete();
+      return;
+    }
+    requestMeasurementDelete({
+      pageNumber: currentPage.pageNumber,
+      measurementId: selectedMeasurement.id,
+      measurementName: selectedMeasurement.name,
+    });
   }
   // Shared by Details and the toolbar of a picked count item.
   function moveCountItemTo(itemIndex: number, targetId: string) {
@@ -1552,17 +1581,7 @@ function PlanMeasureApp() {
                   referenceEditValid={calibrationReferenceEditIsValid}
                   measurementEditActive={measurementEditActive}
                   calibrationDialogOpen={Boolean(calibrationCandidate)}
-                  onDeleteSelectedMeasurement={() => {
-                    if (!selectedMeasurement) {
-                      requestSelectedMeasurementsDelete();
-                      return;
-                    }
-                    requestMeasurementDelete({
-                      pageNumber: currentPage.pageNumber,
-                      measurementId: selectedMeasurement.id,
-                      measurementName: selectedMeasurement.name,
-                    });
-                  }}
+                  onDeleteSelectedMeasurement={deleteSelectedMeasurements}
                   onDuplicateSelectedMeasurement={duplicateSelectedMeasurements}
                   onRenameSelectedMeasurement={(name) => {
                     if (selectedMeasurement) {
@@ -1616,6 +1635,7 @@ function PlanMeasureApp() {
                   onMeasurementEditActiveChange={handleMeasurementEditActiveChange}
                   onChooseTool={chooseTool}
                   onSwitchCutoutShape={switchCutoutShape}
+                  onContextMenu={handleViewerContextMenu}
                   scaleCheckStore={scaleCheckStore}
                   onCalibrationCandidate={(points) => {
                     if (scaleCheckStore.getSnapshot()) {
@@ -1682,6 +1702,41 @@ function PlanMeasureApp() {
               />
             }
           />
+        )}
+
+        {viewerContextMenu && (
+          <Suspense fallback={null}>
+            <ViewerContextMenuHost
+              request={viewerContextMenu}
+              selectedMeasurements={selectedMeasurements}
+              viewerPageBounds={viewerPageBounds}
+              getViewerZoom={(pageNumber) =>
+                viewerPageZoomRef.current?.pageNumber === pageNumber
+                  ? viewerPageZoomRef.current.zoom
+                  : null
+              }
+              markApplicationCopy={() => {
+                applicationCopyRef.current = true;
+                queueMicrotask(() => {
+                  applicationCopyRef.current = false;
+                });
+              }}
+              measurementEditActive={measurementEditActive}
+              duplicateDisabled={duplicateDisabled}
+              canSubtractArea={!polygonCutoutDisabledReason}
+              onClose={(restoreFocus) => {
+                setViewerContextMenu(null);
+                if (restoreFocus) focusViewer();
+              }}
+              onOpenDetails={() => {
+                openMeasurementDetails();
+                focusMeasurementDetails();
+              }}
+              onDuplicate={duplicateSelectedMeasurements}
+              onSubtractArea={beginAreaCutout}
+              onDelete={deleteSelectedMeasurements}
+            />
+          </Suspense>
         )}
 
         {!recoveryChecked && <LoadingOverlay>Checking for a saved session…</LoadingOverlay>}
