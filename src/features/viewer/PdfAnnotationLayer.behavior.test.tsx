@@ -4,6 +4,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
+  ClassificationDimension,
+  CountMeasurement,
   PathMeasurement,
   PathMeasurementType,
   PageState,
@@ -20,6 +22,9 @@ type Handler = (event: unknown) => void;
 const captured = vi.hoisted(() => ({
   isolatedPreview: false,
   previewPoints: [] as number[],
+  previewLabelText: null as string | null,
+  previewLabelPosition: null as Point | null,
+  previewGroupPosition: null as Point | null,
   previewSideHandles: [] as {
     draggable: ReturnType<typeof vi.fn>;
     getAttr: (name: string) => unknown;
@@ -40,25 +45,58 @@ vi.mock("react-konva", () => ({
     return null;
   },
   Group: ({ children, ref }: { children?: React.ReactNode; ref?: { current: unknown } }) => {
-    if (ref && captured.isolatedPreview)
+    if (ref && !captured.isolatedPreview) {
+      ref.current = null;
+    } else if (ref && captured.isolatedPreview) {
       ref.current = {
         getStage: () => ({ add: vi.fn() }),
         visible: vi.fn(),
-        clone: () => ({
-          find: (selector: string) =>
-            selector === ".measurement-preview-side-handle" ? captured.previewSideHandles : [],
-          findOne: (selector: string) =>
-            selector === ".measurement-preview-line"
-              ? {
+        clone: () => {
+          const initialText = captured.texts.at(-1)?.text;
+          if (typeof initialText === "string") captured.previewLabelText = initialText;
+          return {
+            position: (pos?: Point) => {
+              if (pos) captured.previewGroupPosition = pos;
+              return captured.previewGroupPosition ?? { x: 0, y: 0 };
+            },
+            find: (selector: string) =>
+              selector === ".measurement-preview-side-handle" ? captured.previewSideHandles : [],
+            findOne: (selector: string) => {
+              if (selector === ".measurement-preview-line") {
+                return {
                   draggable: vi.fn(),
                   fill: vi.fn(),
                   points: (points: number[]) => {
                     captured.previewPoints = points;
                   },
-                }
-              : undefined,
-        }),
+                };
+              }
+              if (selector === ".measurement-preview-label") {
+                return {
+                  draggable: vi.fn(),
+                  position: (pos?: Point) => {
+                    if (pos) captured.previewLabelPosition = pos;
+                    return captured.previewLabelPosition ?? { x: 0, y: 0 };
+                  },
+                  findOne: (childSelector: string) =>
+                    childSelector === "Text"
+                      ? {
+                          text: (next?: string) => {
+                            if (typeof next === "string") captured.previewLabelText = next;
+                            return captured.previewLabelText ?? "";
+                          },
+                          width: () => (captured.previewLabelText?.length ?? 0) * 7.2,
+                          height: () => 12,
+                        }
+                      : undefined,
+                };
+              }
+              return undefined;
+            },
+          };
+        },
       };
+    }
     return children ?? null;
   },
   Label: (props: Props & { children?: React.ReactNode }) => {
@@ -172,6 +210,8 @@ interface LayerOptions {
   transform?: { zoom: number; panX: number; panY: number };
   measurementEditingBlocked?: boolean;
   showMeasurements?: boolean;
+  measureClouds?: boolean;
+  labelDimension?: ClassificationDimension | null;
   onSelectMeasurement?: (id: string, additive?: boolean) => void;
   onVertexDragCancellationChange?: (id: string, owner: object, cancel: (() => void) | null) => void;
   onWholeMeasurementDragCancellationChange?: (id: string, cancel: (() => void) | null) => void;
@@ -189,6 +229,9 @@ describe("PdfAnnotationLayer behavior", () => {
     ).IS_REACT_ACT_ENVIRONMENT = true;
     captured.isolatedPreview = false;
     captured.previewPoints = [];
+    captured.previewLabelText = null;
+    captured.previewLabelPosition = null;
+    captured.previewGroupPosition = null;
     captured.previewSideHandles = [];
     captured.lines.length = 0;
     captured.labels.length = 0;
@@ -203,6 +246,7 @@ describe("PdfAnnotationLayer behavior", () => {
   });
 
   afterEach(() => {
+    act(() => resetAppPreferences());
     act(() => root.unmount());
     container.remove();
   });
@@ -214,6 +258,8 @@ describe("PdfAnnotationLayer behavior", () => {
     transform = TRANSFORM,
     measurementEditingBlocked = false,
     showMeasurements = true,
+    measureClouds = false,
+    labelDimension = null,
     onSelectMeasurement = noop,
     onVertexDragCancellationChange = noop,
     onWholeMeasurementDragCancellationChange = noop,
@@ -243,10 +289,12 @@ describe("PdfAnnotationLayer behavior", () => {
           interactionTargetScreenPx={32}
           displayUnit="m"
           areaDisplay="auto"
+          measureClouds={measureClouds}
           measurementDecimalPlaces={2}
           showCalibration={false}
           showMeasurements={showMeasurements}
           showLabels
+          labelDimension={labelDimension}
           onSelectMeasurement={onSelectMeasurement}
           onCalibrationReferencePointsChange={noop}
           onCalibrationReferenceDragCancellationChange={noop}
@@ -1111,6 +1159,302 @@ describe("PdfAnnotationLayer behavior", () => {
         id: "m-1",
         points: [LINE[0], { x: 180, y: 50 }],
       });
+    });
+  });
+
+  describe("drag preview label prefixes", () => {
+    const LABEL_DIMENSION: ClassificationDimension = {
+      id: "dim-1",
+      name: "System",
+      archived: false,
+      values: [{ id: "val-1", name: "HVAC", archived: false }],
+    };
+
+    function labeledPage(
+      type: PathMeasurementType | "count",
+      points: Point[],
+      options: {
+        name?: string;
+        classificationValueIds?: string[];
+        calibrationId?: string | null;
+        labelOffset?: Point;
+      } = {},
+    ): PageState {
+      const base = pageWith("line", points);
+      const measurement: PathMeasurement | CountMeasurement =
+        type === "count"
+          ? {
+              id: "m-1",
+              name: options.name ?? "Diffuser",
+              type: "count",
+              calibrationId: null,
+              classificationValueIds: options.classificationValueIds ?? ["val-1"],
+              visible: true,
+              points,
+              labelOffset: options.labelOffset,
+            }
+          : {
+              id: "m-1",
+              name: options.name ?? "Supply",
+              type,
+              calibrationId:
+                options.calibrationId !== undefined
+                  ? options.calibrationId
+                  : base.activeCalibrationId!,
+              classificationValueIds: options.classificationValueIds ?? ["val-1"],
+              visible: true,
+              points,
+              labelOffset: options.labelOffset,
+            };
+      return { ...base, measurements: [measurement] };
+    }
+
+    const latestLabelText = () =>
+      captured.texts
+        .map((item) => item.text)
+        .filter((text): text is string => typeof text === "string")
+        .at(-1);
+
+    const PREFIX_CASES = [
+      {
+        type: "line" as const,
+        points: [
+          { x: 50, y: 50 },
+          { x: 150, y: 50 },
+        ],
+        vertexIndex: 1,
+        toScreenPoint: { x: 500, y: 100 },
+        before: "Supply · HVAC · 5.00 m",
+        during: "Supply · HVAC · 10.00 m",
+      },
+      {
+        type: "polyline" as const,
+        points: [
+          { x: 50, y: 50 },
+          { x: 150, y: 50 },
+          { x: 150, y: 120 },
+        ],
+        vertexIndex: 2,
+        toScreenPoint: { x: 300, y: 300 },
+        before: "Supply · HVAC · 8.50 m",
+        during: "Supply · HVAC · 10.00 m",
+      },
+      {
+        type: "polygon" as const,
+        points: SQUARE,
+        vertexIndex: 2,
+        toScreenPoint: { x: 300, y: 300 },
+        before: "Supply · HVAC · P 17.00 m · A 17.50 m²",
+        during: "Supply · HVAC · P 18.72 m · A 21.25 m²",
+      },
+      {
+        type: "rectangle" as const,
+        points: SQUARE,
+        vertexIndex: 2,
+        toScreenPoint: { x: 500, y: 300 },
+        before: "Supply · HVAC · P 17.00 m · A 17.50 m²",
+        during: "Supply · HVAC · P 30.00 m · A 50.00 m²",
+      },
+      {
+        type: "ellipse" as const,
+        points: SQUARE,
+        vertexIndex: 2,
+        toScreenPoint: { x: 500, y: 300 },
+        before: "Supply · HVAC · P 13.46 m · A 13.74 m²",
+        during: "Supply · HVAC · P 24.22 m · A 39.27 m²",
+      },
+      {
+        type: "cloud" as const,
+        points: SQUARE,
+        vertexIndex: 2,
+        toScreenPoint: { x: 300, y: 300 },
+        before: "Supply · HVAC · P 17.00 m · A 17.50 m²",
+        during: "Supply · HVAC · P 18.72 m · A 21.25 m²",
+      },
+      {
+        type: "count" as const,
+        points: [
+          { x: 50, y: 50 },
+          { x: 150, y: 50 },
+        ],
+        vertexIndex: 1,
+        toScreenPoint: { x: 300, y: 120 },
+        before: "Diffuser · HVAC · 2 items",
+        during: "Diffuser · HVAC · 2 items",
+      },
+    ];
+
+    it.each(PREFIX_CASES)(
+      "keeps name and classification prefixes in isolated vertex drag previews for $type",
+      ({ type, points, vertexIndex, toScreenPoint, before, during }) => {
+        act(() => setAppPreference("labelContent", "name-value"));
+        captured.isolatedPreview = true;
+        let frame: FrameRequestCallback | undefined;
+        const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+          frame = callback;
+          return 1;
+        });
+        try {
+          renderLayer({
+            page: labeledPage(type, points),
+            selected: ["m-1"],
+            measureClouds: true,
+            labelDimension: LABEL_DIMENSION,
+          });
+          expect(latestLabelText()).toBe(before);
+
+          const handle = cornerHandles()[vertexIndex]!;
+          const { node, moveTo } = dragNode();
+          const event = mouseEvent(node);
+          moveTo(toScreen(points[vertexIndex]!));
+          fire(handle, "onMouseDown", event);
+          fire(handle, "onDragStart", event);
+          expect(captured.previewLabelText).toBe(before);
+
+          moveTo(toScreenPoint);
+          fire(handle, "onDragMove", event);
+          act(() => frame!(0));
+          expect(captured.previewLabelText).toBe(during);
+
+          fire(handle, "onDragEnd", event);
+          expect(latestLabelText()).toBe(during);
+        } finally {
+          raf.mockRestore();
+        }
+      },
+    );
+
+    it.each(PREFIX_CASES)(
+      "keeps name and classification prefixes in fallback React vertex drag previews for $type",
+      ({ type, points, vertexIndex, toScreenPoint, before, during }) => {
+        act(() => setAppPreference("labelContent", "name-value"));
+        captured.isolatedPreview = false;
+        let frame: FrameRequestCallback | undefined;
+        const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+          frame = callback;
+          return 1;
+        });
+        try {
+          renderLayer({
+            page: labeledPage(type, points),
+            selected: ["m-1"],
+            measureClouds: true,
+            labelDimension: LABEL_DIMENSION,
+          });
+          expect(latestLabelText()).toBe(before);
+
+          const handle = cornerHandles()[vertexIndex]!;
+          const { node, moveTo } = dragNode();
+          const event = mouseEvent(node);
+          moveTo(toScreen(points[vertexIndex]!));
+          fire(handle, "onMouseDown", event);
+          fire(handle, "onDragStart", event);
+          moveTo(toScreenPoint);
+          fire(handle, "onDragMove", event);
+          act(() => frame!(0));
+          expect(latestLabelText()).toBe(during);
+
+          fire(handle, "onDragEnd", event);
+          expect(latestLabelText()).toBe(during);
+        } finally {
+          raf.mockRestore();
+        }
+      },
+    );
+
+    it("keeps name and classification prefixes during whole-shape drag, unmeasured clouds, and labelOffset", () => {
+      act(() => setAppPreference("labelContent", "name-value"));
+      captured.isolatedPreview = true;
+      let frame: FrameRequestCallback | undefined;
+      const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+        frame = callback;
+        return 1;
+      });
+      try {
+        renderLayer({
+          page: labeledPage("cloud", SQUARE, {
+            name: "Revision A",
+            calibrationId: null,
+            labelOffset: { x: 12, y: -8 },
+          }),
+          selected: ["m-1"],
+          measureClouds: false,
+          labelDimension: LABEL_DIMENSION,
+        });
+        expect(latestLabelText()).toBe("Revision A · HVAC");
+
+        const line = shape();
+        const target = dragNode();
+        const event = mouseEvent(target.node);
+        target.moveTo({ x: 200, y: 100 });
+        fire(line, "onMouseDown", event);
+        fire(line, "onDragStart", event);
+        expect(captured.previewLabelText).toBe("Revision A · HVAC");
+
+        target.moveTo({ x: 240, y: 120 });
+        fire(line, "onDragMove", event);
+        act(() => frame!(0));
+        expect(captured.previewGroupPosition).toEqual({ x: 20, y: 10 });
+        expect(captured.previewLabelText).toBe("Revision A · HVAC");
+        expect(captured.previewLabelPosition).not.toBeNull();
+
+        fire(line, "onDragEnd", event);
+        expect(latestLabelText()).toBe("Revision A · HVAC");
+        expect(captured.updateMeasurement).toHaveBeenCalledOnce();
+      } finally {
+        raf.mockRestore();
+      }
+    });
+
+    it("keeps name and classification prefixes for peer shapes during a multi-selection group drag", () => {
+      act(() => setAppPreference("labelContent", "name-value"));
+      const base = labeledPage("line", [
+        { x: 50, y: 50 },
+        { x: 150, y: 50 },
+      ]);
+      const second: PathMeasurement = {
+        id: "m-2",
+        name: "Return",
+        type: "line",
+        calibrationId: base.activeCalibrationId!,
+        classificationValueIds: ["val-1"],
+        visible: true,
+        points: [
+          { x: 50, y: 200 },
+          { x: 150, y: 200 },
+        ],
+      };
+      let frame: FrameRequestCallback | undefined;
+      const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+        frame = callback;
+        return 1;
+      });
+      try {
+        renderLayer({
+          page: { ...base, measurements: [base.measurements[0]!, second] },
+          selected: ["m-1", "m-2"],
+          labelDimension: LABEL_DIMENSION,
+        });
+        const line = shape();
+        const target = dragNode();
+        const event = mouseEvent(target.node);
+        target.moveTo({ x: 200, y: 100 });
+        fire(line, "onMouseDown", event);
+        fire(line, "onDragStart", event);
+        target.moveTo({ x: 240, y: 120 });
+        fire(line, "onDragMove", event);
+        act(() => frame!(0));
+
+        const rendered = captured.texts
+          .map((item) => item.text)
+          .filter((text): text is string => typeof text === "string");
+        expect(rendered.slice(-2)).toEqual(["Supply · HVAC · 5.00 m", "Return · HVAC · 5.00 m"]);
+
+        fire(line, "onDragEnd", event);
+        expect(captured.updateMeasurements).toHaveBeenCalledOnce();
+      } finally {
+        raf.mockRestore();
+      }
     });
   });
 });
