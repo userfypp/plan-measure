@@ -83,6 +83,30 @@ describe("Select", () => {
     expect(trigger().getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("preserves labelledBy when no id prop is passed", () => {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    act(() =>
+      root!.render(
+        <div>
+          <span id="ext-label">Display unit</span>
+          <Select
+            label="Display unit"
+            labelledBy="ext-label"
+            value="m"
+            options={options}
+            onChange={() => undefined}
+          />
+        </div>,
+      ),
+    );
+    const button = container.querySelector<HTMLButtonElement>("button")!;
+    expect(button.id).not.toBe("");
+    expect(button.getAttribute("aria-labelledby")).toBe(`ext-label ${button.id}`);
+    expect(button.hasAttribute("aria-label")).toBe(false);
+  });
+
   it("opens with a click and with Enter", () => {
     render();
     act(() => trigger().click());
