@@ -4,6 +4,13 @@ All notable changes to Plan Measure are documented in this file.
 
 This changelog starts with v2.3.0. Earlier releases are documented in GitHub Releases.
 
+## [2.15.1](https://github.com/userfypp/plan-measure/compare/v2.15.0...v2.15.1) (2026-12-12)
+
+
+### Documentation
+
+* **desktop:** document unsigned desktop installs and untested Windows/Linux builds ([#628](https://github.com/userfypp/plan-measure/issues/628)) ([059be91](https://github.com/userfypp/plan-measure/commit/059be91e93161f0d2f5ab5c261b61adf0a8cdb08))
+
 ## [2.15.0](https://github.com/userfypp/plan-measure/compare/v2.14.0...v2.15.0) (2026-12-12)
 
 
