@@ -4,6 +4,53 @@ Plan Measure can be packaged as a lightweight native desktop application for mac
 
 The web application stays 100% free of desktop dependencies: the desktop shell lives in `src-tauri/` and connects to the frontend exclusively through the lazy `src/services/platformFile.ts` adapter when `window.__TAURI_INTERNALS__` is present.
 
+## Installing from GitHub Releases
+
+Prebuilt desktop installers are attached to each [GitHub Release](https://github.com/userfypp/plan-measure/releases) along with `SHA256SUMS.txt`.
+
+> [!NOTE]
+> Desktop installers are currently **unsigned** (no Apple Developer or Windows Authenticode certificate). **Windows and Linux builds have not been tested on real hardware yet** — if you try them and can confirm they work properly (or hit any issue), please report it in [Issues](https://github.com/userfypp/plan-measure/issues).
+
+### macOS
+
+Download `Plan-Measure_<version>_aarch64.dmg` (Apple Silicon) or `Plan-Measure_<version>_x64.dmg` (Intel):
+
+1. Open the `.dmg` and drag **Plan Measure.app** to **Applications**.
+2. Because the app is unsigned and not notarized, macOS Gatekeeper may report that `"Plan Measure.app" is damaged and can't be opened`. Clear the browser quarantine attribute once in Terminal:
+
+   ```bash
+   xattr -cr "/Applications/Plan Measure.app"
+   ```
+
+3. Open Plan Measure normally.
+
+### Windows (untested)
+
+Download `Plan-Measure_<version>_x64-setup.exe` (NSIS) or `Plan-Measure_<version>_x64_en-US.msi` (MSI) and run it. Because the installer is unsigned, Windows SmartScreen may show _"Windows protected your PC"_ — click **More info** → **Run anyway**.
+
+### Linux (untested)
+
+- **AppImage**: make executable and run:
+
+  ```bash
+  chmod +x Plan-Measure_*_amd64.AppImage
+  ./Plan-Measure_*_amd64.AppImage
+  ```
+
+  Some distributions require FUSE (`libfuse2`) to run AppImages.
+
+- **Debian / Ubuntu (`.deb`)**:
+
+  ```bash
+  sudo apt install ./Plan-Measure_*_amd64.deb
+  ```
+
+- **Fedora / RHEL (`.rpm`)**:
+
+  ```bash
+  sudo dnf install ./Plan-Measure-*.x86_64.rpm
+  ```
+
 ## Prerequisites
 
 - Node.js 24 (pinned in `.nvmrc`)
