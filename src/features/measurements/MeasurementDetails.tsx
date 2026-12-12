@@ -17,6 +17,7 @@ import {
 } from "../../components/ui";
 import type {
   AreaDisplay,
+  AreaMeasurementType,
   ClassificationCatalog,
   Measurement,
   MeasurementDecimalPlaces,
@@ -26,7 +27,7 @@ import type {
 import { getMeasurementCalibration, isCloudMeasured } from "../../utils/calibration";
 import { countItemLabel, countItemName } from "../../utils/countItems";
 import { formatAreaValue } from "../../utils/format";
-import { measurementPathSpecs, polygonResultsMm } from "../../utils/geometry";
+import { cutoutResultsMm, isAreaMeasurementType, measurementPathSpecs } from "../../utils/geometry";
 import { ClassificationAssignment } from "../classification/ClassificationAssignment";
 import { scaleDisplayMetadata } from "../viewer/scaleDisplay";
 import { setFocusedCountItem, setSelectedCountItem, useSelectedCountItem } from "./countItemFocus";
@@ -62,7 +63,7 @@ export interface MeasurementDetailsProps {
   onMoveCountItem?: (index: number, targetId: string) => void;
   onAddCountItems?: () => void;
   addCountItemsDisabledReason?: string;
-  onStartPolygonCutout?: () => void;
+  onStartPolygonCutout?: (shape?: AreaMeasurementType) => void;
   polygonCutoutDisabledReason?: string;
   onRemovePolygonCutout?: (cutoutIndex: number) => void;
   onDelete: () => void;
@@ -307,9 +308,10 @@ export function MeasurementDetails({
           )}
         </dl>
 
-        {measurement.type === "polygon" &&
+        {measurement.type !== "count" &&
+          isAreaMeasurementType(measurement.type) &&
           (onStartPolygonCutout || measurement.cutouts?.length) && (
-            <section className={styles.section} aria-label="Polygon cutouts">
+            <section className={styles.section} aria-label="Area cutouts">
               <div className={styles.itemsHeader}>
                 <h3>Cutouts</h3>
                 {onStartPolygonCutout && (
@@ -319,7 +321,7 @@ export function MeasurementDetails({
                     tooltip="Subtract area"
                     disabled={assignmentDisabled || Boolean(polygonCutoutDisabledReason)}
                     disabledReason={polygonCutoutDisabledReason}
-                    onClick={onStartPolygonCutout}
+                    onClick={() => onStartPolygonCutout()}
                   />
                 )}
               </div>
@@ -328,16 +330,17 @@ export function MeasurementDetails({
                   {measurement.cutouts.map((cutout, index) => {
                     const holeArea = calibration
                       ? formatAreaValue(
-                          polygonResultsMm({ points: cutout }, calibration).areaMm2,
+                          cutoutResultsMm(cutout, calibration).areaMm2,
                           displayUnit,
                           areaDisplay,
                           measurementDecimalPlaces,
                         )
                       : null;
+                    const shapeLabel = measurementPathSpecs[cutout.type].label;
                     return (
                       <li className={styles.itemRow} key={index}>
                         <span className={styles.itemName}>
-                          Cutout {index + 1}
+                          Cutout {index + 1} · {shapeLabel}
                           {holeArea ? ` · −${holeArea}` : ""}
                         </span>
                         {onRemovePolygonCutout && (

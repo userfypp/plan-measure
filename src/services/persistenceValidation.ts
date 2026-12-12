@@ -1,4 +1,6 @@
 import type {
+  AreaCutout,
+  AreaMeasurementType,
   Calibration,
   LegacyMeasurement,
   Measurement,
@@ -11,8 +13,10 @@ import type {
   SessionV18,
 } from "../types/domain";
 import {
+  hasValidAreaCutouts,
   hasValidMeasurementPoints,
   hasValidPolygonCutouts,
+  isAreaMeasurementType,
   isMeasurementType,
   isValidCalibration,
   isValidPageCalibration,
@@ -748,9 +752,19 @@ export function assertValidSessionV16(
   assertValidSessionV15({ ...value, schemaVersion: 15 }, allowClassificationNameConflicts);
 }
 
+function isAreaCutout(value: unknown): value is AreaCutout {
+  return (
+    isRecord(value) &&
+    typeof value.type === "string" &&
+    isAreaMeasurementType(value.type) &&
+    Array.isArray(value.points) &&
+    value.points.every(isPoint)
+  );
+}
+
 function assertValidRatesSession(
   value: Record<string, unknown>,
-  expectedVersion: 17 | 18 | 19,
+  expectedVersion: 17 | 18 | 19 | 20,
   allowClassificationNameConflicts = false,
 ): void {
   if (value.schemaVersion !== expectedVersion) throw new Error("The saved session is invalid.");
@@ -787,13 +801,24 @@ function assertValidRatesSession(
   for (let pageNumber = 1; pageNumber <= (value.pageCount as number); pageNumber += 1) {
     for (const measurement of pages[String(pageNumber)]?.measurements ?? []) {
       if (!isObject(measurement) || measurement.cutouts === undefined) continue;
-      if (
-        expectedVersion < 19 ||
-        measurement.type !== "polygon" ||
-        !Array.isArray(measurement.cutouts) ||
-        !measurement.cutouts.every((ring) => Array.isArray(ring) && ring.every(isPoint)) ||
-        !hasValidPolygonCutouts(measurement.points as Point[], measurement.cutouts as Point[][])
-      ) {
+      const validCutouts =
+        expectedVersion === 19
+          ? measurement.type === "polygon" &&
+            Array.isArray(measurement.cutouts) &&
+            measurement.cutouts.every((ring) => Array.isArray(ring) && ring.every(isPoint)) &&
+            hasValidPolygonCutouts(measurement.points as Point[], measurement.cutouts as Point[][])
+          : expectedVersion === 20
+            ? typeof measurement.type === "string" &&
+              isAreaMeasurementType(measurement.type) &&
+              Array.isArray(measurement.cutouts) &&
+              measurement.cutouts.every(isAreaCutout) &&
+              hasValidAreaCutouts(
+                measurement.type as AreaMeasurementType,
+                measurement.points as Point[],
+                measurement.cutouts as AreaCutout[],
+              )
+            : false;
+      if (!validCutouts) {
         throw new Error(`The saved state for page ${pageNumber} is invalid.`);
       }
     }
@@ -822,6 +847,14 @@ export function assertValidSessionV19(
   allowClassificationNameConflicts = false,
 ): void {
   assertValidRatesSession(value, 19, allowClassificationNameConflicts);
+}
+
+/** V20 = V19 + typed interior cutouts (polygon, rectangle, ellipse) on any area measurement. */
+export function assertValidSessionV20(
+  value: Record<string, unknown>,
+  allowClassificationNameConflicts = false,
+): void {
+  assertValidRatesSession(value, 20, allowClassificationNameConflicts);
 }
 
 /** Rectangle, ellipse and cloud measurements (and cloud colors) only exist from schema V13 onwards. */

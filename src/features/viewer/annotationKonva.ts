@@ -2,18 +2,33 @@ import { Konva } from "konva/lib/Global";
 import type { Context as KonvaContext } from "konva/lib/Context";
 import type { Shape as KonvaShape } from "konva/lib/Shape";
 import type { Line as KonvaLineNode } from "konva/lib/shapes/Line";
-import type { MeasurementType, Point } from "../../types/domain";
+import type { AreaCutout, MeasurementType, Point } from "../../types/domain";
+import { ellipseParams } from "../../utils/quickShapesCore";
 import { traceMeasurementOutline } from "../../utils/quickShapesOutline";
 
-function readOutlineGeometry(shape: KonvaShape): { type: MeasurementType; points: Point[] } | null {
-  const type = shape.getAttr("measurementType") as MeasurementType | undefined;
-  if (type !== "ellipse" && type !== "cloud") return null;
-  const flat = (shape as KonvaLineNode).points();
+function flatToPoints(flat: readonly number[]): Point[] {
   const points: Point[] = [];
   for (let index = 0; index + 1 < flat.length; index += 2) {
     points.push({ x: flat[index]!, y: flat[index + 1]! });
   }
+  return points;
+}
+
+function readOutlineGeometry(shape: KonvaShape): { type: MeasurementType; points: Point[] } | null {
+  const type = shape.getAttr("measurementType") as MeasurementType | undefined;
+  if (type !== "ellipse" && type !== "cloud") return null;
+  const points = flatToPoints((shape as KonvaLineNode).points());
   return points.length >= 3 ? { type, points } : null;
+}
+
+function traceEllipseSubpath(context: KonvaContext, points: readonly Point[]): boolean {
+  if (points.length < 3) return false;
+  const { cx, cy, rx, ry } = ellipseParams(points);
+  if (!(rx > 0 && ry > 0)) return false;
+  context.moveTo(cx + rx, cy);
+  context.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  context.closePath();
+  return true;
 }
 
 function traceRing(context: KonvaContext, points: readonly Point[]): void {
@@ -35,13 +50,31 @@ function traceFlatRing(context: KonvaContext, flat: readonly number[]): boolean 
   return true;
 }
 
-/** Scene function for ellipse/cloud outlines and polygons with interior cutouts. */
+function traceOuterAndCutouts(
+  context: KonvaContext,
+  shape: KonvaShape,
+  flat: readonly number[],
+  cutouts: readonly AreaCutout[],
+): boolean {
+  context.beginPath();
+  const type = shape.getAttr("measurementType") as MeasurementType | undefined;
+  const tracedOuter =
+    type === "ellipse"
+      ? traceEllipseSubpath(context, flatToPoints(flat))
+      : traceFlatRing(context, flat);
+  if (!tracedOuter) return false;
+  for (const cutout of cutouts) {
+    if (cutout.type === "ellipse") traceEllipseSubpath(context, cutout.points);
+    else traceRing(context, cutout.points);
+  }
+  return true;
+}
+
+/** Scene function for ellipse/cloud outlines and area measurements with interior cutouts. */
 export function drawMeasurementOutlineScene(context: KonvaContext, shape: KonvaShape): void {
-  const cutouts = shape.getAttr("cutouts") as readonly Point[][] | undefined;
+  const cutouts = shape.getAttr("cutouts") as readonly AreaCutout[] | undefined;
   if (cutouts?.length) {
-    context.beginPath();
-    if (!traceFlatRing(context, (shape as KonvaLineNode).points())) return;
-    for (const cutout of cutouts) traceRing(context, cutout);
+    if (!traceOuterAndCutouts(context, shape, (shape as KonvaLineNode).points(), cutouts)) return;
     context.fillStrokeShape(shape);
     return;
   }
@@ -61,11 +94,9 @@ export function drawMeasurementHit(context: KonvaContext, shape: KonvaShape): vo
   const points = line.points();
   if (points.length < 2) return;
 
-  const cutouts = shape.getAttr("cutouts") as readonly Point[][] | undefined;
+  const cutouts = shape.getAttr("cutouts") as readonly AreaCutout[] | undefined;
   if (cutouts?.length && line.closed()) {
-    context.beginPath();
-    if (!traceFlatRing(context, points)) return;
-    for (const cutout of cutouts) traceRing(context, cutout);
+    if (!traceOuterAndCutouts(context, shape, points, cutouts)) return;
     context.fillShape(line);
     traceHitStroke(context, line);
     return;

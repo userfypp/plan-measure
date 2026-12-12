@@ -82,7 +82,7 @@
 
 .disabledReasonOwner {
   display: inline-flex;
-  min-width: 0;
+  flex: 0 0 auto;
 }
 
 .icon {

@@ -26,7 +26,6 @@ import { WorkspacePanel } from "./WorkspacePanel";
 import { CalibrateShortcut } from "./CalibrateShortcut";
 import { ThemeShortcut } from "./ThemeShortcut";
 import { useShortcutsNotice } from "./useShortcutsNotice";
-import { ToolRail } from "./ToolRail";
 import { preloadPdfRuntime, usePdfSessionLifecycle } from "./usePdfSessionLifecycle";
 import { usePdfPageLabels } from "./usePdfPageLabels";
 import { useFileDropZone } from "./useFileDropZone";
@@ -40,7 +39,7 @@ import { Button, ConfirmationDialog } from "../components/ui";
 import type { MeasurementDeleteRequest } from "../features/measurements/MeasurementPanel";
 import type { AuthoringCapability } from "../features/viewer/AuthoringCapability";
 import { confirmCalibration, selectCalibrationReference } from "./calibrationFlow";
-import type { LogicalPageBounds } from "../types/domain";
+import type { AreaMeasurementType, LogicalPageBounds } from "../types/domain";
 import { isBlockingOverlayOpen, useShortcutHandlers } from "../utils/shortcuts/dispatcher";
 import {
   defaultCalibrationName,
@@ -54,7 +53,7 @@ import {
   pasteMeasurementsClipboard,
   registerMeasurementClipboardInvalidation,
 } from "./measurementClipboard";
-import { isAlignedXyReference } from "../utils/geometry";
+import { isAlignedXyReference, isAreaMeasurementType } from "../utils/geometry";
 import { readClassificationDeleteConfirmationPreference } from "./classificationDeletePreference";
 import { readMeasurementDeleteConfirmationPreference } from "./measurementDeletePreference";
 import { readScaleDeleteConfirmationPreference } from "./scaleDeletePreference";
@@ -83,6 +82,12 @@ const PdfViewer = recoverableLazy(
       default: module.PdfViewer,
     })),
   "viewer",
+);
+
+const loadToolRail = retryableImport(() => import("./ToolRail"));
+const ToolRail = recoverableLazy(
+  () => loadToolRail().then((module) => ({ default: module.ToolRail })),
+  "tool rail",
 );
 
 const loadContextToolbar = retryableImport(() => import("./ContextToolbar"));
@@ -493,6 +498,7 @@ function PlanMeasureApp() {
       ProjectLibraryDialog.preload,
       preloadSettingsDialog,
       PdfViewer.preload,
+      ToolRail.preload,
       MeasurementPanel.preload,
       ContextToolbar.preload,
       preloadPdfRuntime,
@@ -966,8 +972,9 @@ function PlanMeasureApp() {
     chooseTool("count");
     focusViewer();
   }
+  const [cutoutShape, setCutoutShape] = useState<AreaMeasurementType>("polygon");
   const polygonCutoutDisabledReason =
-    selectedMeasurement?.type === "polygon"
+    selectedMeasurement && isAreaMeasurementType(selectedMeasurement.type)
       ? primaryToolsLocked
         ? primaryToolLockReason
         : precisionAuthoringBlocked
@@ -975,19 +982,39 @@ function PlanMeasureApp() {
           : measurementEditActive
             ? "Finish editing geometry first."
             : !selectedMeasurement.visible
-              ? "Show this polygon to subtract area."
+              ? "Show this measurement to subtract area."
               : undefined
       : undefined;
-  function beginPolygonCutout() {
-    if (selectedMeasurement?.type !== "polygon" || polygonCutoutDisabledReason) return;
+  function beginAreaCutout(shape?: AreaMeasurementType) {
+    if (
+      !selectedMeasurement ||
+      !isAreaMeasurementType(selectedMeasurement.type) ||
+      polygonCutoutDisabledReason
+    )
+      return;
+    const nextShape = shape ?? cutoutShape;
+    if (shape && shape !== cutoutShape) setCutoutShape(shape);
     selectWorkspaceMeasurement(selectedMeasurement.id);
     closeMeasurementDetails();
-    chooseWorkspaceTool("polygon", { keepSelection: true });
+    chooseWorkspaceTool(nextShape, { keepSelection: true });
     startDraft({
       type: "path",
-      measurementType: "polygon",
+      measurementType: nextShape,
       points: [],
       cutoutTargetId: selectedMeasurement.id,
+    });
+    focusViewer();
+  }
+  function switchCutoutShape(shape: AreaMeasurementType) {
+    setCutoutShape(shape);
+    if (draft?.type !== "path" || !draft.cutoutTargetId) return;
+    if (draft.measurementType === shape && activeTool === shape) return;
+    chooseWorkspaceTool(shape, { keepSelection: true });
+    startDraft({
+      type: "path",
+      measurementType: shape,
+      points: [],
+      cutoutTargetId: draft.cutoutTargetId,
     });
     focusViewer();
   }
@@ -1464,10 +1491,14 @@ function PlanMeasureApp() {
                           onAssignClassification={assignClassification}
                           onAddCountItems={beginAddingCountItems}
                           addCountItemsDisabledReason={addCountItemsDisabledReason}
-                          onStartPolygonCutout={beginPolygonCutout}
+                          onStartPolygonCutout={beginAreaCutout}
                           polygonCutoutDisabledReason={polygonCutoutDisabledReason}
                           onRemovePolygonCutout={(index) => {
-                            if (selectedMeasurement.type !== "polygon") return;
+                            if (
+                              selectedMeasurement.type === "count" ||
+                              !isAreaMeasurementType(selectedMeasurement.type)
+                            )
+                              return;
                             setPolygonCutouts({
                               pageNumber: currentPage.pageNumber,
                               id: selectedMeasurement.id,
@@ -1494,7 +1525,11 @@ function PlanMeasureApp() {
               </>
             }
             authoringIntentScopeKey={`${currentPage.pageNumber}:${workspaceVersion}:${selectedMeasurementId ?? ""}`}
-            toolRail={<ToolRail toolAvailability={toolAvailability} onChooseTool={chooseTool} />}
+            toolRail={
+              <Suspense fallback={null}>
+                <ToolRail toolAvailability={toolAvailability} onChooseTool={chooseTool} />
+              </Suspense>
+            }
             contextToolbar={
               <Suspense fallback={null}>
                 <ContextToolbar
@@ -1505,7 +1540,8 @@ function PlanMeasureApp() {
                   onEditSelectedMeasurements={editMeasurements}
                   onAddCountItems={beginAddingCountItems}
                   addCountItemsDisabledReason={addCountItemsDisabledReason}
-                  onStartPolygonCutout={beginPolygonCutout}
+                  onStartPolygonCutout={beginAreaCutout}
+                  onSwitchCutoutShape={switchCutoutShape}
                   polygonCutoutDisabledReason={polygonCutoutDisabledReason}
                   onMoveItem={moveCountItemTo}
                   onClearMeasurementSelection={() => {
@@ -1579,6 +1615,7 @@ function PlanMeasureApp() {
                   activeMeasurementEditId={activeMeasurementEditId}
                   onMeasurementEditActiveChange={handleMeasurementEditActiveChange}
                   onChooseTool={chooseTool}
+                  onSwitchCutoutShape={switchCutoutShape}
                   scaleCheckStore={scaleCheckStore}
                   onCalibrationCandidate={(points) => {
                     if (scaleCheckStore.getSnapshot()) {

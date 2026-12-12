@@ -126,6 +126,12 @@
   background: var(--color-divider);
 }
 
+.cutoutShapeSelect {
+  width: auto;
+  flex: 0 0 auto;
+  padding: 0 var(--space-8);
+}
+
 .visuallyHidden {
   position: absolute;
   width: 1px;
@@ -242,6 +248,9 @@
 .toolbar .selectionControlSize {
   width: var(--selection-control-size);
   height: var(--selection-control-size);
+  min-width: var(--selection-control-size);
+  min-height: var(--selection-control-size);
+  flex: 0 0 auto;
 }
 
 .selectionIcon {

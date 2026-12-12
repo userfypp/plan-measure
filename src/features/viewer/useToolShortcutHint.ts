@@ -1,9 +1,12 @@
 import { useSyncExternalStore } from "react";
 import { subscribeAppPreferences } from "../../utils/appPreferences";
+import { ACTION_IDS, type ActionId } from "../../utils/shortcuts/bindings";
 import { getShortcutSnapshot, type ShortcutSnapshot } from "../../utils/shortcuts/store";
-import { toolRailRegistry } from "./toolRegistry";
 
 const keyList = new Intl.ListFormat("en", { type: "disjunction" });
+const TOOL_RAIL_ACTIONS: readonly ActionId[] = ACTION_IDS.filter(
+  (id) => id.startsWith("tool.") && id !== "tool.calibrate",
+);
 
 let cached: { labels: ShortcutSnapshot["labels"]; hint: string } | null = null;
 
@@ -11,8 +14,7 @@ let cached: { labels: ShortcutSnapshot["labels"]; hint: string } | null = null;
 function toolShortcutHint(): string {
   const { labels } = getShortcutSnapshot();
   if (cached?.labels !== labels) {
-    // Derived from the tool registry so a new tool is announced with the others.
-    const keys = toolRailRegistry.flatMap(({ actionId }) => (actionId && labels[actionId]) || []);
+    const keys = TOOL_RAIL_ACTIONS.flatMap((actionId) => labels[actionId] || []);
     cached = { labels, hint: keys.length ? `Use ${keyList.format(keys)} to select a tool.` : "" };
   }
   return cached.hint;

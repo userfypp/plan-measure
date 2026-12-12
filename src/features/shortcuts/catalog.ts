@@ -101,6 +101,11 @@ const DEFINITIONS: Readonly<Record<ActionId, Omit<ActionCatalogEntry, "id">>> = 
     group: "Measurement",
     description: "Add items to the selected count",
   },
+  "area.subtract": {
+    label: "Subtract area",
+    group: "Measurement",
+    description: "Subtract a cutout from the selected area measurement",
+  },
   "view.zoomIn": { label: "Zoom in", group: "View", description: "Zoom in on the page" },
   "view.zoomOut": { label: "Zoom out", group: "View", description: "Zoom out of the page" },
   "view.fitPage": {

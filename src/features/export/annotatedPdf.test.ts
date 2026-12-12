@@ -78,7 +78,7 @@ function sessionFixture(pageCount = 1): CurrentSession {
     };
   }
   return {
-    schemaVersion: 19,
+    schemaVersion: 20,
     pdf: { name: "sample.pdf", size: 10, lastModified: 1 },
     pageCount,
     currentPage: 1,
@@ -718,5 +718,66 @@ describe("annotated PDF export", () => {
     const source = await sourcePdf();
     const bytes = await createAnnotatedPdf(session, sourceDocument(source));
     expect(bytes.byteLength).toBeGreaterThan(source.byteLength);
+  });
+
+  it("exports rectangle and ellipse measurements with polygon, rectangle, and ellipse cutouts", async () => {
+    const session = sessionFixture();
+    session.pages[1]!.measurements = [
+      {
+        id: "rect-cutout",
+        name: "Deck",
+        type: "rectangle",
+        calibrationId: "cal-1",
+        points: [
+          { x: 10, y: 10 },
+          { x: 90, y: 10 },
+          { x: 90, y: 90 },
+          { x: 10, y: 90 },
+        ],
+        cutouts: [
+          {
+            type: "ellipse",
+            points: [
+              { x: 35, y: 35 },
+              { x: 65, y: 35 },
+              { x: 65, y: 65 },
+              { x: 35, y: 65 },
+            ],
+          },
+        ],
+        classificationValueIds: [],
+        visible: true,
+      },
+      {
+        id: "ellipse-cutout",
+        name: "Plinth",
+        type: "ellipse",
+        calibrationId: "cal-1",
+        points: [
+          { x: 100, y: 10 },
+          { x: 190, y: 10 },
+          { x: 190, y: 100 },
+          { x: 100, y: 100 },
+        ],
+        cutouts: [
+          {
+            type: "rectangle",
+            points: [
+              { x: 130, y: 40 },
+              { x: 160, y: 40 },
+              { x: 160, y: 70 },
+              { x: 130, y: 70 },
+            ],
+          },
+        ],
+        classificationValueIds: [],
+        visible: true,
+      },
+    ];
+    const source = await sourcePdf();
+    const bytes = await createAnnotatedPdf(session, sourceDocument(source));
+    expect(bytes.byteLength).toBeGreaterThan(source.byteLength);
+    const loaded = await PDFDocument.load(bytes);
+    expect(loaded.getPageCount()).toBe(1);
   });
 });
