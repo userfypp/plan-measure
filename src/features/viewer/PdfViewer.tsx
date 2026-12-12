@@ -1352,8 +1352,18 @@ export function PdfViewer({
     viewerRef.current?.focus({ preventScroll: true });
   }, []);
 
+  const cursor = isPanning
+    ? "grabbing"
+    : activeTool === "hand" || spacePan
+      ? "grab"
+      : activeTool === "select"
+        ? "default"
+        : crosshairCursor
+          ? "crosshair"
+          : "default";
+
   const { softwareCursor, softwareCursorRef, updateSoftwareCursor, leaveSoftwareCursor } =
-    useSoftwareCursor({ viewerRef });
+    useSoftwareCursor({ viewerRef, cursor });
 
   const settleWheelZoom = useCallback(() => {
     if (wheelSettleTimerRef.current !== null) window.clearTimeout(wheelSettleTimerRef.current);
@@ -2113,22 +2123,13 @@ export function PdfViewer({
   const wheelBitmapCached = activeWheelGesture?.cached ?? false;
   const annotationsStatic = isPanning || wheelBitmapCached;
   const layerZoom = (activeWheelGesture?.transform ?? viewTransform).zoom;
-  const cursor = isPanning
-    ? "grabbing"
-    : activeTool === "hand" || spacePan
-      ? "grab"
-      : activeTool === "select"
-        ? "default"
-        : crosshairCursor
-          ? "crosshair"
-          : "default";
+  const hasPresentedCanvas = Boolean(canvasPageData);
 
   useLayoutEffect(() => {
     // Konva owns the actual native pointer boundary inside React's Stage wrapper.
-    // Reapply after every commit so state changes that retain the cursor value
-    // also update that boundary.
+    // Reapply when cursor, page readiness, or the presented stage node changes.
     stageRef.current?.getContent().style.setProperty("cursor", softwareCursor ? "none" : cursor);
-  });
+  }, [cursor, displayedStageSlot, hasPresentedCanvas, pageReady, softwareCursor]);
 
   const placementResolution = useMemo(() => {
     if (precisionAuthoringBlocked) return null;
