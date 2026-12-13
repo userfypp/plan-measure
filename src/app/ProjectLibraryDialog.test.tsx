@@ -105,6 +105,8 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root?.unmount());
   restoreDialogMethods();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   container?.remove();
   root = null;
   container = null;
@@ -237,7 +239,7 @@ describe("ProjectLibraryDialog", () => {
 
   it("keeps the already-open reason out of the layout until the active project button is hovered", () => {
     const matches = Element.prototype.matches;
-    const spy = vi.spyOn(Element.prototype, "matches").mockImplementation(function (
+    vi.spyOn(Element.prototype, "matches").mockImplementation(function (
       this: Element,
       selector: string,
     ) {
@@ -259,12 +261,11 @@ describe("ProjectLibraryDialog", () => {
     );
     act(() => button.click());
     expect(callbacks.onOpenProject).not.toHaveBeenCalled();
-    spy.mockRestore();
   });
 
   it("does not show the already-open reason when the dialog moves focus to its first action", () => {
     const matches = Element.prototype.matches;
-    const spy = vi.spyOn(Element.prototype, "matches").mockImplementation(function (
+    vi.spyOn(Element.prototype, "matches").mockImplementation(function (
       this: Element,
       selector: string,
     ) {
@@ -281,7 +282,6 @@ describe("ProjectLibraryDialog", () => {
     expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(
       "This project is already open.",
     );
-    spy.mockRestore();
   });
 
   it("offers a continue action before restoring the current project and supports an empty library", () => {

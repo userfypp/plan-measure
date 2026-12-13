@@ -330,6 +330,28 @@ describe("ToolRail shortcut labels", () => {
     (definition) => definition.id === "line",
   )!.description;
 
+  it.each([false, true])("exposes all default tool names and keys (narrow: %s)", (narrow) => {
+    renderRail({}, { narrow });
+    if (narrow)
+      act(() => container!.querySelector<HTMLButtonElement>('button[aria-label="Tools"]')!.click());
+    expect(
+      toolButtons().map((control) => [
+        control.ariaLabel,
+        control.getAttribute("aria-keyshortcuts"),
+      ]),
+    ).toEqual([
+      ["Select, shortcut V", "V"],
+      ["Hand, shortcut H", "H"],
+      ["Line, shortcut L", "L"],
+      ["Polyline, shortcut M", "M"],
+      ["Polygon, shortcut P", "P"],
+      ["Rectangle, shortcut R", "R"],
+      ["Ellipse, shortcut I", "I"],
+      ["Cloud, shortcut K", "K"],
+      ["Count, shortcut C", "C"],
+    ]);
+  });
+
   it("names the shortcut in the label, the key shortcuts and the tooltip", () => {
     renderRail();
 

@@ -801,6 +801,21 @@ describe("ContextToolbar V2", () => {
     }
   });
 
+  it.each(["rectangle", "ellipse"] as const)(
+    "shows Snap and the constraint hint while drawing a %s",
+    (tool) => {
+      renderToolbar();
+      act(() => workspace!.chooseTool(tool));
+      act(() =>
+        workspace!.startDraft({ type: "path", measurementType: tool, points: [{ x: 1, y: 1 }] }),
+      );
+      expect(buttonByLabel("Snap").disabled).toBe(false);
+      expect(container!.textContent).toContain(tool === "rectangle" ? "square" : "circle");
+      expect(container!.querySelector('[aria-label="Ortho"]')).toBeNull();
+      expect(container!.querySelector('[aria-label="Finish"]')).toBeNull();
+    },
+  );
+
   it("shows Polygon Finish only after a real draft and enables it at the canonical minimum", () => {
     renderToolbar();
     act(() => workspace!.chooseTool("polygon"));

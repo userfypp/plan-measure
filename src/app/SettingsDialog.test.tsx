@@ -186,6 +186,13 @@ function choose(label: string, option: string) {
   act(() => item.click());
 }
 
+const properties = [
+  [URL, "createObjectURL"],
+  [URL, "revokeObjectURL"],
+  [navigator, "storage"],
+] as const;
+const originals = properties.map(([target, key]) => Object.getOwnPropertyDescriptor(target, key));
+
 beforeEach(() => {
   (
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -211,6 +218,12 @@ afterEach(() => {
   restoreDialogMethods();
   container?.remove();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  properties.forEach(([target, key], index) => {
+    const original = originals[index];
+    if (original) Object.defineProperty(target, key, original);
+    else Reflect.deleteProperty(target, key);
+  });
   root = null;
   container = null;
 });
