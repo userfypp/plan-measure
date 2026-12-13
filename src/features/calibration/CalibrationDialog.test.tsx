@@ -238,6 +238,42 @@ describe("CalibrationDialog", () => {
     expect(document.activeElement?.id).toBe("calibration-feet");
   });
 
+  it.each([
+    ["mm", 12.5],
+    ["cm", 125],
+  ] as const)(
+    "converts a decimal distance in %s to millimetres",
+    (initialUnit, referenceDistanceMm) => {
+      const { onConfirm } = renderDialog({ initialUnit });
+      setInputValue(document.querySelector("#calibration-distance")!, "12.5");
+      act(() => saveButton().click());
+      expect(onConfirm).toHaveBeenCalledExactlyOnceWith({
+        name: "Scale 1",
+        unit: initialUnit,
+        referenceDistanceMm,
+      });
+    },
+  );
+  it.each(["", "0", "-1", "1e308"])("rejects an invalid metre distance %s", (value) => {
+    const { onConfirm } = renderDialog({ initialUnit: "m" });
+    setInputValue(document.querySelector("#calibration-distance")!, value);
+    submitFormDirectly();
+    expect(document.body.textContent).toContain(
+      value === "1e308"
+        ? "Enter a valid distance that is not excessively large."
+        : "Enter a distance greater than zero.",
+    );
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+  it("requires a nonblank new scale name", () => {
+    const { onConfirm } = renderDialog({ includeName: true });
+    setInputValue(document.querySelector("#calibration-distance")!, "5");
+    setInputValue(document.querySelector("#calibration-name")!, "   ");
+    submitFormDirectly();
+    expect(document.body.textContent).toContain("Enter a scale name.");
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
   it("offers all six calibration input modes", () => {
     act(() =>
       root!.render(

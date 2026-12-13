@@ -446,6 +446,33 @@ describe("MeasurementDetails", () => {
     expect(backButton.hasAttribute("data-measurement-details-back")).toBe(true);
   });
 
+  it("reports a missing linked scale without using the current active scale", () => {
+    renderDetails(createProps({ page: { ...page, calibrations: [page.calibrations[1]!] } }));
+    expect(container!.textContent).toContain("Scale unavailable");
+    expect(container!.textContent).not.toContain("Current active scale");
+    expect(container!.textContent).not.toContain("5.00 m");
+  });
+
+  it("uses the linked X/Y reference for the horizontal component", () => {
+    const corrected: PageState = {
+      ...page,
+      calibrations: [
+        {
+          id: "historical",
+          name: "Survey",
+          mode: "xy",
+          xReference: { start: { x: 0, y: 0 }, end: { x: 10, y: 0 }, referenceDistanceMm: 2500 },
+          yReference: { start: { x: 0, y: 0 }, end: { x: 0, y: 10 }, referenceDistanceMm: 3500 },
+        },
+      ],
+      activeCalibrationId: "historical",
+    };
+    renderDetails(createProps({ page: corrected }));
+    expect(container!.textContent).toContain("Survey");
+    expect(container!.textContent).toContain("X/Y");
+    expect(container!.querySelector("[data-measurement-summary]")?.textContent).toBe("2.50 m");
+  });
+
   it("updates an existing measurement value when display precision changes", () => {
     renderDetails(createProps({ measurementDecimalPlaces: 2 }));
     expect(container?.textContent).toContain("1.00 m");

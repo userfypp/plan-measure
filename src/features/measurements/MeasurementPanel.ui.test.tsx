@@ -241,11 +241,22 @@ describe("MeasurementPanel and TakeoffWorkspace", () => {
     expect(container!.querySelector('[aria-label="Group by Trade"]')).not.toBeNull();
   });
 
-  it("sets the visibility of a group spanning several pages in a single call", () => {
-    const firstPage = page([measurement({ classificationValueIds: ["electrical"] })]);
+  it.each([
+    [true, true, "Hide", false],
+    [true, false, "Show", true],
+    [false, false, "Show", true],
+  ] as const)("sets cross-page visibility for rows %s and %s", (first, second, action, next) => {
+    const firstPage = page([
+      measurement({ visible: first, classificationValueIds: ["electrical"] }),
+    ]);
     const secondPage = {
       ...page([
-        measurement({ id: "line-2", name: "Second", classificationValueIds: ["electrical"] }),
+        measurement({
+          visible: second,
+          id: "line-2",
+          name: "Second",
+          classificationValueIds: ["electrical"],
+        }),
       ]),
       pageNumber: 2,
     };
@@ -269,12 +280,12 @@ describe("MeasurementPanel and TakeoffWorkspace", () => {
     act(() =>
       container!
         .querySelector<HTMLButtonElement>(
-          'button[aria-label^="Hide all measurements in Trade · Electrical"]',
+          `button[aria-label^="${action} all measurements in Trade · Electrical"]`,
         )!
         .click(),
     );
 
-    expect(onSetMeasurementsVisibility.mock.calls).toEqual([[["line-1", "line-2"], false]]);
+    expect(onSetMeasurementsVisibility.mock.calls).toEqual([[["line-1", "line-2"], next]]);
   });
 
   it("lets users choose and reorder classification dimensions for nested measurement groups", () => {
@@ -472,6 +483,8 @@ describe("MeasurementPanel and TakeoffWorkspace", () => {
       ).map((element) => element.getAttribute("aria-label")!.slice("Select measurement ".length));
     };
 
+    expect(shown("nowhere")).toEqual([]);
+    expect(container!.textContent).toContain("No measurements match these filters.");
     expect(shown("cafe")).toEqual(["Café terrace"]);
     expect(shown("CAFÉ")).toEqual(["Café terrace"]);
     expect(shown("nandu")).toEqual(["DORMITORIO Ñandú"]);
