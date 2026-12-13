@@ -1,12 +1,29 @@
 import { useEffect, useEffectEvent } from "react";
 import {
+  hasKeyboardShortcutModifier,
   shouldIgnoreMeasurementClipboardShortcutTarget,
   shouldIgnoreViewerKeyboardShortcut,
 } from "../keyboard";
 import { eventToCombo, type ActionId } from "./bindings";
 import { getShortcutSnapshot } from "./store";
 
-/** Returns true when it acted on the action; it calls `preventDefault` itself. */
+/**
+ * WebKit on macOS hides NSCursor after a handled keydown (WebViewImpl::doneWithKeyEvent).
+ * The dispatcher excludes editors. Let letters and temporary viewer pan pass through
+ * while the handler still returns true to keep other shortcut owners from acting.
+ */
+export function preventShortcutDefault(event: KeyboardEvent): void {
+  if (
+    !hasKeyboardShortcutModifier(event) &&
+    /^[a-z ]$/i.test(event.key) &&
+    navigator.vendor === "Apple Computer, Inc." &&
+    navigator.userAgent.includes("Macintosh")
+  )
+    return;
+  event.preventDefault();
+}
+
+/** Returns true when it acted on the action. The handler owns default prevention. */
 export type ShortcutHandler = (action: ActionId, event: KeyboardEvent) => boolean;
 
 /** Actions that keep firing while the key is held; every other one acts once per press. */

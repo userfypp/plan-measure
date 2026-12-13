@@ -25,7 +25,11 @@ import { useRovingFocusGroup } from "../components/ui/rovingFocus";
 import { useViewerInteractionCommands } from "../features/viewer/ViewerInteractionCommands";
 import { isAreaMeasurementType, isMeasurementType, measurementPathSpecs } from "../utils/geometry";
 import type { ActionId } from "../utils/shortcuts/bindings";
-import { isBlockingOverlayOpen, useShortcutHandlers } from "../utils/shortcuts/dispatcher";
+import {
+  isBlockingOverlayOpen,
+  preventShortcutDefault,
+  useShortcutHandlers,
+} from "../utils/shortcuts/dispatcher";
 import { useShortcutAria, useShortcutLabel } from "../utils/shortcuts/store";
 import { MEASUREMENT_NAME_EMPTY_ERROR, normalizeMeasurementName } from "../utils/measurementName";
 import { useWorkspaceState } from "./workspaceState";
@@ -264,7 +268,7 @@ function ToolbarShortcuts({
     const run = handlers[action];
     if (!run || isBlockingOverlayOpen()) return false;
     if (run(event) === false) return false;
-    event.preventDefault();
+    preventShortcutDefault(event);
     return true;
   });
   return null;
