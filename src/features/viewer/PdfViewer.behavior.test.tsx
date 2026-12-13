@@ -715,13 +715,29 @@ describe("PdfViewer behavior", () => {
       expect(transform()).toEqual(panned);
     });
 
-    it("pans with the middle button while a drawing tool is active and does not place a point", async () => {
-      await mount(createCalibratedSession());
-      await act(async () => workspaceProbe!.chooseTool("polyline"));
+    it("pans with the middle button while a drawing tool is active, calls preventDefault, and preserves selection", async () => {
+      const session = createCalibratedSession();
+      session.pages[1]!.measurements = [
+        {
+          id: "m-bg-1",
+          name: "Line 1",
+          type: "line",
+          calibrationId: session.pages[1]!.activeCalibrationId!,
+          classificationValueIds: [],
+          visible: true,
+          points: [
+            { x: 100, y: 100 },
+            { x: 200, y: 100 },
+          ],
+        },
+      ];
+      await mount(session);
+      await act(async () => workspaceProbe!.selectMeasurement("m-bg-1"));
+      await act(async () => workspaceProbe!.chooseTool("polyline", { keepSelection: true }));
       const before = transform();
-      await act(async () =>
-        stageHandler("onMouseDown")(konvaPointerEvent({ x: 400, y: 300 }, { button: 1 })),
-      );
+      const downEvent = konvaPointerEvent({ x: 400, y: 300 }, { button: 1 });
+      await act(async () => stageHandler("onMouseDown")(downEvent));
+      expect(downEvent.evt.preventDefault).toHaveBeenCalledOnce();
       await act(async () => stageHandler("onMouseMove")(konvaPointerEvent({ x: 380, y: 310 })));
       // The browser delivers the click right after mouseup, before the timer that stops suppressing it.
       await act(async () => {
@@ -731,6 +747,15 @@ describe("PdfViewer behavior", () => {
       expect(transform().panX).toBeCloseTo(before.panX - 20, 6);
       expect(transform().panY).toBeCloseTo(before.panY + 10, 6);
       expect(workspaceProbe!.draft).toBeNull();
+      expect(workspaceProbe!.selectedMeasurementId).toBe("m-bg-1");
+
+      // Under the select tool, clicking empty stage or page-background clears selection.
+      await act(async () => workspaceProbe!.chooseTool("select"));
+      expect(workspaceProbe!.selectedMeasurementId).toBe("m-bg-1");
+      await act(async () =>
+        stageHandler("onClick")(konvaPointerEvent({ x: 400, y: 300 }, { onStage: true })),
+      );
+      expect(workspaceProbe!.selectedMeasurementId).toBeNull();
     });
 
     it("zooms with the navigation controls and returns to the fit view", async () => {

@@ -1,5 +1,7 @@
+/* global document, window, KeyboardEvent -- used in browser callbacks. */
 // Opens the production build in Chromium and fails on any page error: the start screen, then the
 // sample project with its PDF drawn and its measurements listed. Run `npm run build` first.
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -87,6 +89,99 @@ try {
     // The sample ships with measurements; the list holds them even while its panel is closed.
     await page.locator("[data-measurement-id]").first().waitFor({ state: "attached" });
     if (process.env.SMOKE_SCREENSHOT) await page.screenshot({ path: process.env.SMOKE_SCREENSHOT });
+  });
+
+  await page.keyboard.press("1");
+  const parcel = page.getByRole("button", { name: "Select measurement Parcel", exact: true });
+  await parcel.click();
+  const rename = page.getByRole("button", { name: "Rename selected measurement Parcel" });
+  await rename.waitFor();
+
+  await check("IME composition", async () => {
+    await rename.click();
+    const editor = page.locator("[data-toolbar-inline-editor] input");
+    await editor.selectText();
+    const session = await page.context().newCDPSession(page);
+    try {
+      await session.send("Input.imeSetComposition", {
+        text: "測量",
+        selectionStart: 2,
+        selectionEnd: 2,
+      });
+      const composing = await editor.evaluate((input) => {
+        const event = new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true,
+          cancelable: true,
+          isComposing: true,
+        });
+        input.dispatchEvent(event);
+        return !event.defaultPrevented;
+      });
+      assert.ok(composing, "Enter must remain available to the IME");
+      assert.ok(await editor.isVisible());
+      assert.equal(await editor.inputValue(), "測量");
+      await session.send("Input.imeSetComposition", {
+        text: "",
+        selectionStart: 0,
+        selectionEnd: 0,
+      });
+      await page.keyboard.press("Escape");
+      assert.ok(await rename.isVisible());
+    } finally {
+      await session.detach();
+    }
+  });
+
+  await check("Auxiliary mouse buttons on Konva", async () => {
+    const pdf = page.locator('canvas[aria-label^="PDF page 2"]').first();
+    await pdf.waitFor();
+    const canvas = page.locator(".konvajs-content canvas").last();
+    // Use page-relative hit points so either sidebar width works. Verify both
+    // positions with primary clicks so an empty canvas cannot pass this check.
+    const plan = await pdf.boundingBox();
+    const stage = await canvas.boundingBox();
+    const point = (x, y) => ({
+      x: plan.x - stage.x + plan.width * x,
+      y: plan.y - stage.y + plan.height * y,
+    });
+    const house = point(0.18, 0.26);
+    const parcelInterior = point(0.065, 0.34);
+    for (const [name, position] of [
+      ["House", house],
+      ["Parcel", parcelInterior],
+    ]) {
+      await canvas.click({ position });
+      await page.getByRole("button", { name: "Rename selected measurement " + name }).waitFor();
+    }
+    // Auxiliary presses must leave selection alone. The context menu then
+    // deliberately selects its target so actions apply to the right measurement.
+    for (const [name, position] of [
+      ["Parcel", parcelInterior],
+      ["House", house],
+    ]) {
+      await canvas.click({ button: "middle", position });
+      assert.ok(await rename.isVisible(), "Middle click changed selection");
+      await page.evaluate(() => {
+        document.addEventListener(
+          "contextmenu",
+          () => {
+            window.selectionBeforeMenu = document.querySelector(
+              'button[aria-label^="Rename selected measurement "]',
+            )?.ariaLabel;
+          },
+          { capture: true, once: true },
+        );
+      });
+      await canvas.click({ button: "right", position });
+      await page.locator("[data-viewer-context-menu]").waitFor();
+      assert.equal(
+        await page.evaluate(() => window.selectionBeforeMenu),
+        "Rename selected measurement Parcel",
+      );
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Rename selected measurement " + name }).waitFor();
+    }
   });
 } catch (error) {
   problems.push(String(error));

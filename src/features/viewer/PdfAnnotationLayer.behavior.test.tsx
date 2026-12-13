@@ -206,6 +206,8 @@ function pageWith(type: PathMeasurementType, points: Point[], visible = true): P
 interface LayerOptions {
   page?: PageState;
   activeTool?: Tool;
+  spacePan?: boolean;
+  isPanning?: boolean;
   selected?: string[];
   transform?: { zoom: number; panX: number; panY: number };
   measurementEditingBlocked?: boolean;
@@ -254,6 +256,8 @@ describe("PdfAnnotationLayer behavior", () => {
   function renderLayer({
     page = pageWith("polygon", SQUARE),
     activeTool = "select",
+    spacePan = false,
+    isPanning = false,
     selected = [],
     transform = TRANSFORM,
     measurementEditingBlocked = false,
@@ -277,8 +281,8 @@ describe("PdfAnnotationLayer behavior", () => {
           bounds={BOUNDS}
           transform={transform}
           activeTool={activeTool}
-          spacePan={false}
-          isPanning={false}
+          spacePan={spacePan}
+          isPanning={isPanning}
           selectedMeasurementId={selected.length === 1 ? selected[0]! : null}
           selectedMeasurementIds={selected}
           activeMeasurementEditId={null}
@@ -401,7 +405,44 @@ describe("PdfAnnotationLayer behavior", () => {
       expect(captured.circles).toHaveLength(0);
     });
 
+    it("disables selection and dragging while spacePan or active panning is engaged", () => {
+      for (const panState of [{ spacePan: true }, { isPanning: true }] as const) {
+        const onSelectMeasurement = vi.fn();
+        renderLayer({ selected: ["m-1"], onSelectMeasurement, ...panState });
+        const event = mouseEvent({});
+        fire(shape(), "onClick", event);
+        expect(onSelectMeasurement).not.toHaveBeenCalled();
+        expect(event.cancelBubble).toBe(false);
+        expect(shape().draggable).toBe(false);
+      }
+    });
+
+    it("sizes Count marker hit regions to at least interactionTargetScreenPx across zooms", () => {
+      const countPage: PageState = {
+        ...pageWith("line", SQUARE),
+        measurements: [
+          {
+            id: "count-hit",
+            name: "Outlets",
+            type: "count",
+            calibrationId: null,
+            classificationValueIds: [],
+            visible: true,
+            points: [{ x: 100, y: 120 }],
+          },
+        ],
+      };
+      for (const zoom of [0.5, 1, 2, 4]) {
+        renderLayer({ page: countPage, transform: { zoom, panX: 0, panY: 0 } });
+        const marker = captured.circles.find((c) => c.name === "measurement-preview-handle")!;
+        const hitDiameterScreenPx =
+          (Number(marker.radius) * 2 + Number(marker.hitStrokeWidth)) * zoom;
+        expect(hitDiameterScreenPx).toBeGreaterThanOrEqual(24 - 1e-6);
+      }
+    });
+
     it("shows vertex handles only for the selected measurement and highlights it", () => {
+      renderLayer();
       renderLayer();
       expect(captured.circles).toHaveLength(0);
       expect(shape().stroke).toBe(roles.measurementDefaultStroke);
@@ -1454,6 +1495,58 @@ describe("PdfAnnotationLayer behavior", () => {
         expect(captured.updateMeasurements).toHaveBeenCalledOnce();
       } finally {
         raf.mockRestore();
+      }
+    });
+
+    it("renders value and name-value label prefixes for line, classification, and unmeasured cloud on initial layer render", () => {
+      const base = labeledPage("cloud", SQUARE, { name: "Cloud A", calibrationId: null });
+      const cloudAndLine: PageState = {
+        ...base,
+        measurements: [
+          {
+            id: "m-line",
+            name: "Main Run",
+            type: "line",
+            calibrationId: base.activeCalibrationId!,
+            classificationValueIds: ["val-1"],
+            visible: true,
+            points: [
+              { x: 0, y: 0 },
+              { x: 100, y: 0 },
+            ],
+          },
+          {
+            id: "m-cloud",
+            name: "Revision A",
+            type: "cloud",
+            calibrationId: null,
+            classificationValueIds: ["val-1"],
+            visible: true,
+            points: SQUARE,
+          },
+        ],
+      };
+
+      try {
+        act(() => setAppPreference("labelContent", "value"));
+        renderLayer({
+          page: cloudAndLine,
+          measureClouds: false,
+          labelDimension: LABEL_DIMENSION,
+        });
+        expect(captured.texts.map((item) => item.text)).toEqual([
+          "HVAC · 5.00 m",
+          "Revision A · HVAC",
+        ]);
+
+        captured.texts.length = 0;
+        act(() => setAppPreference("labelContent", "name-value"));
+        expect(captured.texts.map((item) => item.text)).toEqual([
+          "Main Run · HVAC · 5.00 m",
+          "Revision A · HVAC",
+        ]);
+      } finally {
+        act(() => resetAppPreferences());
       }
     });
   });
