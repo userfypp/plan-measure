@@ -3,7 +3,17 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { EncryptedPDFError, PDFDocument, PDFPage, degrees } from "pdf-lib";
+import {
+  EncryptedPDFError,
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFPage,
+  PDFRawStream,
+  decodePDFRawStream,
+  degrees,
+} from "pdf-lib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CurrentSession, PageState, PathMeasurement } from "../../types/domain";
 import {
@@ -110,6 +120,21 @@ async function sourcePdf(pageCount = 1): Promise<Uint8Array> {
     rotated.setRotation(degrees(90));
   }
   return document.save();
+}
+
+function readDecodedPageStreams(loaded: PDFDocument, page: PDFPage): string {
+  const contents = page.node.Contents();
+  if (!contents) return "";
+  const streams =
+    contents instanceof PDFArray
+      ? Array.from({ length: contents.size() }, (_, idx) =>
+          loaded.context.lookup(contents.get(idx)),
+        )
+      : [loaded.context.lookup(contents)];
+  return streams
+    .filter((stream): stream is PDFRawStream => stream instanceof PDFRawStream)
+    .map((stream) => Buffer.from(decodePDFRawStream(stream).decode()).toString("latin1"))
+    .join("\n");
 }
 
 function sourceDocument(bytes: Uint8Array, pageCount = 1): PDFDocumentProxy {
@@ -779,5 +804,213 @@ describe("annotated PDF export", () => {
     expect(bytes.byteLength).toBeGreaterThan(source.byteLength);
     const loaded = await PDFDocument.load(bytes);
     expect(loaded.getPageCount()).toBe(1);
+  });
+
+  it("plans non-overlapping labels for overlapping measurements and clamps labels within page bounds", () => {
+    const session = sessionFixture();
+    const bounds = { width: 200, height: 120, rotation: 0 as const };
+    const measure = (text: string) => ({ width: text.length * 7 + 8, height: 18 });
+
+    session.pages[1]!.measurements = [
+      {
+        id: "line-1",
+        name: "L1",
+        type: "line",
+        calibrationId: "scale-1",
+        classificationValueIds: [],
+        visible: true,
+        points: [
+          { x: 20, y: 60 },
+          { x: 180, y: 60 },
+        ],
+      },
+      {
+        id: "line-2",
+        name: "L2",
+        type: "line",
+        calibrationId: "scale-1",
+        classificationValueIds: [],
+        visible: true,
+        points: [
+          { x: 20, y: 62 },
+          { x: 180, y: 62 },
+        ],
+      },
+      {
+        id: "edge-line",
+        name: "Edge",
+        type: "line",
+        calibrationId: "scale-1",
+        classificationValueIds: [],
+        visible: true,
+        points: [
+          { x: 0, y: 0 },
+          { x: 10, y: 0 },
+        ],
+      },
+      {
+        id: "edge-count",
+        name: "Corner markers",
+        type: "count",
+        calibrationId: null,
+        itemNames: ["TL-ITEM", "BR-ITEM"],
+        classificationValueIds: [],
+        visible: true,
+        points: [
+          { x: 1, y: 1 },
+          { x: 199, y: 119 },
+        ],
+      },
+    ];
+
+    const plans = planAnnotatedPdfMeasurements(
+      session.pages[1]!,
+      bounds,
+      session.settings,
+      measure,
+    );
+    const l1 = plans[0]!.label!;
+    const l2 = plans[1]!.label!;
+    const rectsOverlap = (
+      a: { x: number; y: number; width: number; height: number },
+      b: { x: number; y: number; width: number; height: number },
+    ) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+
+    expect(
+      rectsOverlap({ ...l1.placement, ...l1.dimensions }, { ...l2.placement, ...l2.dimensions }),
+    ).toBe(false);
+
+    for (const plan of plans) {
+      const labels = [...(plan.label ? [plan.label] : []), ...plan.itemLabels];
+      for (const item of labels) {
+        expect(item.placement.x).toBeGreaterThanOrEqual(0);
+        expect(item.placement.y).toBeGreaterThanOrEqual(0);
+        expect(item.placement.x + item.dimensions.width).toBeLessThanOrEqual(bounds.width);
+        expect(item.placement.y + item.dimensions.height).toBeLessThanOrEqual(bounds.height);
+      }
+    }
+  });
+
+  it("reuses one ExtGState per distinct opacity configuration", async () => {
+    const session = sessionFixture();
+    session.pages[1]!.measurements = [
+      ...Array.from({ length: 5 }, (_, index) => ({
+        id: `poly-${index}`,
+        name: `Poly ${index}`,
+        type: "polygon" as const,
+        calibrationId: "scale-1",
+        classificationValueIds: [],
+        visible: true,
+        points: [
+          { x: 10 + index * 25, y: 15 },
+          { x: 30 + index * 25, y: 15 },
+          { x: 30 + index * 25, y: 45 },
+        ],
+      })),
+      ...Array.from({ length: 3 }, (_, index) => ({
+        id: `cloud-${index}`,
+        name: `Cloud ${index}`,
+        type: "cloud" as const,
+        calibrationId: null,
+        color: index === 0 ? undefined : "#2563eb",
+        classificationValueIds: [],
+        visible: true,
+        points: [
+          { x: 10 + index * 40, y: 55 },
+          { x: 40 + index * 40, y: 55 },
+          { x: 40 + index * 40, y: 95 },
+          { x: 10 + index * 40, y: 95 },
+        ],
+      })),
+    ];
+
+    const source = await sourcePdf();
+    const bytes = await createAnnotatedPdf(session, sourceDocument(source));
+    const loaded = await PDFDocument.load(bytes);
+    const page = loaded.getPages()[0]!;
+    const extGState = page.node.Resources()?.lookupMaybe(PDFName.of("ExtGState"), PDFDict);
+    expect(extGState).toBeDefined();
+
+    const entries = extGState!.entries();
+    const signatures = entries.map(([, refOrDict]) => {
+      const dict = loaded.context.lookup(refOrDict, PDFDict);
+      return `${dict.get(PDFName.of("ca"))?.toString()}|${dict.get(PDFName.of("CA"))?.toString()}|${dict.get(PDFName.of("BM"))?.toString()}`;
+    });
+    expect(signatures.length).toBeGreaterThan(0);
+    expect(new Set(signatures).size).toBe(signatures.length);
+  });
+
+  it("exports single-point path measurements without crashing or emitting malformed operators", async () => {
+    const session = sessionFixture();
+    session.settings.showLabels = false;
+    session.pages[1]!.measurements = (
+      ["line", "polyline", "polygon", "rectangle", "ellipse", "cloud"] as const
+    ).map((type, index) => ({
+      id: `single-${type}`,
+      name: `Single ${type}`,
+      type,
+      calibrationId: "scale-1",
+      classificationValueIds: [],
+      visible: true,
+      points: [{ x: 20 + index * 10, y: 30 }],
+    }));
+
+    const drawSvgPath = vi.spyOn(PDFPage.prototype, "drawSvgPath");
+    const drawLine = vi.spyOn(PDFPage.prototype, "drawLine");
+    const source = await sourcePdf();
+    const bytes = await createAnnotatedPdf(session, sourceDocument(source));
+
+    expect(drawSvgPath).not.toHaveBeenCalled();
+    expect(drawLine).not.toHaveBeenCalled();
+
+    const loaded = await PDFDocument.load(bytes);
+    expect(loaded.getPageCount()).toBe(1);
+    const decoded = readDecodedPageStreams(loaded, loaded.getPages()[0]!);
+    expect(decoded).not.toMatch(/\b(?:NaN|undefined|null)\b/);
+  });
+
+  it("reopens exported multi-page PDFs with pdf-lib and verifies page geometry, resources, and streams", async () => {
+    const session = sessionFixture(2);
+    session.pages[2]!.measurements = [
+      {
+        id: "poly-p2",
+        name: "Room 2",
+        type: "polygon",
+        calibrationId: "scale-1",
+        classificationValueIds: [],
+        visible: true,
+        points: [
+          { x: 20, y: 20 },
+          { x: 100, y: 20 },
+          { x: 100, y: 80 },
+        ],
+      },
+    ];
+
+    const source = await sourcePdf(2);
+    const bytes = await createAnnotatedPdf(session, sourceDocument(source, 2));
+    const loaded = await PDFDocument.load(bytes);
+
+    expect(loaded.getPageCount()).toBe(2);
+    const [page1, page2] = loaded.getPages() as [PDFPage, PDFPage];
+    expect(page1.getSize()).toEqual({ width: 200, height: 120 });
+    expect(page2.getSize()).toEqual({ width: 300, height: 180 });
+
+    for (const page of [page1, page2]) {
+      const resources = page.node.Resources()!;
+      expect(resources.lookupMaybe(PDFName.of("Font"), PDFDict)?.entries().length).toBeGreaterThan(
+        0,
+      );
+      expect(
+        resources.lookupMaybe(PDFName.of("ExtGState"), PDFDict)?.entries().length,
+      ).toBeGreaterThan(0);
+
+      const stream = readDecodedPageStreams(loaded, page);
+      expect(stream).toContain("BT");
+      expect(stream).toContain("ET");
+      expect(stream).toContain("Tj");
+      expect(stream).toMatch(/\b(?:m|l|re)\b/);
+      expect(stream).not.toMatch(/\b(?:NaN|undefined|null)\b/);
+    }
   });
 });

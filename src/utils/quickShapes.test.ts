@@ -50,12 +50,36 @@ describe("boxFromCorners", () => {
     ]);
   });
 
-  it("clips a square to the page bounds", () => {
-    const ring = boxFromCorners({ x: 90, y: 10 }, { x: 190, y: 30 }, true, {
-      width: 100,
-      height: 100,
-    })!;
-    expect(ring[2]).toEqual({ x: 100, y: 20 });
+  it("clips a square to the page bounds in all four directions and corners", () => {
+    const page = { width: 100, height: 100 };
+    // Right edge clip
+    expect(boxFromCorners({ x: 90, y: 10 }, { x: 190, y: 30 }, true, page)![2]).toEqual({
+      x: 100,
+      y: 20,
+    });
+    // Left edge clip
+    expect(boxFromCorners({ x: 12, y: 20 }, { x: -30, y: 40 }, true, page)![2]).toEqual({
+      x: 0,
+      y: 32,
+    });
+    // Bottom edge clip
+    expect(boxFromCorners({ x: 20, y: 88 }, { x: 40, y: 140 }, true, page)![2]).toEqual({
+      x: 32,
+      y: 100,
+    });
+    // Top edge clip
+    expect(boxFromCorners({ x: 40, y: 15 }, { x: 70, y: -25 }, true, page)![2]).toEqual({
+      x: 55,
+      y: 0,
+    });
+    // Corner limited by tighter axis
+    expect(boxFromCorners({ x: 15, y: 8 }, { x: -20, y: -30 }, true, page)![2]).toEqual({
+      x: 7,
+      y: 0,
+    });
+    // Dragging outward from a page edge leaves zero room and returns null
+    expect(boxFromCorners({ x: 100, y: 50 }, { x: 110, y: 60 }, true, page)).toBeNull();
+    expect(boxFromCorners({ x: 0, y: 50 }, { x: -10, y: 60 }, true, page)).toBeNull();
   });
 });
 
@@ -68,19 +92,37 @@ describe("box ring helpers", () => {
     expect(isAxisAlignedBoxRing([{ x: NaN, y: 0 }, box[1]!, box[2]!, box[3]!])).toBe(false);
   });
 
-  it("moves one corner dragging its neighbours and keeping the opposite fixed", () => {
-    expect(moveBoxVertex(box, 2, { x: 14, y: 9 })).toEqual([
-      { x: 0, y: 0 },
-      { x: 14, y: 0 },
-      { x: 14, y: 9 },
-      { x: 0, y: 9 },
-    ]);
+  it("moves each of the four corners while keeping the opposite corner fixed, and guards invalid inputs", () => {
     expect(moveBoxVertex(box, 0, { x: -2, y: -1 })).toEqual([
       { x: -2, y: -1 },
       { x: 10, y: -1 },
       { x: 10, y: 6 },
       { x: -2, y: 6 },
     ]);
+    expect(moveBoxVertex(box, 1, { x: 12, y: 2 })).toEqual([
+      { x: 0, y: 2 },
+      { x: 12, y: 2 },
+      { x: 12, y: 6 },
+      { x: 0, y: 6 },
+    ]);
+    expect(moveBoxVertex(box, 2, { x: 14, y: 9 })).toEqual([
+      { x: 0, y: 0 },
+      { x: 14, y: 0 },
+      { x: 14, y: 9 },
+      { x: 0, y: 9 },
+    ]);
+    expect(moveBoxVertex(box, 3, { x: 3, y: 11 })).toEqual([
+      { x: 3, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 11 },
+      { x: 3, y: 11 },
+    ]);
+    expect(moveBoxVertex(box, -1, { x: 99, y: 99 })).toEqual(box);
+    expect(moveBoxVertex(box, 4, { x: 99, y: 99 })).toEqual(box);
+    const triangle = box.slice(0, 3);
+    const untouched = moveBoxVertex(triangle, 1, { x: 99, y: 99 });
+    expect(untouched).toEqual(triangle);
+    expect(untouched).not.toBe(triangle);
   });
 
   it("dispatches vertex edits by measurement type", () => {
@@ -200,11 +242,16 @@ describe("ellipse results", () => {
     }
   });
 
-  it("measures a flat ellipse as about twice its length and a point as nothing", () => {
-    const flat = ellipseResultsMm(radii(50, 0), unitCalibration);
-    expect(flat.areaMm2).toBe(0);
-    expect(flat.perimeterMm).toBeCloseTo((14 / 11) * Math.PI * 50, 10);
-    expect(Math.abs(flat.perimeterMm - 200) / 200).toBeLessThan(4.1e-4);
+  it("measures flat horizontal and vertical ellipses as about twice their length and a point as nothing", () => {
+    const flatHorizontal = ellipseResultsMm(radii(50, 0), unitCalibration);
+    expect(flatHorizontal.areaMm2).toBe(0);
+    expect(flatHorizontal.perimeterMm).toBeCloseTo((14 / 11) * Math.PI * 50, 10);
+    expect(Math.abs(flatHorizontal.perimeterMm - 200) / 200).toBeLessThan(4.1e-4);
+
+    const flatVertical = ellipseResultsMm(radii(0, 50), unitCalibration);
+    expect(flatVertical.areaMm2).toBe(0);
+    expect(flatVertical.perimeterMm).toBeCloseTo((14 / 11) * Math.PI * 50, 10);
+
     expect(ellipseResultsMm(radii(0, 0), unitCalibration)).toEqual({ perimeterMm: 0, areaMm2: 0 });
   });
 
@@ -225,14 +272,18 @@ describe("cloud geometry", () => {
 
   function isOutward(points: Point[]): boolean {
     const centroid = { x: 50, y: 50 };
-    return cloudArcs(points).every((arc) => {
-      const mid = { x: (arc.start.x + arc.end.x) / 2, y: (arc.start.y + arc.end.y) / 2 };
-      // The arc centre lies inwards of the chord, so it is closer to the centroid than the chord.
-      return (
-        Math.hypot(arc.center.x - centroid.x, arc.center.y - centroid.y) <
-        Math.hypot(mid.x - centroid.x, mid.y - centroid.y) + 1e-9
-      );
-    });
+    const arcs = cloudArcs(points);
+    return (
+      arcs.length > 0 &&
+      arcs.every((arc) => {
+        const mid = { x: (arc.start.x + arc.end.x) / 2, y: (arc.start.y + arc.end.y) / 2 };
+        // The arc centre lies inwards of the chord, so it is closer to the centroid than the chord.
+        return (
+          Math.hypot(arc.center.x - centroid.x, arc.center.y - centroid.y) <
+          Math.hypot(mid.x - centroid.x, mid.y - centroid.y) + 1e-9
+        );
+      })
+    );
   }
 
   it("bulges outwards for clockwise and counter-clockwise rings", () => {
@@ -292,6 +343,9 @@ describe("cloud geometry", () => {
   );
 
   it("keeps scallops at the arc budget and simplifies above it", () => {
+    // `ccw` has side 100 and clamps targetChord to CLOUD_CHORD_MAX = 24.
+    // Scaling by 245.76 gives side 24,576 = 1,024 * 24 (4 * 1,024 = 4,096 = CLOUD_ARCS_MAX);
+    // scaling by 245.88 gives side 24,588 = 1,024.5 * 24 -> rounds to 1,025 per edge (4,100 > 4,096).
     const atLimit = ccw.map((point) => ({ x: point.x * 245.76, y: point.y * 245.76 }));
     const aboveLimit = ccw.map((point) => ({ x: point.x * 245.88, y: point.y * 245.88 }));
     expect(cloudArcs(atLimit)).toHaveLength(4096);
@@ -307,11 +361,17 @@ describe("cloud geometry", () => {
     );
   });
 
-  it("is deterministic", () => {
-    expect(cloudArcs([...ccw])).toEqual(cloudArcs([...ccw]));
-    expect(measurementOutlinePoints("cloud", [...ccw])).toEqual(
-      measurementOutlinePoints("cloud", [...ccw]),
-    );
+  it("caches cloud arcs per point-array reference and computes deterministically across copies", () => {
+    expect(cloudArcs(ccw)).toBe(cloudArcs(ccw));
+    const firstCopy = cloudArcs([...ccw]);
+    const secondCopy = cloudArcs([...ccw]);
+    expect(firstCopy).toEqual(secondCopy);
+    expect(firstCopy).not.toBe(secondCopy);
+
+    const outlineA = measurementOutlinePoints("cloud", [...ccw]);
+    const outlineB = measurementOutlinePoints("cloud", [...ccw]);
+    expect(outlineA).toEqual(outlineB);
+    expect(outlineA).not.toBe(outlineB);
   });
 
   it("keeps the outline inside the expanded bounds", () => {

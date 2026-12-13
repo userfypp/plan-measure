@@ -2,12 +2,14 @@ import { PDFDocument, PDFName, PDFNumber, PDFPage, degrees } from "pdf-lib";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { afterEach, describe, expect, it, vi, type MockInstance } from "vitest";
-import type { CurrentSession, Point } from "../../types/domain";
+import type { CurrentSession, Measurement, Point } from "../../types/domain";
+import { measurementOutlinePoints } from "../../utils/quickShapesOutline";
+import { CANVAS_VISUAL_METRICS } from "../viewer/canvasVisualRoles";
 import { createAnnotatedPdf } from "./annotatedPdf";
 
 const CROP = { x: 50, y: 40, width: 200, height: 120 };
 
-function session(points: [Point, Point]): CurrentSession {
+function sessionWith(measurements: Measurement[], showLabels = true): CurrentSession {
   return {
     schemaVersion: 20,
     pdf: { name: "plan.pdf", size: 10, lastModified: 1 },
@@ -28,25 +30,15 @@ function session(points: [Point, Point]): CurrentSession {
         ],
         activeCalibrationId: "scale",
         nextCalibrationNumber: 2,
-        measurements: [
-          {
-            id: "line",
-            name: "Line 1",
-            type: "line",
-            calibrationId: "scale",
-            classificationValueIds: [],
-            visible: true,
-            points,
-          },
-        ],
+        measurements,
         nextMeasurementNumber: {
           line: 2,
           polyline: 1,
-          polygon: 1,
+          polygon: 2,
           rectangle: 1,
-          ellipse: 1,
-          cloud: 1,
-          count: 1,
+          ellipse: 2,
+          cloud: 2,
+          count: 2,
         },
       },
     },
@@ -54,7 +46,7 @@ function session(points: [Point, Point]): CurrentSession {
     settings: {
       displayUnit: "m",
       areaDisplay: "auto",
-      showLabels: true,
+      showLabels,
       showMeasurements: true,
       showCalibration: false,
       labelClassificationDimensionId: null,
@@ -67,6 +59,20 @@ function session(points: [Point, Point]): CurrentSession {
     classificationCatalog: { dimensions: [] },
     classificationRates: [],
   };
+}
+
+function session(points: [Point, Point]): CurrentSession {
+  return sessionWith([
+    {
+      id: "line",
+      name: "Line 1",
+      type: "line",
+      calibrationId: "scale",
+      classificationValueIds: [],
+      visible: true,
+      points,
+    },
+  ]);
 }
 
 async function realDocument(edit: (page: PDFPage) => void): Promise<PDFDocumentProxy> {
@@ -102,9 +108,17 @@ function drawnLabel(drawText: MockInstance<PDFPage["drawText"]>) {
   };
 }
 
-function expectPoint(actual: Point, expected: Point) {
-  expect(actual.x).toBeCloseTo(expected.x, 9);
-  expect(actual.y).toBeCloseTo(expected.y, 9);
+function expectPoint(actual: Point, expected: Point, digits = 9) {
+  expect(actual.x).toBeCloseTo(expected.x, digits);
+  expect(actual.y).toBeCloseTo(expected.y, digits);
+}
+
+/** Parses `M x -y L x -y ... Z` back into PDF user-space points (`pdf-lib` flips SVG Y). */
+function parseSvgRingPoints(path: string): Point[] {
+  return Array.from(path.matchAll(/[ML]\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/g), (match) => ({
+    x: Number(match[1]),
+    y: -Number(match[2]),
+  }));
 }
 
 describe("annotated PDF export through real PDF.js viewports", () => {
@@ -164,4 +178,122 @@ describe("annotated PDF export through real PDF.js viewports", () => {
     expect(line.thickness).toBeCloseTo(0.75, 9);
     expect(drawnLabel(drawText).size).toBeCloseTo(6, 9);
   });
+
+  const rotations: Array<[number, (p: Point) => Point]> = [
+    [0, (p) => ({ x: CROP.x + p.x, y: CROP.y + CROP.height - p.y })],
+    [90, (p) => ({ x: CROP.x + p.y, y: CROP.y + p.x })],
+    [180, (p) => ({ x: CROP.x + CROP.width - p.x, y: CROP.y + p.y })],
+    [270, (p) => ({ x: CROP.x + CROP.width - p.y, y: CROP.y + CROP.height - p.x })],
+  ];
+
+  it.each(rotations)(
+    "emits exact PDF user-space coordinates for count, polygon, ellipse, and cloud at rotation %i°",
+    async (rotation, toPdf) => {
+      const countPoints: Point[] = [
+        { x: 15, y: 25 },
+        { x: 95, y: 45 },
+      ];
+      const polygonPoints: Point[] = [
+        { x: 20, y: 15 },
+        { x: 80, y: 15 },
+        { x: 50, y: 65 },
+      ];
+      const boxPoints: Point[] = [
+        { x: 30, y: 30 },
+        { x: 90, y: 30 },
+        { x: 90, y: 80 },
+        { x: 30, y: 80 },
+      ];
+      const currentSession = sessionWith(
+        [
+          {
+            id: "cnt",
+            name: "Count 1",
+            type: "count",
+            calibrationId: null,
+            classificationValueIds: [],
+            visible: true,
+            points: countPoints,
+          },
+          {
+            id: "poly",
+            name: "Poly 1",
+            type: "polygon",
+            calibrationId: "scale",
+            classificationValueIds: [],
+            visible: true,
+            points: polygonPoints,
+          },
+          {
+            id: "ell",
+            name: "Ellipse 1",
+            type: "ellipse",
+            calibrationId: "scale",
+            classificationValueIds: [],
+            visible: true,
+            points: boxPoints,
+          },
+          {
+            id: "cld",
+            name: "Cloud 1",
+            type: "cloud",
+            calibrationId: "scale",
+            classificationValueIds: [],
+            visible: true,
+            points: boxPoints,
+          },
+        ],
+        false,
+      );
+
+      const source = await realDocument((page) => {
+        page.setCropBox(CROP.x, CROP.y, CROP.width, CROP.height);
+        page.setRotation(degrees(rotation));
+      });
+      const drawCircle = vi.spyOn(PDFPage.prototype, "drawCircle");
+      const drawLine = vi.spyOn(PDFPage.prototype, "drawLine");
+      const drawSvgPath = vi.spyOn(PDFPage.prototype, "drawSvgPath");
+
+      await createAnnotatedPdf(currentSession, source);
+
+      // Count markers: exact center and radius.
+      expect(drawCircle).toHaveBeenCalledTimes(countPoints.length);
+      countPoints.forEach((pt, idx) => {
+        const call = drawCircle.mock.calls[idx]![0]!;
+        expectPoint({ x: call.x!, y: call.y! }, toPdf(pt));
+        expect(call.size).toBeCloseTo(CANVAS_VISUAL_METRICS.countMarkerRadiusScreenPx, 9);
+      });
+
+      // Polygon edges: exact segment endpoints.
+      expect(drawLine).toHaveBeenCalledTimes(polygonPoints.length);
+      polygonPoints.forEach((pt, idx) => {
+        const nextPt = polygonPoints[(idx + 1) % polygonPoints.length]!;
+        const call = drawLine.mock.calls[idx]![0];
+        expectPoint(call.start, toPdf(pt));
+        expectPoint(call.end, toPdf(nextPt));
+      });
+
+      // Three SVG paths emitted in order: polygon fill, ellipse (with border), cloud (with border).
+      expect(drawSvgPath).toHaveBeenCalledTimes(3);
+      const polyVertices = parseSvgRingPoints(drawSvgPath.mock.calls[0]![0]);
+      expect(polyVertices).toHaveLength(polygonPoints.length);
+      polygonPoints.forEach((pt, idx) => {
+        expectPoint(polyVertices[idx]!, toPdf(pt));
+      });
+
+      const expectedEllipse = measurementOutlinePoints("ellipse", boxPoints, 0.01).map(toPdf);
+      const actualEllipse = parseSvgRingPoints(drawSvgPath.mock.calls[1]![0]);
+      expect(actualEllipse).toHaveLength(expectedEllipse.length);
+      expectedEllipse.forEach((expectedPt, idx) => {
+        expectPoint(actualEllipse[idx]!, expectedPt, 6);
+      });
+
+      const expectedCloud = measurementOutlinePoints("cloud", boxPoints, 0.01).map(toPdf);
+      const actualCloud = parseSvgRingPoints(drawSvgPath.mock.calls[2]![0]);
+      expect(actualCloud).toHaveLength(expectedCloud.length);
+      expectedCloud.forEach((expectedPt, idx) => {
+        expectPoint(actualCloud[idx]!, expectedPt, 6);
+      });
+    },
+  );
 });

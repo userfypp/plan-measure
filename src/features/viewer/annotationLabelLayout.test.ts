@@ -368,4 +368,111 @@ describe("createLabelLayoutPlanner", () => {
     );
     expectSamePlan(after, planLabelLayout(nextInput), []);
   });
+
+  it("places non-overlapping finite in-bounds labels for all 7 measurement types", () => {
+    const makeMeasurement = (id: string, type: Measurement["type"], points: Point[]): Measurement =>
+      ({
+        id,
+        name: id,
+        type,
+        points,
+        visible: true,
+        classificationValueIds: [],
+      }) as unknown as Measurement;
+
+    const measurements: Measurement[] = [
+      makeMeasurement("m-line", "line", [
+        { x: 100, y: 100 },
+        { x: 300, y: 100 },
+      ]),
+      makeMeasurement("m-polyline", "polyline", [
+        { x: 100, y: 200 },
+        { x: 250, y: 200 },
+        { x: 250, y: 280 },
+      ]),
+      makeMeasurement("m-polygon", "polygon", [
+        { x: 400, y: 100 },
+        { x: 560, y: 100 },
+        { x: 560, y: 220 },
+      ]),
+      makeMeasurement("m-rectangle", "rectangle", [
+        { x: 100, y: 340 },
+        { x: 280, y: 340 },
+        { x: 280, y: 460 },
+        { x: 100, y: 460 },
+      ]),
+      makeMeasurement("m-ellipse", "ellipse", [
+        { x: 400, y: 340 },
+        { x: 580, y: 340 },
+        { x: 580, y: 460 },
+        { x: 400, y: 460 },
+      ]),
+      makeMeasurement("m-cloud", "cloud", [
+        { x: 100, y: 540 },
+        { x: 300, y: 540 },
+        { x: 300, y: 680 },
+        { x: 100, y: 680 },
+      ]),
+      makeMeasurement("m-count", "count", [{ x: 480, y: 600 }]),
+    ];
+
+    const labelData = new Map<string, MeasurementLabelData>(
+      measurements.map((item) => {
+        const xs = item.points.map((pt) => pt.x);
+        const ys = item.points.map((pt) => pt.y);
+        return [
+          item.id,
+          {
+            anchor: {
+              x: xs.reduce((sum, x) => sum + x, 0) / xs.length,
+              y: ys.reduce((sum, y) => sum + y, 0) / ys.length,
+            },
+            minX: Math.min(...xs),
+            maxX: Math.max(...xs),
+            minY: Math.min(...ys),
+            maxY: Math.max(...ys),
+            text: `${item.type} 10.0`,
+          },
+        ];
+      }),
+    );
+
+    const result = planLabelLayout({
+      bounds: BOUNDS,
+      calibrationReferenceEdit: null,
+      page: { measurements, calibrations: [] } as unknown as PageState,
+      labelData,
+      showCalibration: false,
+      showMeasurementLabels: true,
+      zoom: 1,
+    });
+
+    const rects = measurements.map((item) => {
+      const key = `measurement:${item.id}`;
+      const placement = result.placements.get(key);
+      const rect = result.occupiedRects.get(key);
+      expect(placement).toBeDefined();
+      expect(rect).toBeDefined();
+      expect(Number.isFinite(placement!.x)).toBe(true);
+      expect(Number.isFinite(placement!.y)).toBe(true);
+      expect(rect!.x).toBeGreaterThanOrEqual(0);
+      expect(rect!.y).toBeGreaterThanOrEqual(0);
+      expect(rect!.x + rect!.width).toBeLessThanOrEqual(BOUNDS.width);
+      expect(rect!.y + rect!.height).toBeLessThanOrEqual(BOUNDS.height);
+      return rect!;
+    });
+
+    for (let i = 0; i < rects.length; i += 1) {
+      for (let j = i + 1; j < rects.length; j += 1) {
+        const a = rects[i]!;
+        const b = rects[j]!;
+        const overlaps =
+          a.x < b.x + b.width &&
+          a.x + a.width > b.x &&
+          a.y < b.y + b.height &&
+          a.y + a.height > b.y;
+        expect(overlaps).toBe(false);
+      }
+    }
+  });
 });
