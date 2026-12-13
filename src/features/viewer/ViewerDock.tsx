@@ -21,7 +21,11 @@ import { scaleDisplayMetadata } from "./scaleDisplay";
 import { startPlanCompare } from "../planCompare/planCompareStore";
 import { setAppPreference, useAppPreferences } from "../../utils/appPreferences";
 import type { ActionId } from "../../utils/shortcuts/bindings";
-import { isBlockingOverlayOpen, useShortcutHandlers } from "../../utils/shortcuts/dispatcher";
+import {
+  isBlockingOverlayOpen,
+  preventShortcutDefault,
+  useShortcutHandlers,
+} from "../../utils/shortcuts/dispatcher";
 import { useShortcutAria, useShortcutLabel } from "../../utils/shortcuts/store";
 import styles from "./ViewerDock.module.css";
 
@@ -247,7 +251,7 @@ export function ViewerDock({
     if (isBlockingOverlayOpen()) return false;
     if (action === "page.panel") {
       if (!onTogglePages) return false;
-      event.preventDefault();
+      preventShortcutDefault(event);
       if (!pagesOpen) onPreparePages?.();
       onTogglePages();
       return true;
@@ -263,7 +267,7 @@ export function ViewerDock({
     ) {
       return false;
     }
-    event.preventDefault();
+    preventShortcutDefault(event);
     navigation.onPageChange(target);
     return true;
   });

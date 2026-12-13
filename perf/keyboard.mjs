@@ -207,9 +207,23 @@ async function runEngine(name) {
     const canvas = viewer.locator(".konvajs-content canvas").last();
     await canvas.hover();
     const bounds = await canvas.boundingBox();
+    await page.evaluate(() => {
+      window.viewerKeys = [];
+      window.addEventListener("keydown", (event) =>
+        window.viewerKeys.push([event.key, event.defaultPrevented]),
+      );
+    });
     for (const [key, cursor] of [
       ["h", "grab"],
       ["l", "crosshair"],
+      ["m", "crosshair"],
+      ["p", "crosshair"],
+      ["r", "crosshair"],
+      ["i", "crosshair"],
+      ["k", "crosshair"],
+      ["c", "crosshair"],
+      ["o", "crosshair"],
+      ["s", "crosshair"],
       ["v", "default"],
     ]) {
       await page.keyboard.press(key);
@@ -223,6 +237,26 @@ async function runEngine(name) {
       );
       assert((await viewer.locator("[data-cursor]").count()) === 0, name + ": duplicate cursor");
     }
+
+    await page.keyboard.press("t");
+    const search = page.getByRole("searchbox", { name: "Search labels" });
+    await search.waitFor();
+    assert((await search.inputValue()) === "", name + ": Pages shortcut entered the search field");
+    const keys = await page.evaluate(() => window.viewerKeys);
+    assert(
+      keys.map(([key]) => key).join("") === "hlmprikcosvt",
+      name + ": missing viewer shortcuts",
+    );
+    const macWebKit = await page.evaluate(
+      () =>
+        window.navigator.vendor === "Apple Computer, Inc." &&
+        window.navigator.userAgent.includes("Macintosh"),
+    );
+    assert(
+      keys.every(([, prevented]) => prevented !== macWebKit),
+      name + ": unexpected key cancellation " + JSON.stringify(keys),
+    );
+    await page.keyboard.press("Escape");
 
     // After a press on a toolbar button, Tab moves on from that button.
     const firstButton = page.locator("[data-tab-navigation-root] button:not([disabled])").first();

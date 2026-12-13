@@ -1,4 +1,8 @@
-import { isBlockingOverlayOpen, useShortcutHandlers } from "../utils/shortcuts/dispatcher";
+import {
+  isBlockingOverlayOpen,
+  preventShortcutDefault,
+  useShortcutHandlers,
+} from "../utils/shortcuts/dispatcher";
 import { useWorkspaceDrawerPresentation } from "./WorkspaceDrawerContext";
 
 interface CalibrateShortcutProps {
@@ -24,7 +28,7 @@ export function CalibrateShortcut({ disabled, onAddScale }: CalibrateShortcutPro
       return false;
     }
     if (!workspace.requestPrecisionAuthoring(() => onAddScale("uniform"))) return false;
-    event.preventDefault();
+    preventShortcutDefault(event);
     return true;
   });
   return null;

@@ -65,13 +65,16 @@ import { pdfRenderErrorMessage } from "../../services/pdf";
 import {
   getDrawingKeyboardAction,
   getFixedViewerKeyboardAction,
-  hasKeyboardShortcutModifier,
   shouldIgnoreGlobalKeyboardShortcut,
   shouldIgnoreViewerKeyboardShortcut,
   type ViewerKeyboardAction,
 } from "../../utils/keyboard";
 import type { ActionId } from "../../utils/shortcuts/bindings";
-import { isBlockingOverlayOpen, useShortcutHandlers } from "../../utils/shortcuts/dispatcher";
+import {
+  isBlockingOverlayOpen,
+  preventShortcutDefault,
+  useShortcutHandlers,
+} from "../../utils/shortcuts/dispatcher";
 import { boxFromCorners } from "../../utils/quickShapesCore";
 import { buildDraftPreviewPoints } from "./draftPreview";
 import { drawMeasurementOutlineScene } from "./annotationKonva";
@@ -1582,15 +1585,7 @@ export function PdfViewer({
     const keyboardAction = viewerKeyboardActionFor(action);
     if (!keyboardAction || isBlockingOverlayOpen()) return false;
     if (viewerRef.current === event.target && !isPresentedTarget) return false;
-    // WebKit on macOS hides NSCursor after a handled keydown (WebViewImpl::doneWithKeyEvent).
-    // Plain tool letters have no default action on the non-editable viewer surface.
-    const nativeToolLetter =
-      typeof keyboardAction === "object" &&
-      !hasKeyboardShortcutModifier(event) &&
-      /^[a-z]$/i.test(event.key) &&
-      navigator.vendor === "Apple Computer, Inc." &&
-      navigator.userAgent.includes("Macintosh");
-    if (!nativeToolLetter) event.preventDefault();
+    preventShortcutDefault(event);
     if (typeof keyboardAction === "object" && keyboardAction.tool === activeToolRef.current) {
       return true;
     }
