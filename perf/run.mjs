@@ -21,7 +21,7 @@ import {
 import { checkStartup, median, compareResults, fpsWarnings } from "./budgets.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const repo = process.env.PLANISPAN_REPO || path.dirname(root);
+const repo = process.env.PLAN_MEASURE_REPO || path.dirname(root);
 const update = process.argv.includes("--update-baseline");
 const strict = process.argv.includes("--strict");
 const recordPageBrowserBaseline = process.argv.includes("--record-page-browser-baseline");

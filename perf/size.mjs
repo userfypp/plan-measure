@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { SIZE_APPROVAL_LABEL, evaluateSize, percent } from "./budgets.mjs";
 
 const repo =
-  process.env.PLANISPAN_REPO || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  process.env.PLAN_MEASURE_REPO || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export function measureSize(dist) {
   const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
   const entries = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((match) => match[1]);

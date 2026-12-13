@@ -148,7 +148,8 @@ npm run perf:e2e
 The only additional dependencies are in `perf/package.json` and its lockfile; no
 production dependencies are added to the project package. Requires Node 24. By
 default it starts its own preview on port 4183 and shuts it down when it
-finishes. `PLANISPAN_REPO` allows measuring another already-built checkout;
+finishes. `PLAN_MEASURE_REPO` allows measuring another already-built checkout;
+the environment variable keeps its original name for tooling compatibility.
 `PERF_PORT` changes the port. `PERF_URL` allows an existing preview, whose update
 is the responsibility of whoever runs the test.
 
