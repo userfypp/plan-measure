@@ -29,17 +29,34 @@ describe("application state reducer", () => {
     expect(appReducer(cleared, { type: "DISMISS_ERROR", id: 0 }).errorNotifications).toEqual([]);
   });
 
-  it("keeps X/Y orientation errors visible until dismissed", () => {
-    for (const message of [
-      "X reference must be primarily horizontal (|dx| > |dy|).",
-      "Y reference must be primarily vertical (|dy| > |dx|).",
-    ]) {
-      const state = appReducer(initialAppState, { type: "SET_ERROR", message });
-
-      expect(state.error).toBe(message);
-
-      const dismissed = appReducer(state, { type: "SET_ERROR", message: null });
-      expect(dismissed.error).toBeNull();
+  it("clears error when dismissing the latest notification and ignores unknown IDs", () => {
+    let state = initialAppState;
+    for (const message of ["First", "Second"]) {
+      state = appReducer(state, { type: "SET_ERROR", message });
     }
+    expect(state.error).toBe("Second");
+
+    const unknown = appReducer(state, { type: "DISMISS_ERROR", id: 999 });
+    expect(unknown).toEqual(state);
+
+    const dismissedLast = appReducer(state, { type: "DISMISS_ERROR", id: 1 });
+    expect(dismissedLast.error).toBeNull();
+    expect(dismissedLast.errorNotifications).toEqual([{ id: 0, message: "First" }]);
+
+    const dismissedFirst = appReducer(dismissedLast, { type: "DISMISS_ERROR", id: 0 });
+    expect(dismissedFirst.error).toBeNull();
+    expect(dismissedFirst.errorNotifications).toEqual([]);
+  });
+
+  it("assigns monotonic notification IDs across repeated SET_ERROR calls without dropping queued entries", () => {
+    let state = initialAppState;
+    for (let i = 0; i < 20; i += 1) {
+      state = appReducer(state, { type: "SET_ERROR", message: `Error ${i}` });
+    }
+    expect(state.nextNotificationId).toBe(20);
+    expect(state.errorNotifications).toHaveLength(20);
+    expect(state.error).toBe("Error 19");
+    expect(state.errorNotifications[0]).toEqual({ id: 0, message: "Error 0" });
+    expect(state.errorNotifications[19]).toEqual({ id: 19, message: "Error 19" });
   });
 });

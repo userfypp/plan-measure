@@ -111,4 +111,76 @@ describe("overlay state", () => {
       descriptor: { type: "replacePdf", payload: { pdfId: "pdf-1" } },
     });
   });
+
+  it("handles every request, close, replace, and CLOSE_ALL_OVERLAYS transition", () => {
+    const dialog1 = overlayReducer(initialOverlayState, {
+      type: "REQUEST_REPLACE_PDF",
+      payload: { pdfId: "pdf-1", fileName: "one.pdf" },
+    });
+    const dialog2 = overlayReducer(dialog1, {
+      type: "REQUEST_REPLACE_PDF",
+      payload: { pdfId: "pdf-2", fileName: "two.pdf" },
+    });
+    expect(dialog2.active).toEqual({
+      kind: "dialog",
+      descriptor: { type: "replacePdf", payload: { pdfId: "pdf-2", fileName: "two.pdf" } },
+    });
+
+    // Confirmation requests are ignored while a dialog is active.
+    const recalibratePayload = {
+      pageNumber: 1,
+      calibrationId: "c1",
+      calibrationName: "Scale 1",
+      measurementCount: 2,
+    };
+    const deleteClassPayload = { target: "dimension" as const, dimensionId: "d1", name: "Trade" };
+    expect(
+      overlayReducer(dialog2, { type: "REQUEST_RECALIBRATION", payload: recalibratePayload }),
+    ).toBe(dialog2);
+    expect(
+      overlayReducer(dialog2, {
+        type: "REQUEST_DELETE_CLASSIFICATION",
+        payload: deleteClassPayload,
+      }),
+    ).toBe(dialog2);
+    expect(overlayReducer(dialog2, { type: "CLOSE_CONFIRMATION" })).toBe(dialog2);
+
+    const recalibrating = overlayReducer(initialOverlayState, {
+      type: "REQUEST_RECALIBRATION",
+      payload: recalibratePayload,
+    });
+    expect(recalibrating.active).toEqual({
+      kind: "confirmation",
+      descriptor: { type: "recalibrateScale", payload: recalibratePayload },
+    });
+
+    // Mismatched CLOSE_CONFIRMATION leaves active confirmation intact; matching or omitted closes it.
+    const mismatched = overlayReducer(recalibrating, {
+      type: "CLOSE_CONFIRMATION",
+      confirmation: {
+        type: "recalibrateScale",
+        payload: { ...recalibratePayload, calibrationId: "other" },
+      },
+    });
+    expect(mismatched).toBe(recalibrating);
+    expect(
+      overlayReducer(recalibrating, {
+        type: "CLOSE_CONFIRMATION",
+        confirmation: { type: "recalibrateScale", payload: recalibratePayload },
+      }),
+    ).toEqual(initialOverlayState);
+
+    const deletingClassification = overlayReducer(recalibrating, {
+      type: "REQUEST_DELETE_CLASSIFICATION",
+      payload: deleteClassPayload,
+    });
+    expect(deletingClassification.active).toEqual({
+      kind: "confirmation",
+      descriptor: { type: "deleteClassification", payload: deleteClassPayload },
+    });
+    expect(overlayReducer(deletingClassification, { type: "CLOSE_ALL_OVERLAYS" })).toEqual(
+      initialOverlayState,
+    );
+    expect(overlayReducer(dialog2, { type: "CLOSE_ALL_OVERLAYS" })).toEqual(initialOverlayState);
+  });
 });
