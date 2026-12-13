@@ -84,7 +84,8 @@ try {
   await check("Legacy project import and new backup extension", async () => {
     // Exercise the real file input path, which browsers without a native file picker use.
     await page.evaluate(() => {
-      Object.defineProperty(window, "showOpenFilePicker", { configurable: true, value: undefined });
+      Reflect.deleteProperty(window, "showOpenFilePicker");
+      Reflect.deleteProperty(Object.getPrototypeOf(window), "showOpenFilePicker");
     });
     await page.getByRole("button", { name: /^Projects/ }).click();
     const [chooser] = await Promise.all([

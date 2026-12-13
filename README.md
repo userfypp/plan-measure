@@ -6,7 +6,7 @@ Free, private PDF plan measurement and quantity takeoff, in your browser or on d
 
 **[Open Planispan (Web App)](https://planispan.github.io/planispan/)** · **[Try Interactive Sample](https://planispan.github.io/planispan/?sample=1)** · **[Download for desktop](https://github.com/planispan/planispan/releases)**
 
-![Planispan showing the Orchard House floor plan, measured rooms, and quantities in Takeoff](assets/screenshots/plan-measure-overview.webp)
+![Planispan showing the Orchard House floor plan, measured rooms, and quantities in Takeoff](assets/screenshots/planispan-overview.webp)
 
 ## Why Planispan?
 
