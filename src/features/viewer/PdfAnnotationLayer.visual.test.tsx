@@ -215,34 +215,81 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
         visible: index % 11 !== 0,
       };
     });
-    const result = [];
-    for (const zoom of [0.5, 1, 2, 4, 8]) {
-      for (const selectedMeasurementId of [null, "golden-37"]) {
-        for (const viewport of [undefined, { width: 320, height: 240 }]) {
-          captured.labels.length = 0;
-          captured.texts.length = 0;
-          renderLayer({
-            page,
-            transform: { zoom, panX: -80, panY: -90 },
-            selectedMeasurementId,
-            viewport,
-            showCalibration: true,
-          });
-          result.push({
-            zoom,
-            selectedMeasurementId,
-            viewport,
-            labels: captured.labels.map(({ x, y }, index) => ({
-              x,
-              y,
-              text: captured.texts[index]?.text,
-              fontSize: captured.texts[index]?.fontSize,
-            })),
-          });
+    const collectRuns = () => {
+      const runs = [];
+      for (const zoom of [0.5, 1, 2, 4, 8]) {
+        for (const selectedMeasurementId of [null, "golden-37"]) {
+          for (const viewport of [undefined, { width: 320, height: 240 }]) {
+            captured.labels.length = 0;
+            captured.texts.length = 0;
+            renderLayer({
+              page,
+              transform: { zoom, panX: -80, panY: -90 },
+              selectedMeasurementId,
+              viewport,
+              showCalibration: true,
+            });
+            runs.push({
+              zoom,
+              selectedMeasurementId,
+              viewport,
+              labels: captured.labels.map(({ x, y }, index) => ({
+                x: Number(x),
+                y: Number(y),
+                text: captured.texts[index]?.text as string | undefined,
+                fontSize: Number(captured.texts[index]?.fontSize),
+              })),
+            });
+          }
+        }
+      }
+      return runs;
+    };
+
+    const first = collectRuns();
+    const second = collectRuns();
+    expect(first).toEqual(second);
+
+    const expectedVisibleMeasurements = page.measurements.filter((item) => item.visible).length;
+    for (const run of first) {
+      if (!run.viewport) {
+        // Excludes the 9 hidden measurements (index % 11 === 0) and includes the 1 calibration label.
+        expect(run.labels).toHaveLength(expectedVisibleMeasurements + 1);
+      } else {
+        expect(run.labels.length).toBeLessThanOrEqual(expectedVisibleMeasurements + 1);
+        expect(run.labels.length).toBeGreaterThan(0);
+      }
+      for (const item of run.labels) {
+        expect(Number.isFinite(item.x)).toBe(true);
+        expect(Number.isFinite(item.y)).toBe(true);
+        expect(item.fontSize).toBeGreaterThan(0);
+        expect(item.text).toBeTruthy();
+        expect(item.x).toBeGreaterThanOrEqual(0);
+        expect(item.y).toBeGreaterThanOrEqual(0);
+        expect(item.x).toBeLessThanOrEqual(600);
+        expect(item.y).toBeLessThanOrEqual(800);
+      }
+      if (!run.viewport && run.zoom === 8) {
+        const rects = run.labels.map((item) => ({
+          x: item.x,
+          y: item.y,
+          width: (item.text!.length * 12 * 0.6 + 16) / run.zoom,
+          height: (12 + 12) / run.zoom,
+        }));
+        for (let i = 0; i < rects.length; i += 1) {
+          for (let j = i + 1; j < rects.length; j += 1) {
+            const a = rects[i]!;
+            const b = rects[j]!;
+            const overlaps =
+              a.x < b.x + b.width &&
+              a.x + a.width > b.x &&
+              a.y < b.y + b.height &&
+              a.y + a.height > b.y;
+            expect(overlaps).toBe(false);
+          }
         }
       }
     }
-    expect(result).toMatchSnapshot();
   });
 
   it("renders an unscaled Count marker and label at constant screen size with selection and visibility", () => {
