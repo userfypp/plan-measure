@@ -251,7 +251,7 @@ export function ViewerDock({
     if (isBlockingOverlayOpen()) return false;
     if (action === "page.panel") {
       if (!onTogglePages) return false;
-      preventShortcutDefault(event);
+      event.preventDefault();
       if (!pagesOpen) onPreparePages?.();
       onTogglePages();
       return true;
