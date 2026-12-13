@@ -25,7 +25,11 @@ struct PickedFile {
 fn is_supported_launch_path(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
-        .map(|ext| ext.eq_ignore_ascii_case("planispan") || ext.eq_ignore_ascii_case("planmeasure") || ext.eq_ignore_ascii_case("pdf"))
+        .map(|ext| {
+            ext.eq_ignore_ascii_case("planispan")
+                || ext.eq_ignore_ascii_case("planmeasure")
+                || ext.eq_ignore_ascii_case("pdf")
+        })
         .unwrap_or(false)
 }
 
@@ -164,10 +168,7 @@ async fn pick_save_project_path(
 }
 
 #[tauri::command]
-fn read_allowed_file(
-    state: State<'_, DesktopFileState>,
-    path: String,
-) -> Result<Response, String> {
+fn read_allowed_file(state: State<'_, DesktopFileState>, path: String) -> Result<Response, String> {
     let allowed_path = ensure_allowed(&state, &path)?;
     let metadata =
         fs::metadata(&allowed_path).map_err(|err| format!("Could not inspect file: {err}"))?;
