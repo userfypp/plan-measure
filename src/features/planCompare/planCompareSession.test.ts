@@ -301,7 +301,7 @@ describe("plan compare session", () => {
 
   it("reuses the ready diff when the same page unmounts and remounts without changing", async () => {
     const page2 = currentPage(2);
-    const { session, renderGray, createDiff, diff, terminate } = setup(3);
+    const { session, renderGray, createDiff, diff, terminate, callbacks, image } = setup(3);
     session.setPalette(palette);
     session.setCurrentPage(page2);
     await session.open(pdfFile());
@@ -333,5 +333,14 @@ describe("plan compare session", () => {
     await flush();
     expect(renderGray).toHaveBeenCalledTimes(6);
     expect(createDiff).toHaveBeenCalledTimes(3);
+
+    // Completing a full two-click alignment after reloading updates offset and recomputes diff.
+    callbacks().onResult(image());
+    diff.mockClear();
+    session.beginAlign();
+    session.pickAlignPoint({ x: 2, y: 3 });
+    session.pickAlignPoint({ x: 7, y: 1 });
+    expect(session.getState()).toMatchObject({ align: "off", offset: { x: 5, y: -2 } });
+    expect(diff).toHaveBeenCalledTimes(1);
   });
 });

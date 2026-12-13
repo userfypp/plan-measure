@@ -235,6 +235,63 @@ describe("symbol count session", () => {
     expect(terminate).toHaveBeenCalled();
     expect(session.getState().phase).toBe("pick");
   });
+
+  it("returns false when committing without a registered handler", () => {
+    const { session, start, callbacks } = setup();
+    start();
+    callbacks().onResult({ matches: [match(20, 20, 1)] });
+
+    expect(session.commit()).toBe(false);
+    expect(session.getState().phase).toBe("review");
+    expect(session.getState().matches).toHaveLength(1);
+  });
+
+  it("transitions to error when createSearch throws synchronously", () => {
+    const session = createSymbolCountSession(() => {
+      throw new Error("worker creation blocked");
+    });
+    session.startSearch({
+      image: { data: new Uint8Array(4), width: 2, height: 2 },
+      scale: 1,
+      box: { x: 0, y: 0, width: 2, height: 2 },
+      existing: [],
+    });
+
+    expect(session.getState()).toMatchObject({
+      phase: "error",
+      message: "Finding similar symbols is not available here.",
+    });
+  });
+
+  it("updates orientations without re-searching while scanning", () => {
+    const { session, search, start } = setup();
+    start();
+    expect(search).toHaveBeenCalledTimes(1);
+
+    session.setOrientations(false);
+    expect(session.getState().orientations).toBe(false);
+    expect(session.getState().phase).toBe("scanning");
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores below-threshold and duplicate matches in hitMatch", () => {
+    const { session, start, callbacks } = setup();
+    start([{ x: 10, y: 10 }]);
+    callbacks().onResult({
+      matches: [
+        match(20, 20, 1), // duplicate of existing (10, 10) at scale=2
+        match(60, 20, 0.5), // below default preset threshold
+        match(120, 20, 0.95), // accepted at (60, 10)
+      ],
+    });
+
+    expect(matchStatus(session.getState(), 0)).toBe("duplicate");
+    expect(matchStatus(session.getState(), 1)).toBe("below");
+    expect(matchStatus(session.getState(), 2)).toBe("accepted");
+    expect(hitMatch(session.getState(), { x: 10, y: 10 }, 2)).toBeNull();
+    expect(hitMatch(session.getState(), { x: 30, y: 10 }, 2)).toBeNull();
+    expect(hitMatch(session.getState(), { x: 60, y: 10 }, 2)).toBe(2);
+  });
 });
 
 describe("symbol count defaults from Settings", () => {

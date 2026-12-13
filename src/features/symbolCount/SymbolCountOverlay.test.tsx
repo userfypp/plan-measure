@@ -5,14 +5,14 @@ import { createRoot, type Root } from "react-dom/client";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../app/themeState";
-import { WorkspaceProvider, useWorkspaceState } from "../../app/workspaceState";
+import { useWorkspaceState, WorkspaceProvider } from "../../app/workspaceState";
 import { stubMatchMedia } from "../../test/domTestUtils";
-import type { PageState } from "../../types/domain";
+import type { PageState, Tool } from "../../types/domain";
 import type { LoadedPageData } from "../viewer/pdfViewerRaster";
 import { SymbolCountBar } from "./SymbolCountBar";
 import { SYMBOL_COUNT_PAGE_PROBLEM, SymbolCountOverlay } from "./SymbolCountOverlay";
 import { stopSymbolCount, symbolCountSession } from "./symbolCountSession";
-import { getSymbolCount, startSymbolCount } from "./symbolCountStore";
+import { getSymbolCount, startSymbolCount, useSymbolCount } from "./symbolCountStore";
 import type { SymbolSearchCallbacks } from "./symbolSearch";
 
 const mocks = vi.hoisted(() => ({
@@ -68,20 +68,46 @@ const pageState: PageState = {
   },
 };
 
-function CountToolBootstrap() {
-  const { activeTool, chooseTool } = useWorkspaceState();
+function ToolController({
+  tool,
+  selectedId,
+  onReady,
+}: {
+  tool: Tool;
+  selectedId: string | null;
+  onReady?: (controls: { chooseTool: (next: Tool) => void }) => void;
+}) {
+  const { activeTool, selectedMeasurementId, chooseTool, selectMeasurement, clearSelection } =
+    useWorkspaceState();
   useLayoutEffect(() => {
-    if (activeTool !== "count") chooseTool("count");
-  }, [activeTool, chooseTool]);
+    if (activeTool !== tool) chooseTool(tool);
+  }, [activeTool, tool, chooseTool]);
+  useLayoutEffect(() => {
+    if (selectedMeasurementId !== selectedId) {
+      if (selectedId === null) clearSelection();
+      else selectMeasurement(selectedId);
+    }
+  }, [selectedMeasurementId, selectedId, selectMeasurement, clearSelection]);
+  useLayoutEffect(() => {
+    onReady?.({ chooseTool });
+  }, [onReady, chooseTool]);
   return null;
 }
 
-function mount() {
+function mount(
+  options: {
+    tool?: Tool;
+    page?: PageState;
+    selectedId?: string | null;
+    onReady?: (controls: { chooseTool: (next: Tool) => void }) => void;
+  } = {},
+) {
+  const { tool = "count", page = pageState, selectedId = null, onReady } = options;
   act(() => {
     root.render(
       <ThemeProvider>
         <WorkspaceProvider>
-          <CountToolBootstrap />
+          <ToolController tool={tool} selectedId={selectedId} onReady={onReady} />
           <SymbolCountBar />
           <div
             ref={(node) => {
@@ -90,7 +116,7 @@ function mount() {
           >
             <SymbolCountOverlay
               data={pageData}
-              page={pageState}
+              page={page}
               transform={{ panX: 0, panY: 0, zoom: 1 }}
               viewport={{ width: 200, height: 200 }}
               completePath={completePath}
@@ -330,5 +356,258 @@ describe("SymbolCountOverlay error recovery", () => {
     expect(getSymbolCount().active).toBe(true);
     expect(overlayPhase()).toBe("review");
     expect(symbolCountSession.getState().matches).toHaveLength(2);
+  });
+});
+
+describe("SymbolCountOverlay bounds, lifecycle, and review", () => {
+  it("clips a box dragged off the left and top edges to the page origin", async () => {
+    mocks.renderPageGray.mockResolvedValue({
+      data: new Uint8Array(40_000),
+      width: 200,
+      height: 200,
+    });
+
+    mount();
+    await dragBox(-30, -20, 40, 50);
+    expect(mocks.renderPageGray).toHaveBeenCalledTimes(1);
+    expect(overlayPhase()).toBe("scanning");
+    expect(workerSearch.mock.calls[0]?.[0]).toEqual({ x: 0, y: 0, width: 40, height: 50 });
+  });
+
+  it("aborts pending page render on Escape or unmount without calling startSearch", async () => {
+    function GatedSymbolCountOverlay() {
+      const { active } = useSymbolCount();
+      return active ? (
+        <SymbolCountOverlay
+          data={pageData}
+          page={pageState}
+          transform={{ panX: 0, panY: 0, zoom: 1 }}
+          viewport={{ width: 200, height: 200 }}
+          completePath={completePath}
+        />
+      ) : null;
+    }
+
+    function mountGated() {
+      act(() => {
+        root.render(
+          <ThemeProvider>
+            <WorkspaceProvider>
+              <ToolController tool="count" selectedId={null} />
+              <SymbolCountBar />
+              <div
+                ref={(node) => {
+                  if (node) host = node;
+                }}
+              >
+                <GatedSymbolCountOverlay />
+              </div>
+            </WorkspaceProvider>
+          </ThemeProvider>,
+        );
+      });
+      act(() => startSymbolCount());
+    }
+
+    let capturedSignal!: AbortSignal;
+    let resolveRender!: (image: { data: Uint8Array; width: number; height: number }) => void;
+    mocks.renderPageGray.mockImplementation((_page, _bounds, _scale, signal: AbortSignal) => {
+      capturedSignal = signal;
+      return new Promise((resolve) => {
+        resolveRender = resolve;
+      });
+    });
+
+    mountGated();
+    await dragBox(20, 20, 60, 60);
+    expect(capturedSignal.aborted).toBe(false);
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(capturedSignal.aborted).toBe(true);
+    expect(getSymbolCount().active).toBe(false);
+
+    await act(async () => {
+      resolveRender({ data: new Uint8Array(40_000), width: 200, height: 200 });
+      await Promise.resolve();
+    });
+    expect(mocks.createSymbolSearch).not.toHaveBeenCalled();
+
+    // Unmounting mid-render also aborts the pending render and resets session state.
+    mocks.renderPageGray.mockImplementation((_page, _bounds, _scale, signal: AbortSignal) => {
+      capturedSignal = signal;
+      return new Promise((resolve) => {
+        resolveRender = resolve;
+      });
+    });
+    mountGated();
+    await dragBox(20, 20, 60, 60);
+    act(() => root.unmount());
+    expect(capturedSignal.aborted).toBe(true);
+    expect(symbolCountSession.getState()).toMatchObject({ phase: "pick", matches: [] });
+    root = createRoot(container);
+  });
+
+  it("stops symbol count when tool or page changes and resets on unmount", async () => {
+    let controls!: { chooseTool: (next: Tool) => void };
+    mount({
+      onReady: (c) => {
+        controls = c;
+      },
+    });
+    expect(getSymbolCount().active).toBe(true);
+
+    act(() => controls.chooseTool("line"));
+    expect(getSymbolCount().active).toBe(false);
+
+    mount({ page: pageState });
+    expect(getSymbolCount().active).toBe(true);
+    act(() => {
+      root.render(
+        <ThemeProvider>
+          <WorkspaceProvider>
+            <ToolController tool="count" selectedId={null} />
+            <SymbolCountBar />
+            <div
+              ref={(node) => {
+                if (node) host = node;
+              }}
+            >
+              <SymbolCountOverlay
+                data={pageData}
+                page={{ ...pageState, pageNumber: 2 }}
+                transform={{ panX: 0, panY: 0, zoom: 1 }}
+                viewport={{ width: 200, height: 200 }}
+                completePath={completePath}
+              />
+            </div>
+          </WorkspaceProvider>
+        </ThemeProvider>,
+      );
+    });
+    expect(getSymbolCount().active).toBe(false);
+  });
+
+  it("toggles review match on click, ignores outside clicks, and cancels pick-phase drag on Escape", async () => {
+    mocks.renderPageGray.mockResolvedValue({
+      data: new Uint8Array(40_000),
+      width: 200,
+      height: 200,
+    });
+    mount();
+
+    // Escape during active drag in pick phase cancels only the drag.
+    act(() => {
+      host.dispatchEvent(pointerEvent("pointerdown", 20, 20));
+      window.dispatchEvent(pointerEvent("pointermove", 60, 60));
+    });
+    expect(container.querySelector("[data-symbol-count-phase] div")).not.toBeNull();
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(container.querySelector("[data-symbol-count-phase] div")).toBeNull();
+    expect(getSymbolCount().active).toBe(true);
+
+    await dragBox(20, 20, 60, 60);
+    act(() => {
+      callbacks!.onResult({
+        matches: [{ x: 50, y: 50, width: 20, height: 20, score: 0.95 }],
+      });
+    });
+
+    const matchClick = new MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+      clientX: 50,
+      clientY: 50,
+    });
+    const matchStopSpy = vi.spyOn(matchClick, "stopPropagation");
+    act(() => host.dispatchEvent(matchClick));
+    expect(matchClick.defaultPrevented).toBe(true);
+    expect(matchStopSpy).toHaveBeenCalledOnce();
+    expect(symbolCountSession.getState().excluded.has(0)).toBe(true);
+
+    const outsideClick = new MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+      clientX: 190,
+      clientY: 190,
+    });
+    const outsideStopSpy = vi.spyOn(outsideClick, "stopPropagation");
+    act(() => host.dispatchEvent(outsideClick));
+    expect(outsideClick.defaultPrevented).toBe(false);
+    expect(outsideStopSpy).not.toHaveBeenCalled();
+    expect(symbolCountSession.getState().excluded.has(0)).toBe(true);
+  });
+
+  it("appends accepted points to a selected visible count measurement or creates a new count", async () => {
+    mocks.renderPageGray.mockResolvedValue({
+      data: new Uint8Array(40_000),
+      width: 200,
+      height: 200,
+    });
+    const pageWithCount: PageState = {
+      ...pageState,
+      measurements: [
+        {
+          id: "count-1",
+          name: "Doors",
+          type: "count",
+          calibrationId: null,
+          classificationValueIds: [],
+          visible: true,
+          points: [{ x: 10, y: 10 }],
+        },
+        {
+          id: "count-hidden",
+          name: "Hidden Doors",
+          type: "count",
+          calibrationId: null,
+          classificationValueIds: [],
+          visible: false,
+          points: [{ x: 15, y: 15 }],
+        },
+      ],
+    };
+
+    mount({ page: pageWithCount, selectedId: "count-1" });
+    await dragBox(20, 20, 60, 60);
+    act(() => {
+      callbacks!.onResult({
+        matches: [{ x: 120, y: 80, width: 20, height: 20, score: 0.95 }],
+      });
+    });
+    const addSelected = Array.from(container.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.startsWith("Add 1 item"),
+    )!;
+    act(() => addSelected.click());
+
+    expect(mocks.updateMeasurement).toHaveBeenCalledWith({
+      pageNumber: 1,
+      id: "count-1",
+      points: [
+        { x: 10, y: 10 },
+        { x: 120, y: 80 },
+      ],
+    });
+    expect(completePath).not.toHaveBeenCalled();
+
+    // Selecting a hidden count creates a new count instead of updating the hidden one.
+    mocks.updateMeasurement.mockClear();
+    mount({ page: pageWithCount, selectedId: "count-hidden" });
+    await dragBox(20, 20, 60, 60);
+    act(() => {
+      callbacks!.onResult({
+        matches: [{ x: 140, y: 90, width: 20, height: 20, score: 0.95 }],
+      });
+    });
+    const addNew = Array.from(container.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.startsWith("Add 1 item"),
+    )!;
+    act(() => addNew.click());
+
+    expect(completePath).toHaveBeenCalledWith("count", [{ x: 140, y: 90 }]);
+    expect(mocks.updateMeasurement).not.toHaveBeenCalled();
   });
 });
