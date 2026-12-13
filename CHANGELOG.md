@@ -4,6 +4,40 @@ All notable changes to Plan Measure are documented in this file.
 
 This changelog starts with v2.3.0. Earlier releases are documented in GitHub Releases.
 
+## [2.15.1](https://github.com/userfypp/plan-measure/compare/v2.15.0...v2.15.1) (2026-12-13)
+
+
+### Added
+
+* enable the wider sidebar by default ([#648](https://github.com/userfypp/plan-measure/issues/648)) ([01ee2ad](https://github.com/userfypp/plan-measure/commit/01ee2adcd9afe8caf3841dba65e12a4b458f194b))
+
+
+### Fixed
+
+* clarify inactive save status and storage-full errors ([#633](https://github.com/userfypp/plan-measure/issues/633)) ([6e560d4](https://github.com/userfypp/plan-measure/commit/6e560d414aeb7a12f5dc6297cb034c7ce0dc4253)), refs [#384](https://github.com/userfypp/plan-measure/issues/384)
+* guard NaN drag deltas and segment projection overflow, and cover viewer geometry ([#642](https://github.com/userfypp/plan-measure/issues/642)) ([c421df5](https://github.com/userfypp/plan-measure/commit/c421df560602f19f5c146899e7fc29c8073a2a6a)), refs [#389](https://github.com/userfypp/plan-measure/issues/389)
+* keep subtract area controls visible regardless of stylesheet order ([#645](https://github.com/userfypp/plan-measure/issues/645)) ([4a91870](https://github.com/userfypp/plan-measure/commit/4a918703e43294afa5eb9a7826e71340115ba321))
+* keep the native pointer visible during Space pan and Pages shortcuts in Safari ([#650](https://github.com/userfypp/plan-measure/issues/650)) ([57e1c02](https://github.com/userfypp/plan-measure/commit/57e1c028867a9fa760fe6a13e70acdc7e122df12))
+* make tooltips hoverable and clean up viewer shortcut policy ([#635](https://github.com/userfypp/plan-measure/issues/635)) ([f931870](https://github.com/userfypp/plan-measure/commit/f931870e78dfa0bd58b6d245d99a4fff87e1f2e2)), refs [#394](https://github.com/userfypp/plan-measure/issues/394)
+* preserve symbol count review on failed commit and cache compare page on remount ([#634](https://github.com/userfypp/plan-measure/issues/634)) ([7718dc2](https://github.com/userfypp/plan-measure/commit/7718dc2f8eb4310b169b4a9a80a2b64eb95b1e7e)), refs [#516](https://github.com/userfypp/plan-measure/issues/516) [#517](https://github.com/userfypp/plan-measure/issues/517)
+* preserve Textarea aria-invalid and Select labelledBy ([#631](https://github.com/userfypp/plan-measure/issues/631)) ([94cac21](https://github.com/userfypp/plan-measure/commit/94cac21831a2ec0eea67311dcd522a00caed06db)), refs [#395](https://github.com/userfypp/plan-measure/issues/395)
+* **release:** support refs footers in changelog parsing ([#652](https://github.com/userfypp/plan-measure/issues/652)) ([7ffe4ea](https://github.com/userfypp/plan-measure/commit/7ffe4ea47809af48e2c0e98a3b1f931ecb8f8442))
+* **release:** support refs footers in in-app release notes ([#654](https://github.com/userfypp/plan-measure/issues/654)) ([1842b95](https://github.com/userfypp/plan-measure/commit/1842b9522bd3f4dff54a883af663c3afc91bb2c1))
+* report overflow in CustomRatioDialog and omit sign on zero ScaleCheck ([#632](https://github.com/userfypp/plan-measure/issues/632)) ([191f56d](https://github.com/userfypp/plan-measure/commit/191f56d40a418635b08af0e6ef36461cba9156e2)), refs [#392](https://github.com/userfypp/plan-measure/issues/392)
+* synchronize software cursor on tool changes and overlays ([#636](https://github.com/userfypp/plan-measure/issues/636)) ([fe43ab1](https://github.com/userfypp/plan-measure/commit/fe43ab1659f4df56a64787ed41384fd3cbc245cf))
+* use the native pointer throughout the PDF viewer ([#647](https://github.com/userfypp/plan-measure/issues/647)) ([ccea18a](https://github.com/userfypp/plan-measure/commit/ccea18acf7a49392ada3927f7d012db980229222))
+* **viewer:** prevent Pages shortcut from typing into search ([#653](https://github.com/userfypp/plan-measure/issues/653)) ([80ec013](https://github.com/userfypp/plan-measure/commit/80ec013d4293ab8c6f76bfcec168087e91fabdc6))
+
+
+### Improved
+
+* respect saveData in idle preload and prefetch dialogs on intent ([#637](https://github.com/userfypp/plan-measure/issues/637)) ([a26aca3](https://github.com/userfypp/plan-measure/commit/a26aca3e463a8effd7d39b8d13c282fdc9e40298))
+
+
+### Documentation
+
+* **desktop:** document unsigned desktop installs and untested Windows/Linux builds ([#628](https://github.com/userfypp/plan-measure/issues/628)) ([059be91](https://github.com/userfypp/plan-measure/commit/059be91e93161f0d2f5ab5c261b61adf0a8cdb08))
+
 ## [2.15.0](https://github.com/userfypp/plan-measure/compare/v2.14.0...v2.15.0) (2026-12-12)
 
 
