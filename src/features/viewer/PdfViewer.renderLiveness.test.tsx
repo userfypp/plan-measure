@@ -485,7 +485,8 @@ describe("PdfViewer render liveness", () => {
   }
 
   function stageCursor(): string {
-    return stageContent().style.cursor;
+    expect(stageContent().style.cursor).toBe("");
+    return stageContent().closest<HTMLElement>("[data-dialog-focus-fallback]")!.style.cursor;
   }
 
   async function mountViewer(
@@ -1259,7 +1260,7 @@ describe("PdfViewer render liveness", () => {
     expect(stageCursor()).toBe("crosshair");
   });
 
-  it("keeps a Safari cursor visible through stationary shortcuts and Space drag", async () => {
+  it("uses native cursor styles in macOS WebKit across shortcuts, drag and focus loss", async () => {
     vi.spyOn(navigator, "vendor", "get").mockReturnValue("Apple Computer, Inc.");
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
       "Mozilla/5.0 (Macintosh) Safari/605.1.15",
@@ -1274,61 +1275,9 @@ describe("PdfViewer render liveness", () => {
     });
 
     const viewer = container.querySelector<HTMLElement>('[role="region"]');
-    const cursor = container.querySelector<HTMLElement>('[aria-hidden="true"][data-cursor]');
-    if (!viewer || !cursor) throw new Error("Safari viewer cursor was not mounted.");
-    const hitTest = vi.fn().mockReturnValue(viewer);
-    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: hitTest });
-    vi.spyOn(viewer, "matches").mockImplementation((selector) => selector === ":hover");
-    const move = (x: number, y: number, pointerType = "mouse") =>
-      viewer.dispatchEvent(
-        new PointerEvent("pointermove", {
-          bubbles: true,
-          pointerType,
-          clientX: x,
-          clientY: y,
-        }),
-      );
-
-    expect(viewer.style.cursor).toBe("none");
-    expect(stageCursor()).toBe("none");
-    expect(cursor.style.visibility).not.toBe("visible");
-    await act(async () => move(120, 150, "touch"));
-    expect(cursor.style.visibility).not.toBe("visible");
-    await act(async () => move(120, 150));
-    expect(cursor.style.visibility).toBe("visible");
-    expect(cursor.style.transform).toBe("translate3d(120px, 150px, 0px)");
-    await act(async () => move(125, 155, "pen"));
-    expect(cursor.style.visibility).toBe("visible");
-    expect(cursor.style.transform).toBe("translate3d(125px, 155px, 0px)");
-    await act(async () => move(120, 150));
-
-    // Controls use the native cursor even while a drawing tool remains active.
-    const help = container.querySelector<HTMLElement>("[data-keyboard-controls]")!;
-    const dismiss = help.querySelector<HTMLButtonElement>("button")!;
-    await act(async () =>
-      dismiss.dispatchEvent(
-        new PointerEvent("pointermove", {
-          bubbles: true,
-          pointerType: "mouse",
-          clientX: 120,
-          clientY: 150,
-        }),
-      ),
-    );
-    expect(cursor.style.visibility).toBe("hidden");
-    hitTest.mockReturnValue(dismiss);
-    await act(async () => document.dispatchEvent(new FocusEvent("focusin")));
-    expect(cursor.style.visibility).toBe("hidden");
-    hitTest.mockReturnValue(viewer);
-    await act(async () => move(120, 150));
-    expect(cursor.style.visibility).toBe("visible");
-    hitTest.mockReturnValue(dismiss);
-    await act(async () => document.dispatchEvent(new FocusEvent("focusin")));
-    expect(cursor.style.visibility).toBe("hidden");
-    hitTest.mockReturnValue(viewer);
-    await act(async () => document.dispatchEvent(new FocusEvent("focusin")));
-    expect(cursor.style.visibility).toBe("visible");
-
+    if (!viewer) throw new Error("Missing viewer");
+    expect(viewer.querySelector("[data-cursor]")).toBeNull();
+    expect(stageCursor()).toBe("default");
     viewer.focus();
     const key = (value: string, options: KeyboardEventInit = {}) =>
       viewer.dispatchEvent(
@@ -1339,24 +1288,16 @@ describe("PdfViewer render liveness", () => {
           ...options,
         }),
       );
-    await act(async () => key("l"));
-    expect(cursor.dataset.cursor).toBe("crosshair");
-    expect(cursor.style.visibility).toBe("visible");
-    await act(async () => key("s"));
-    await act(async () => key("o"));
-    expect(cursor.dataset.cursor).toBe("crosshair");
-    expect(cursor.style.transform).toBe("translate3d(120px, 150px, 0px)");
-
+    await act(async () => {
+      expect(key("l")).toBe(true);
+    });
+    expect(stageCursor()).toBe("crosshair");
     await act(async () => navigation?.onZoomIn());
-    expect(cursor.style.visibility).toBe("visible");
-    await act(async () => key("c", { metaKey: true }));
-    await act(async () => key("v", { metaKey: true }));
-    expect(cursor.dataset.cursor).toBe("crosshair");
-    expect(cursor.style.visibility).toBe("visible");
-
-    await act(async () => key(" "));
-    expect(cursor.dataset.cursor).toBe("grab");
-    expect(cursor.style.visibility).toBe("visible");
+    expect(stageCursor()).toBe("crosshair");
+    await act(async () => {
+      expect(key(" ")).toBe(false);
+    });
+    expect(stageCursor()).toBe("grab");
     const onMouseDown = konvaCapture.stages.at(-1)?.onMouseDown as
       ((event: unknown) => void) | undefined;
     const onMouseMove = konvaCapture.stages.at(-1)?.onMouseMove as
@@ -1368,41 +1309,14 @@ describe("PdfViewer render liveness", () => {
     });
     await act(async () => {
       onMouseDown(panEvent(120, 150));
-      move(140, 160);
       onMouseMove(panEvent(140, 160));
     });
     await act(async () => key(" ", { repeat: true }));
-    expect(cursor.dataset.cursor).toBe("grabbing");
-    expect(cursor.style.visibility).toBe("visible");
-    expect(cursor.style.transform).toBe("translate3d(140px, 160px, 0px)");
-
+    expect(stageCursor()).toBe("grabbing");
     await act(async () => window.dispatchEvent(new Event("blur")));
-    expect(cursor.style.visibility).toBe("hidden");
+    expect(stageCursor()).toBe("crosshair");
     await act(async () => window.dispatchEvent(new Event("focus")));
-    expect(cursor.style.visibility).toBe("visible");
-    expect(cursor.style.transform).toBe("translate3d(140px, 160px, 0px)");
-    // A dialog covering the remembered location must not restore a second cursor.
-    hitTest.mockReturnValue(document.body);
-    await act(async () => document.dispatchEvent(new FocusEvent("focusin")));
-    expect(cursor.style.visibility).toBe("hidden");
-    hitTest.mockReturnValue(viewer);
-    await act(async () => document.dispatchEvent(new FocusEvent("focusin")));
-    expect(cursor.style.visibility).toBe("visible");
-    await act(async () => move(160, 180));
-    expect(cursor.style.visibility).toBe("visible");
-    await act(async () =>
-      viewer.dispatchEvent(
-        new PointerEvent("pointerout", {
-          bubbles: true,
-          pointerType: "mouse",
-          relatedTarget: document.body,
-        }),
-      ),
-    );
-    expect(cursor.style.visibility).toBe("hidden");
-    await act(async () => window.dispatchEvent(new Event("focus")));
-    expect(cursor.style.visibility).toBe("hidden");
-    delete (document as Partial<Document>).elementFromPoint;
+    expect(stageCursor()).toBe("crosshair");
   });
 
   it("accepts calibration points on an exact screen edge without admitting outside pointers", async () => {

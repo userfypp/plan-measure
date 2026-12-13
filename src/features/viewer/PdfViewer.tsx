@@ -65,6 +65,7 @@ import { pdfRenderErrorMessage } from "../../services/pdf";
 import {
   getDrawingKeyboardAction,
   getFixedViewerKeyboardAction,
+  hasKeyboardShortcutModifier,
   shouldIgnoreGlobalKeyboardShortcut,
   shouldIgnoreViewerKeyboardShortcut,
   type ViewerKeyboardAction,
@@ -134,10 +135,8 @@ import { getActiveCalibration } from "../../utils/calibration";
 import { revealElements } from "../../utils/reveal";
 import { DraftPointMarkers } from "./DraftPointMarkers";
 import { BoxDraftGuides } from "./BoxDraftGuides";
-import { SOFTWARE_CURSORS } from "./softwareCursor";
 import { useSymbolCount } from "../symbolCount/symbolCountStore";
 import { usePlanCompare } from "../planCompare/planCompareStore";
-import { useSoftwareCursor } from "./useSoftwareCursor";
 import type { DetailRaster } from "./pdfDetailRaster";
 import {
   copyRasterToCanvas,
@@ -1362,9 +1361,6 @@ export function PdfViewer({
           ? "crosshair"
           : "default";
 
-  const { softwareCursor, softwareCursorRef, updateSoftwareCursor, leaveSoftwareCursor } =
-    useSoftwareCursor({ viewerRef, cursor });
-
   const settleWheelZoom = useCallback(() => {
     if (wheelSettleTimerRef.current !== null) window.clearTimeout(wheelSettleTimerRef.current);
     wheelSettleTimerRef.current = null;
@@ -1396,7 +1392,6 @@ export function PdfViewer({
       cancelKeyboardGeometry();
       clearSnapFeedback();
       focusViewerSurface(event.target);
-      updateSoftwareCursor(event);
     },
     [
       cancelActiveVertexDrag,
@@ -1405,7 +1400,6 @@ export function PdfViewer({
       focusViewerSurface,
       keyboardEditing,
       settleWheelZoom,
-      updateSoftwareCursor,
     ],
   );
 
@@ -1588,7 +1582,15 @@ export function PdfViewer({
     const keyboardAction = viewerKeyboardActionFor(action);
     if (!keyboardAction || isBlockingOverlayOpen()) return false;
     if (viewerRef.current === event.target && !isPresentedTarget) return false;
-    event.preventDefault();
+    // WebKit on macOS hides NSCursor after a handled keydown (WebViewImpl::doneWithKeyEvent).
+    // Plain tool letters have no default action on the non-editable viewer surface.
+    const nativeToolLetter =
+      typeof keyboardAction === "object" &&
+      !hasKeyboardShortcutModifier(event) &&
+      /^[a-z]$/i.test(event.key) &&
+      navigator.vendor === "Apple Computer, Inc." &&
+      navigator.userAgent.includes("Macintosh");
+    if (!nativeToolLetter) event.preventDefault();
     if (typeof keyboardAction === "object" && keyboardAction.tool === activeToolRef.current) {
       return true;
     }
@@ -2123,14 +2125,6 @@ export function PdfViewer({
   const wheelBitmapCached = activeWheelGesture?.cached ?? false;
   const annotationsStatic = isPanning || wheelBitmapCached;
   const layerZoom = (activeWheelGesture?.transform ?? viewTransform).zoom;
-  const hasPresentedCanvas = Boolean(canvasPageData);
-
-  useLayoutEffect(() => {
-    // Konva owns the actual native pointer boundary inside React's Stage wrapper.
-    // Reapply when cursor, page readiness, or the presented stage node changes.
-    stageRef.current?.getContent().style.setProperty("cursor", softwareCursor ? "none" : cursor);
-  }, [cursor, displayedStageSlot, hasPresentedCanvas, pageReady, softwareCursor]);
-
   const placementResolution = useMemo(() => {
     if (precisionAuthoringBlocked) return null;
     return resolveDrawingPreview({
@@ -2596,7 +2590,7 @@ export function PdfViewer({
       <div
         ref={viewerRef}
         className={styles.viewport}
-        style={{ cursor: softwareCursor ? "none" : cursor }}
+        style={{ cursor }}
         role="region"
         tabIndex={0}
         data-dialog-focus-fallback
@@ -2608,10 +2602,6 @@ export function PdfViewer({
           cancelKeyboardGeometry();
         }}
         onPointerDownCapture={handleViewerPointerDown}
-        onPointerEnter={softwareCursor ? updateSoftwareCursor : undefined}
-        onPointerMoveCapture={softwareCursor ? updateSoftwareCursor : undefined}
-        onPointerLeave={softwareCursor ? leaveSoftwareCursor : undefined}
-        onPointerCancelCapture={softwareCursor ? leaveSoftwareCursor : undefined}
         onWheelCapture={handleViewerWheel}
       >
         <span id={keyboardHelpId} className={styles.keyboardHelp}>
@@ -2683,26 +2673,6 @@ export function PdfViewer({
               onReturnToViewer={returnFocusToViewer}
             />
           </Suspense>
-        )}
-        {softwareCursor && (
-          <div
-            ref={softwareCursorRef}
-            className={styles.softwareCursor}
-            data-cursor={cursor}
-            aria-hidden="true"
-          >
-            <img
-              src={SOFTWARE_CURSORS[cursor].src}
-              width={SOFTWARE_CURSORS[cursor].width}
-              height={SOFTWARE_CURSORS[cursor].height}
-              style={{
-                marginLeft: -SOFTWARE_CURSORS[cursor].x,
-                marginTop: -SOFTWARE_CURSORS[cursor].y,
-              }}
-              alt=""
-              draggable={false}
-            />
-          </div>
         )}
         <canvas
           ref={canvasRef}
