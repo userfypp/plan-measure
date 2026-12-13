@@ -16,7 +16,7 @@ function entryText(line: string): string {
   // Release Please ends each entry with links to its issues and commits.
   for (;;) {
     const stripped = text
-      .replace(/,\s*(?:closes|fixes)\s+\[#\d+\]\([^)]*\)\s*$/i, "")
+      .replace(/,\s*(?:closes|fixes|refs)\s+\[#\d+\]\([^)]*\)(?:[,\s]+\[#\d+\]\([^)]*\))*\s*$/i, "")
       .replace(/\s*\(\[[^\]]+\]\([^)]*\)\)\s*$/, "");
     if (stripped === text) break;
     text = stripped;

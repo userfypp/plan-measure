@@ -52,6 +52,11 @@ describe("parseReleaseNotes", () => {
     });
   });
 
+  it.each(["refs", "closes", "fixes"])("strips %s footers with multiple issue links", (verb) => {
+    const notes = `## 2.1.0 (2026-02-03)\n\n### Fixed\n\n* keep exports ([#12](${REPO}/issues/12)) ([abc1234](${REPO}/commit/abc1234)), ${verb} [#9](${REPO}/issues/9) [#10](${REPO}/issues/10), [#11](${REPO}/issues/11)`;
+    expect(parseReleaseNotes(notes)[0]?.sections[0]?.entries).toEqual(["Keep exports"]);
+  });
+
   it("skips releases with only maintenance entries and keeps the newest first", () => {
     expect(parseReleaseNotes(changelog).map((release) => release.version)).toEqual([
       "2.1.0",
