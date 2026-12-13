@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { MeasurementType } from "../types/domain";
 import {
   createLabelCollisionIndex,
   LABEL_EDGE_MARGIN_SCREEN_PX,
@@ -91,7 +92,7 @@ function potentialCollisions(
   return result;
 }
 
-describe("consulta booleana de colisiones", () => {
+describe("boolean collision query", () => {
   it("matches the ordered visit even with overflow, ignored references and dense overlaps", () => {
     let seed = 20261010;
     const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -125,6 +126,57 @@ describe("consulta booleana de colisiones", () => {
           ),
       );
       expect(index.hasCollision!(candidate, gap, ignore)).toBe(legacy);
+    }
+  });
+
+  it("matches an independent O(n^2) brute-force AABB overlap oracle", () => {
+    // Independent LCG and standalone AABB overlap predicate sharing no code with labelLayout.ts.
+    let state = 1337;
+    const next = () => {
+      state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+      return state / 4294967296;
+    };
+    const oracleOverlaps = (a: OccupiedLabelRect, b: OccupiedLabelRect, gap: number): boolean => {
+      const aRight = a.x + a.width + gap;
+      const bRight = b.x + b.width + gap;
+      const aBottom = a.y + a.height + gap;
+      const bBottom = b.y + b.height + gap;
+      return a.x < bRight && aRight > b.x && a.y < bBottom && aBottom > b.y;
+    };
+
+    const index = createLabelCollisionIndex();
+    const inserted: OccupiedLabelRect[] = [];
+    for (let i = 0; i < 140; i += 1) {
+      const rect: OccupiedLabelRect =
+        i < 20
+          ? // Touching-boundary and negative-coordinate cluster.
+            { x: -40 + (i % 5) * 20, y: -20 + Math.floor(i / 5) * 10, width: 20, height: 10 }
+          : {
+              x: next() * 600 - 100,
+              y: next() * 600 - 100,
+              width: i % 35 === 0 ? 900 : 10 + next() * 80,
+              height: 8 + next() * 30,
+            };
+      inserted.push(rect);
+      index.insert(rect);
+    }
+
+    for (let q = 0; q < 80; q += 1) {
+      const candidate: OccupiedLabelRect =
+        q < 10
+          ? { x: -40 + q * 4, y: -20 + q * 2, width: 20, height: 10 }
+          : {
+              x: next() * 700 - 150,
+              y: next() * 700 - 150,
+              width: 15 + next() * 100,
+              height: 10 + next() * 25,
+            };
+      const gap = q % 4 === 0 ? 0 : q % 5;
+      const ignore = q % 3 === 0 ? inserted[q % inserted.length] : undefined;
+      const oracleResult = inserted.some(
+        (existing) => existing !== ignore && oracleOverlaps(candidate, existing, gap),
+      );
+      expect(index.hasCollision!(candidate, gap, ignore)).toBe(oracleResult);
     }
   });
 });
@@ -203,6 +255,48 @@ describe("label placement within page bounds", () => {
     expect(Number.isFinite(placement.y)).toBe(true);
     expect(placement.x).toBeGreaterThanOrEqual(0);
     expect(placement.y).toBeGreaterThanOrEqual(0);
+  });
+
+  it("handles NaN and Infinity inputs without producing non-finite coordinates", () => {
+    for (const anchor of [
+      { x: Number.NaN, y: Number.POSITIVE_INFINITY },
+      { x: Number.NEGATIVE_INFINITY, y: Number.NaN },
+    ]) {
+      for (const dimensions of [
+        { width: Number.NaN, height: 10 },
+        { width: 20, height: Number.POSITIVE_INFINITY },
+      ]) {
+        for (const zoom of [Number.NaN, 0, -2, Number.POSITIVE_INFINITY]) {
+          const clamped = placeLabelWithinBounds(anchor, dimensions, page, zoom);
+          expect(Number.isFinite(clamped.x)).toBe(true);
+          expect(Number.isFinite(clamped.y)).toBe(true);
+
+          const avoided = placeLabelAvoidingOverlaps(
+            anchor,
+            dimensions,
+            page,
+            zoom,
+            [],
+            LABEL_EDGE_MARGIN_SCREEN_PX,
+            Number.NaN,
+          );
+          expect(Number.isFinite(avoided.x)).toBe(true);
+          expect(Number.isFinite(avoided.y)).toBe(true);
+
+          const insideResult = placeLabelInsideMeasurementGeometry(
+            "line",
+            [anchor, { x: 80, y: 40 }],
+            dimensions,
+            page,
+            zoom,
+            [],
+            LABEL_EDGE_MARGIN_SCREEN_PX,
+            Number.POSITIVE_INFINITY,
+          );
+          expect(insideResult).toBeNull();
+        }
+      }
+    }
   });
 });
 
@@ -395,7 +489,7 @@ describe("inside measurement label placement", () => {
   const insidePage = { width: 140, height: 120 };
 
   function inside(
-    type: "line" | "polyline" | "polygon" | "count",
+    type: MeasurementType,
     points: Array<{ x: number; y: number }>,
     dimensions: LabelDimensions = label,
     zoom = 1,
@@ -423,6 +517,23 @@ describe("inside measurement label placement", () => {
     expect(alternative.x + label.width).toBeLessThan(point.x);
     const edge = inside("count", [{ x: insidePage.width - 1, y: 60 }], label, zoom)!;
     expect(edge.x + label.width).toBeLessThan(insidePage.width - 1);
+  });
+
+  it("falls back to the first in-bounds Count side when all four sides are occupied, and returns null when none fits", () => {
+    const point = { x: 70, y: 60 };
+    const blockers: OccupiedLabelRect[] = [
+      { x: point.x + 8, y: point.y - 5, width: 20, height: 10 },
+      { x: point.x - 8 - 20, y: point.y - 5, width: 20, height: 10 },
+      { x: point.x - 10, y: point.y - 8 - 10, width: 20, height: 10 },
+      { x: point.x - 10, y: point.y + 8, width: 20, height: 10 },
+    ];
+    expect(inside("count", [point], label, 1, blockers)).toEqual({
+      x: point.x + 8,
+      y: point.y - 5,
+    });
+
+    // Near top-left corner where right/left/above/below all clamp against the 4 px margin.
+    expect(inside("count", [{ x: 10, y: 6 }], { width: 40, height: 20 }, 1, [])).toBeNull();
   });
 
   describe("Line", () => {
@@ -637,6 +748,33 @@ describe("inside measurement label placement", () => {
         ]),
       ).toBeNull();
     });
+  });
+
+  describe("Rectangle, Ellipse, and Cloud", () => {
+    const roomyBox = [
+      { x: 20, y: 20 },
+      { x: 120, y: 20 },
+      { x: 120, y: 100 },
+      { x: 20, y: 100 },
+    ];
+    const tinyBox = [
+      { x: 50, y: 50 },
+      { x: 64, y: 50 },
+      { x: 64, y: 58 },
+      { x: 50, y: 58 },
+    ];
+
+    it.each(["rectangle", "ellipse", "cloud"] as const)(
+      "centers inside a roomy %s and returns null when too small or occupied",
+      (type) => {
+        const placed = inside(type, roomyBox);
+        expect(placed).not.toBeNull();
+        expect(placed!.x).toBeCloseTo(60, 10);
+        expect(placed!.y).toBeCloseTo(55, 10);
+        expect(inside(type, roomyBox, label, 1, [{ ...placed!, ...label }])).toBeNull();
+        expect(inside(type, tinyBox)).toBeNull();
+      },
+    );
   });
 
   it("rejects an occupied inside candidate so the existing fallback sequence can take over", () => {
