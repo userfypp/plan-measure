@@ -148,6 +148,11 @@ describe("PdfViewer renderLiveness", () => {
       await vi.advanceTimersByTimeAsync(110);
     });
 
+    // The timer starts a lazy import. Wait for the detail module before inspecting render calls.
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
+
     const nextZoom = (navigation as ViewerNavigationModel | null)?.zoom;
     if (nextZoom === undefined) throw new Error("Viewer navigation was not registered.");
     const nextLayout = pdfRasterLayout(
