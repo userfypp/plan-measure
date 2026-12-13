@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createProjectFile, readProjectFile } from "../services/projectFile";
 import { getMeasurementCalibration } from "../utils/calibration";
 import { isValidPageCalibration, measurementResultsMm } from "../utils/geometry";
+import { isSessionPersistable } from "./autosave";
 
 const SAMPLE_PDF = new URL("../../assets/orchard-house-sample.pdf", import.meta.url);
 const SAMPLE_PROJECT = new URL("../../assets/orchard-house-sample.planmeasure", import.meta.url);
@@ -68,6 +69,7 @@ describe("bundled sample project", () => {
     expect((await readProjectFile(await createProjectFile(session, pdfBlob))).session).toEqual(
       session,
     );
+    expect(isSessionPersistable(session)).toBe(true);
   });
 
   it("keeps every measurement inside its page and calculable", async () => {
@@ -91,11 +93,13 @@ describe("bundled sample project", () => {
         }
         expect(calibration).not.toBeNull();
         const results = measurementResultsMm(measurement, calibration!);
-        for (const quantity of Object.values(results)) {
-          if (quantity !== null) {
-            expect(Number.isFinite(quantity)).toBe(true);
-            expect(quantity).toBeGreaterThan(0);
-          }
+        const nonNullQuantities = Object.values(results).filter(
+          (quantity): quantity is number => quantity !== null,
+        );
+        expect(nonNullQuantities.length).toBeGreaterThan(0);
+        for (const quantity of nonNullQuantities) {
+          expect(Number.isFinite(quantity)).toBe(true);
+          expect(quantity).toBeGreaterThan(0);
         }
       }
     }

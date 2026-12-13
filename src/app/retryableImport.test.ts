@@ -67,3 +67,15 @@ it("asks for a reload when a retried module loads but one of its dependencies st
     vi.unstubAllGlobals();
   }
 });
+
+it("retries plain transient rejections on the next invocation until resolved", async () => {
+  const load = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("Temporary hiccup"))
+    .mockResolvedValue({ ok: true });
+  const retry = retryableImport(load);
+
+  await expect(retry()).rejects.toThrow("Temporary hiccup");
+  await expect(retry()).resolves.toEqual({ ok: true });
+  expect(load).toHaveBeenCalledTimes(2);
+});

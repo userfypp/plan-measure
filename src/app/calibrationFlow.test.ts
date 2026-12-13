@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   beginCalibrationFlow,
+  completeCalibration,
+  completeXReference,
   confirmCalibration,
   selectCalibrationReference,
 } from "./calibrationFlow";
@@ -138,6 +140,38 @@ describe("calibration flow", () => {
       id: "existing-xy",
       name: "Existing XY",
       mode: "xy",
+      xReference: {
+        start: xPoints[0],
+        end: xPoints[1],
+        referenceDistanceMm: 1500,
+      },
+      yReference: {
+        start: yPoints[0],
+        end: yPoints[1],
+        referenceDistanceMm: 2500,
+      },
     });
+  });
+
+  it("throws when completeXReference or completeCalibration is called in an invalid phase", () => {
+    const uniformFlow = beginCalibrationFlow(1, null, "uniform");
+    expect(() => completeXReference(uniformFlow, [xPoints[0], xPoints[1]], 1000)).toThrow(
+      "An X reference can only complete the X phase of an X/Y flow.",
+    );
+
+    const xyStart = beginCalibrationFlow(1, null, "xy");
+    expect(() => completeCalibration(xyStart, [yPoints[0], yPoints[1]], 1000)).toThrow(
+      "Calibration is not ready to be completed.",
+    );
+
+    const yPhaseFlow = completeXReference(xyStart, [xPoints[0], xPoints[1]], 1000);
+    expect(() => completeXReference(yPhaseFlow, [yPoints[0], yPoints[1]], 1000)).toThrow(
+      "An X reference can only complete the X phase of an X/Y flow.",
+    );
+
+    const missingXRef = { ...yPhaseFlow, xReference: undefined };
+    expect(() => completeCalibration(missingXRef, [yPoints[0], yPoints[1]], 1000)).toThrow(
+      "Calibration is not ready to be completed.",
+    );
   });
 });
