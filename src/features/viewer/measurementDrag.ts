@@ -90,7 +90,8 @@ export function constrainMeasurementTranslation(
     minDelta: number,
     maxDelta: number,
   ): number {
-    let delta = clamp(proposed, minDelta, maxDelta);
+    const safeProposed = Number.isNaN(proposed) ? 0 : proposed;
+    let delta = clamp(safeProposed, minDelta, maxDelta);
 
     const translatedMax = maxCoordinate + delta;
     if (translatedMax > bound) delta -= translatedMax - bound;

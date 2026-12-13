@@ -88,6 +88,18 @@ describe("precision authoring capability", () => {
     expect(result.available).toBe(false);
   });
 
+  it("reports exact unavailableReason messages for insufficient width, height, or both", () => {
+    expect(capability(479, 500).unavailableReason).toBe(
+      "Precision drawing and editing need at least 480 px of unobscured viewer width.",
+    );
+    expect(capability(600, 359).unavailableReason).toBe(
+      "Precision drawing and editing need at least 360 px of unobscured viewer height.",
+    );
+    expect(capability(400, 300).unavailableReason).toBe(
+      "Precision drawing and editing need at least 480 × 360 px of unobscured viewer space.",
+    );
+  });
+
   it("does not report an unmeasured zero-size mount as a user-facing failure", () => {
     const result = capability(0, 0);
     expect(result.measured).toBe(false);

@@ -16,6 +16,7 @@ import {
   createMeasurementVertexDragCancellationRegistry,
   createMeasurementVertexDragState,
   finishMeasurementVertexDrag,
+  getActiveMeasurementVertexDrag,
   matchesPreparedMeasurementVertexDrag,
   prepareMeasurementVertexDrag,
   shouldRenderMeasurementVertexHandles,
@@ -472,7 +473,18 @@ describe("measurement vertex drag lifecycle", () => {
     expect(effects.commit).not.toHaveBeenCalled();
   });
 
-  it.each(["page change", "pan takeover"])("cancels prepared ownership before %s", () => {
+  it.each([
+    {
+      label: "page change",
+      nextTransform: { zoom: 1, panX: 0, panY: 0 },
+      nextBounds: { width: 320, height: 150, rotation: 0 as const },
+    },
+    {
+      label: "pan takeover",
+      nextTransform: { zoom: 1, panX: 25, panY: 0 },
+      nextBounds: bounds,
+    },
+  ])("cancels prepared ownership before $label", ({ nextTransform, nextBounds }) => {
     const node = new FakeDragNode();
     node.dragging = false;
     let preparation = prepareMeasurementVertexDrag(
@@ -496,6 +508,10 @@ describe("measurement vertex drag lifecycle", () => {
       registry.set("measurement-1", owner, null);
     });
 
+    expect(shouldCancelMeasurementVertexDrag(preparation, true, transform, bounds)).toBe(false);
+    expect(shouldCancelMeasurementVertexDrag(preparation, true, nextTransform, nextBounds)).toBe(
+      true,
+    );
     registry.cancelActive();
 
     expect(preparation).toBeNull();
@@ -766,5 +782,50 @@ describe("box side drag", () => {
     expect(boxSideHandles("rectangle", box, 1.6, 44).map(({ index }) => index)).toEqual([4, 6]);
     expect(boxSideHandles("rectangle", box, 0.5, 32)).toEqual([]);
     expect(boxSideHandles("polygon", box, 10, 32)).toEqual([]);
+  });
+
+  it("refuses starting a second vertex drag while another vertex drag is active", () => {
+    const state = createMeasurementVertexDragState();
+    const firstNode = new FakeDragNode();
+    const secondNode = new FakeDragNode();
+    const effects = dragEffects();
+    const sourcePoints = [
+      { x: 20, y: 30 },
+      { x: 80, y: 90 },
+    ];
+
+    expect(
+      beginMeasurementVertexDrag(
+        state,
+        {
+          owner: {},
+          node: firstNode,
+          vertexIndex: 0,
+          sourcePoints,
+          transform,
+          bounds,
+        },
+        { x: 25, y: 35 },
+        effects.effects,
+      ),
+    ).toBe(true);
+    expect(
+      beginMeasurementVertexDrag(
+        state,
+        {
+          owner: {},
+          node: secondNode,
+          vertexIndex: 1,
+          sourcePoints,
+          transform,
+          bounds,
+        },
+        { x: 85, y: 95 },
+        effects.effects,
+      ),
+    ).toBe(false);
+    expect(getActiveMeasurementVertexDrag(state, firstNode, 0)).not.toBeNull();
+    expect(getActiveMeasurementVertexDrag(state, secondNode, 1)).toBeNull();
+    expect(secondNode.point).toEqual({ x: 0, y: 0 });
   });
 });

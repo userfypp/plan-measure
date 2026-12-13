@@ -654,14 +654,44 @@ function measurementSnapTargets(
 }
 
 export function nearestPointOnSegment(rawPoint: Point, start: Point, end: Point): Point {
-  const dx = end.x - start.x;
-  const dy = end.y - start.y;
-  const lengthSquared = dx * dx + dy * dy;
+  const rawDx = end.x - start.x;
+  const rawDy = end.y - start.y;
+  let dx = rawDx;
+  let dy = rawDy;
+  let lengthSquared = dx * dx + dy * dy;
+  let rx = rawPoint.x - start.x;
+  let ry = rawPoint.y - start.y;
+  let dot = rx * dx + ry * dy;
+
+  if (!Number.isFinite(lengthSquared) || !Number.isFinite(dot)) {
+    const scale = Math.max(
+      1,
+      Math.abs(rawPoint.x),
+      Math.abs(rawPoint.y),
+      Math.abs(start.x),
+      Math.abs(start.y),
+      Math.abs(end.x),
+      Math.abs(end.y),
+    );
+    dx = end.x / scale - start.x / scale;
+    dy = end.y / scale - start.y / scale;
+    rx = rawPoint.x / scale - start.x / scale;
+    ry = rawPoint.y / scale - start.y / scale;
+    lengthSquared = dx * dx + dy * dy;
+    dot = rx * dx + ry * dy;
+  }
+
   if (lengthSquared === 0) return { ...start };
-  const projection = ((rawPoint.x - start.x) * dx + (rawPoint.y - start.y) * dy) / lengthSquared;
-  if (projection <= 0) return { ...start };
+  const projection = dot / lengthSquared;
+  if (projection <= 0 || Number.isNaN(projection)) return { ...start };
   if (projection >= 1) return { ...end };
-  return { x: start.x + dx * projection, y: start.y + dy * projection };
+  if (Number.isFinite(rawDx) && Number.isFinite(rawDy)) {
+    return { x: start.x + rawDx * projection, y: start.y + rawDy * projection };
+  }
+  return {
+    x: start.x * (1 - projection) + end.x * projection,
+    y: start.y * (1 - projection) + end.y * projection,
+  };
 }
 
 export function getOrthogonalAxis(anchor: Point, rawPoint: Point): OrthogonalAxis {

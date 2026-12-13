@@ -387,4 +387,40 @@ describe("keyboard geometry interaction", () => {
     expect(press(" ")).toBe(false);
     expect(options.placePoint).not.toHaveBeenCalled();
   });
+
+  it("reports an error when starting keyboard edit without visible selected measurements and emits live announcements", () => {
+    render({ selectedIds: [] });
+    press("e");
+    expect(options.reportError).toHaveBeenCalledWith(
+      "Select visible measurements on this page before editing with the keyboard.",
+    );
+    expect(result.editing).toBe(false);
+
+    const visiblePage = options.page;
+    vi.mocked(options.reportError).mockClear();
+    render({
+      page: { ...visiblePage, measurements: [{ ...line, visible: false }] },
+      selectedIds: ["line"],
+    });
+    press("e");
+    expect(options.reportError).toHaveBeenCalledWith(
+      "Select visible measurements on this page before editing with the keyboard.",
+    );
+    expect(result.editing).toBe(false);
+
+    render({ page: visiblePage, selectedIds: ["line"] });
+    press("e");
+    expect(result.editing).toBe(true);
+    expect(result.announcement).toBe(
+      "Moving selection, X 20.00, Y 20.00. Enter saves; Escape cancels.",
+    );
+    press("]");
+    expect(result.announcement).toBe(
+      "Editing vertex 1 of 2, X 20.00, Y 20.00. Enter saves; Escape cancels.",
+    );
+    press("[");
+    expect(result.announcement).toBe(
+      "Moving selection, X 20.00, Y 20.00. Enter saves; Escape cancels.",
+    );
+  });
 });

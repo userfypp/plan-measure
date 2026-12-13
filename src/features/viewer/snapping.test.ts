@@ -13,6 +13,7 @@ import { cloudArcs } from "../../utils/quickShapesOutline";
 import { buildDraftPreviewPoints } from "./draftPreview";
 import {
   clipSegmentToPage,
+  combineSnapTargets,
   extractSnapTargets,
   isSnapPointPlacementActive,
   nearestPointOnSegment,
@@ -1220,15 +1221,36 @@ describe("drawing point resolution", () => {
         { x: 60, y: 60 },
       ],
     };
-    const resolution = resolveAtPagePoint(
-      { x: 11, y: 10 },
-      { measurementType: "polygon", confirmedPoints: draft.points },
-    )!;
-    const previewEndpoint = buildDraftPreviewPoints(draft, resolution.point).at(-1);
-    const committedClosingEndpoint = draft.points[0];
+    const rawPointerScreen = pageToScreen({ x: 11, y: 10 }, transform());
+    const previewResolution = resolveDrawingPreview({
+      tool: "polygon",
+      draft,
+      rawPointerScreen,
+      transform: transform(),
+      bounds,
+      snapEnabled: true,
+      orthogonal: false,
+      targets: [],
+      spacePan: false,
+      isPanning: false,
+      calibrationReferenceEditActive: false,
+      measurementEditActive: false,
+    })!;
+    const clickResolution = resolveDrawingPoint({
+      measurementType: "polygon",
+      confirmedPoints: draft.points,
+      rawPointerScreen,
+      transform: transform(),
+      bounds,
+      snapEnabled: true,
+      orthogonal: false,
+      targets: [],
+    })!;
+    const previewEndpoint = buildDraftPreviewPoints(draft, previewResolution.point).at(-1);
 
-    expect(resolution.closesPolygon).toBe(true);
-    expect(previewEndpoint).toEqual(committedClosingEndpoint);
+    expect(previewResolution).toEqual(clickResolution);
+    expect(clickResolution.closesPolygon).toBe(true);
+    expect(previewEndpoint).toEqual(draft.points[0]);
   });
 
   it("uses the same resolved point for preview geometry and click placement", () => {
@@ -1244,19 +1266,33 @@ describe("drawing point resolution", () => {
       primitiveIndex: 0,
       point: { x: 30, y: 10 },
     };
-    const args = {
-      measurementType: "polyline" as const,
-      confirmedPoints: draft.points,
-      rawPointerScreen: { x: 33, y: 13 },
+    const rawPointerScreen = { x: 33, y: 13 };
+    const hoverResolution = resolveDrawingPreview({
+      tool: "polyline",
+      draft,
+      rawPointerScreen,
       transform: transform(),
       bounds,
       snapEnabled: true,
       orthogonal: true,
       targets: [target],
-    };
-    const hoverResolution = resolveDrawingPoint(args)!;
-    const clickResolution = resolveDrawingPoint(args)!;
+      spacePan: false,
+      isPanning: false,
+      calibrationReferenceEditActive: false,
+      measurementEditActive: false,
+    })!;
+    const clickResolution = resolveDrawingPoint({
+      measurementType: "polyline",
+      confirmedPoints: draft.points,
+      rawPointerScreen,
+      transform: transform(),
+      bounds,
+      snapEnabled: true,
+      orthogonal: true,
+      targets: [target],
+    })!;
     expect(clickResolution).toEqual(hoverResolution);
+    expect(clickResolution.point).toEqual({ x: 30, y: 10 });
     expect(buildDraftPreviewPoints(draft, hoverResolution.point).at(-1)).toEqual(
       clickResolution.point,
     );
@@ -1786,5 +1822,137 @@ describe("Snap interaction scope", () => {
         excludeMeasurementId: "self",
       }),
     ).toEqual({ x: 120, y: 40 });
+  });
+
+  it("handles rectangle/ellipse without Ortho forcing, cloud closure, and clipped cloud arcs", () => {
+    for (const type of ["rectangle", "ellipse"] as const) {
+      const resolution = resolveAtPagePoint(
+        { x: 80, y: 45 },
+        {
+          measurementType: type,
+          confirmedPoints: [{ x: 20, y: 20 }],
+          snapEnabled: false,
+          orthogonal: true,
+        },
+      );
+      expect(resolution).toEqual({
+        point: { x: 80, y: 45 },
+        snapMatch: null,
+        closesPolygon: false,
+      });
+    }
+
+    const cloudPoints = [
+      { x: 10, y: 10 },
+      { x: 80, y: 10 },
+      { x: 80, y: 60 },
+    ];
+    const cloudClose = resolveAtPagePoint(
+      { x: 12, y: 12 },
+      { measurementType: "cloud", confirmedPoints: cloudPoints, snapEnabled: true },
+    );
+    expect(cloudClose).toEqual({
+      point: cloudPoints[0],
+      snapMatch: null,
+      closesPolygon: true,
+    });
+
+    const edgeCloud = measurement("edge-cloud", "cloud", [
+      { x: 2, y: 2 },
+      { x: 40, y: 2 },
+      { x: 40, y: 40 },
+      { x: 2, y: 40 },
+    ]);
+    const cloudArcGeometry = cloudArcs(edgeCloud.points);
+    expect(cloudArcGeometry.length).toBeGreaterThan(0);
+    const cloudTargets = extractSnapTargets([edgeCloud], true, bounds);
+    expect(cloudTargets.some((t) => t.kind === "vertex")).toBe(true);
+  });
+
+  it("handles clipSegmentToPage and nearestPointOnSegment boundaries including numeric overflow", () => {
+    expect(clipSegmentToPage({ x: -20, y: -5 }, { x: -5, y: -5 }, bounds)).toBeNull();
+    expect(
+      clipSegmentToPage({ x: 10, y: bounds.height + 5 }, { x: 50, y: bounds.height + 5 }, bounds),
+    ).toBeNull();
+    expect(clipSegmentToPage({ x: Number.NaN, y: 0 }, { x: 10, y: 10 }, bounds)).toBeNull();
+    expect(clipSegmentToPage({ x: -50, y: 100 }, { x: 150, y: 100 }, bounds)).toEqual({
+      start: { x: 0, y: 100 },
+      end: { x: 150, y: 100 },
+    });
+    expect(clipSegmentToPage({ x: -50, y: -50 }, { x: 600, y: 600 }, bounds)).toEqual({
+      start: { x: 0, y: 0 },
+      end: { x: 400, y: 400 },
+    });
+
+    expect(nearestPointOnSegment({ x: 45, y: 60 }, { x: 10, y: 20 }, { x: 10, y: 20 })).toEqual({
+      x: 10,
+      y: 20,
+    });
+    expect(nearestPointOnSegment({ x: -5, y: 10 }, { x: 10, y: 10 }, { x: 50, y: 10 })).toEqual({
+      x: 10,
+      y: 10,
+    });
+    expect(nearestPointOnSegment({ x: 99, y: 10 }, { x: 10, y: 10 }, { x: 50, y: 10 })).toEqual({
+      x: 50,
+      y: 10,
+    });
+
+    const largeStart = { x: 0, y: 0 };
+    const largeEnd = { x: 1e200, y: 0 };
+    expect(nearestPointOnSegment({ x: 1e200, y: 0 }, largeStart, largeEnd)).toEqual(largeEnd);
+    const midpoint = nearestPointOnSegment({ x: 5e199, y: 1e199 }, largeStart, largeEnd);
+    expect(Number.isFinite(midpoint.x) && Number.isFinite(midpoint.y)).toBe(true);
+    expect(midpoint).toEqual({ x: 5e199, y: 0 });
+  });
+
+  it("matches a brute-force linear scan oracle across 200 deterministic seeded targets", () => {
+    let seed = 0x12345678;
+    const nextRand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 0x100000000;
+    };
+
+    const items = Array.from({ length: 200 }, (_, i) => {
+      const x = 10 + nextRand() * 480;
+      const y = 10 + nextRand() * 380;
+      return measurement(`m-${i}`, "line", [
+        { x, y },
+        { x: Math.min(bounds.width - 5, x + 5), y },
+      ]);
+    });
+
+    // Compare indexed targets from combineSnapTargets against an unindexed shallow copy and independent vertex oracle.
+    const halfA = extractSnapTargets(items.slice(0, 100), false, bounds);
+    const halfB = extractSnapTargets(items.slice(100), false, bounds);
+    const indexed = combineSnapTargets(halfA, halfB, true);
+    const vertexTargets = indexed.filter((target) => target.kind === "vertex");
+    const indexedVertices = combineSnapTargets(
+      vertexTargets.slice(0, 100),
+      vertexTargets.slice(100),
+      true,
+    );
+
+    for (let q = 0; q < 50; q += 1) {
+      const query = { x: nextRand() * bounds.width, y: nextRand() * bounds.height };
+      const actual = resolveSnapCandidate(query, 1, indexedVertices, bounds);
+
+      let oracleBest: { point: Point; distSq: number } | null = null;
+      for (const candidate of vertexTargets) {
+        const dx = candidate.point.x - query.x;
+        const dy = candidate.point.y - query.y;
+        const distSq = dx * dx + dy * dy;
+        if (Math.hypot(dx, dy) > SNAP_TOLERANCE_SCREEN_PX) continue;
+        if (!oracleBest || distSq < oracleBest.distSq) {
+          oracleBest = { point: candidate.point, distSq };
+        }
+      }
+
+      if (oracleBest === null) {
+        expect(actual).toBeNull();
+      } else {
+        expect(actual?.point).toEqual(oracleBest.point);
+        expect(actual?.distanceScreenPx).toBeCloseTo(Math.sqrt(oracleBest.distSq), 12);
+      }
+    }
   });
 });

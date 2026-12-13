@@ -620,4 +620,107 @@ describe("whole-measurement drag", () => {
     expect(delta.x).toBeCloseTo(45, 12);
     expect(delta.y).toBeCloseTo(32, 12);
   });
+
+  it("constrains translations for all 7 measurement types while keeping rectangles axis-aligned", () => {
+    const bounds: LogicalPageBounds = { width: 200, height: 200, rotation: 0 };
+    const cases: Array<{ type: string; points: Point[] }> = [
+      {
+        type: "line",
+        points: [
+          { x: 20, y: 20 },
+          { x: 60, y: 50 },
+        ],
+      },
+      {
+        type: "polyline",
+        points: [
+          { x: 20, y: 20 },
+          { x: 60, y: 20 },
+          { x: 60, y: 50 },
+        ],
+      },
+      {
+        type: "polygon",
+        points: [
+          { x: 20, y: 20 },
+          { x: 80, y: 20 },
+          { x: 50, y: 70 },
+        ],
+      },
+      {
+        type: "rectangle",
+        points: [
+          { x: 20, y: 20 },
+          { x: 80, y: 20 },
+          { x: 80, y: 70 },
+          { x: 20, y: 70 },
+        ],
+      },
+      {
+        type: "ellipse",
+        points: [
+          { x: 20, y: 20 },
+          { x: 80, y: 20 },
+          { x: 80, y: 70 },
+          { x: 20, y: 70 },
+        ],
+      },
+      {
+        type: "cloud",
+        points: [
+          { x: 20, y: 20 },
+          { x: 80, y: 20 },
+          { x: 80, y: 70 },
+          { x: 20, y: 70 },
+        ],
+      },
+      {
+        type: "count",
+        points: [
+          { x: 30, y: 40 },
+          { x: 90, y: 110 },
+        ],
+      },
+    ];
+
+    for (const item of cases) {
+      const delta = constrainMeasurementTranslation(item.points, { x: 180, y: 190 }, bounds);
+      const moved = translateMeasurementPoints(item.points, delta);
+      expect(moved.every((pt) => isPointInPage(pt, bounds))).toBe(true);
+      if (item.type === "rectangle" || item.type === "ellipse") {
+        expect(moved[0]!.y).toBe(moved[1]!.y);
+        expect(moved[1]!.x).toBe(moved[2]!.x);
+        expect(moved[2]!.y).toBe(moved[3]!.y);
+        expect(moved[3]!.x).toBe(moved[0]!.x);
+      }
+    }
+  });
+
+  it("handles NaN and infinite proposed deltas cleanly and swaps active cancellation registry owners", () => {
+    const bounds: LogicalPageBounds = { width: 200, height: 200, rotation: 0 };
+    const points = [
+      { x: 40, y: 50 },
+      { x: 80, y: 90 },
+    ];
+    expect(constrainMeasurementTranslation(points, { x: Number.NaN, y: 15 }, bounds)).toEqual({
+      x: 0,
+      y: 15,
+    });
+    expect(constrainMeasurementTranslation(points, { x: Infinity, y: -Infinity }, bounds)).toEqual({
+      x: 120,
+      y: -50,
+    });
+
+    const registry = createWholeMeasurementDragCancellationRegistry();
+    const cancelFirst = vi.fn();
+    const cancelSecond = vi.fn();
+    registry.set("first", cancelFirst);
+    expect(registry.activeMeasurementId()).toBe("first");
+    registry.set("second", cancelSecond);
+    expect(registry.activeMeasurementId()).toBe("second");
+    registry.cancelActive();
+    expect(cancelFirst).not.toHaveBeenCalled();
+    expect(cancelSecond).toHaveBeenCalledOnce();
+    expect(registry.activeMeasurementId()).toBeNull();
+  });
 });
