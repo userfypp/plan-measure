@@ -236,22 +236,22 @@ describe("appPreferences", () => {
     expect(getAppPreferences().largeTargets).toBe(false);
   });
 
-  it("mirrors the wider sidebar onto the document element only when enabled", () => {
-    expect(DEFAULT_APP_PREFERENCES.widerSidebar).toBe(false);
-    expect(document.documentElement.dataset.sidebar).toBeUndefined();
-    setAppPreference("widerSidebar", true);
+  it("defaults to the wider sidebar and preserves a saved narrow sidebar", () => {
+    expect(DEFAULT_APP_PREFERENCES.widerSidebar).toBe(true);
     expect(document.documentElement.dataset.sidebar).toBe("wide");
     setAppPreference("widerSidebar", false);
     expect(document.documentElement.dataset.sidebar).toBeUndefined();
-    setAppPreference("widerSidebar", true);
-    resetAppPreferences();
+    reloadAppPreferencesFromStorage();
+    expect(getAppPreferences().widerSidebar).toBe(false);
     expect(document.documentElement.dataset.sidebar).toBeUndefined();
+    resetAppPreferences();
+    expect(document.documentElement.dataset.sidebar).toBe("wide");
     window.localStorage.setItem(
       APP_PREFERENCES_STORAGE_KEY,
       JSON.stringify({ widerSidebar: "yes" }),
     );
     reloadAppPreferencesFromStorage();
-    expect(getAppPreferences().widerSidebar).toBe(false);
+    expect(getAppPreferences().widerSidebar).toBe(true);
   });
 
   it("leaves no accessibility attribute on <html> after a reset", () => {
