@@ -115,3 +115,20 @@ it("keeps a suspended mount on the lazy component once the import resolves", asy
   );
   expect(container.textContent).toBe("Pages 1");
 });
+
+it("propagates preload rejection and still renders the error alert if mounted afterward", async () => {
+  const load = vi.fn().mockRejectedValue(new Error("Chunk load failed"));
+  const Module = recoverableLazy(load, "viewer");
+  await expect(Module.preload()).rejects.toThrow("Chunk load failed");
+
+  await act(async () =>
+    root.render(
+      <Suspense fallback={<p>Loading</p>}>
+        <Module />
+      </Suspense>,
+    ),
+  );
+  const alert = container.querySelector('[role="alert"]');
+  expect(alert?.textContent).toContain("Could not open viewer");
+  expect(alert?.textContent).toContain("Reload the page to try again.");
+});

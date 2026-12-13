@@ -1,5 +1,5 @@
 /* @vitest-environment jsdom */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   APP_PREFERENCES_STORAGE_KEY,
   DEFAULT_APP_PREFERENCES,
@@ -33,6 +33,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   resetAppPreferences();
 });
 
@@ -654,5 +655,27 @@ describe("default measurement filters", () => {
     expect(getAppPreferences().defaultMeasurementFilters).toEqual(
       DEFAULT_APP_PREFERENCES.defaultMeasurementFilters,
     );
+  });
+
+  it("handles localStorage read/write failures without crashing and reloads external storage updates", () => {
+    window.localStorage.setItem(
+      APP_PREFERENCES_STORAGE_KEY,
+      JSON.stringify({ maxZoom: 4, defaultDisplayUnit: "cm" }),
+    );
+    reloadAppPreferencesFromStorage();
+    expect(getAppPreferences().maxZoom).toBe(4);
+    expect(getAppPreferences().defaultDisplayUnit).toBe("cm");
+
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("Denied", "SecurityError");
+    });
+    reloadAppPreferencesFromStorage();
+    expect(getAppPreferences()).toEqual(DEFAULT_APP_PREFERENCES);
+
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Full", "QuotaExceededError");
+    });
+    expect(() => setAppPreference("maxZoom", 16)).not.toThrow();
+    expect(getAppPreferences().maxZoom).toBe(16);
   });
 });

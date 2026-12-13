@@ -44,4 +44,11 @@ describe("responsiveLayout", () => {
     });
     expect(WORKSPACE_DRAWER_WIDTH).toBe(304);
   });
+
+  it.each([0, -100, Number.NaN, Infinity, -Infinity])(
+    "falls back to wide mode for non-positive or non-finite width %s",
+    (width) => {
+      expect(responsiveModeForWidth(width)).toBe("wide");
+    },
+  );
 });
