@@ -126,7 +126,7 @@
   background: var(--color-divider);
 }
 
-.cutoutShapeSelect {
+.toolbar .cutoutShapeSelect {
   width: auto;
   flex: 0 0 auto;
   padding: 0 var(--space-8);
