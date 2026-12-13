@@ -2275,7 +2275,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "plan-measure-desktop"
-version = "2.14.0"
+version = "2.15.0"
 dependencies = [
  "serde",
  "serde_json",
