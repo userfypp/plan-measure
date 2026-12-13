@@ -1,5 +1,6 @@
 /* @vitest-environment jsdom */
 
+import { renderToStaticMarkup } from "react-dom/server";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -98,4 +99,38 @@ describe("Input leading", () => {
     expect(container!.querySelector("input")).toBe(input);
     expect(container!.querySelector('[data-testid="glyph"]')).toBe(glyph);
   });
+});
+
+it("rejects a whitespace-only accessible name", () => {
+  expect(() => renderToStaticMarkup(<Input aria-label="  " />)).toThrow(
+    "Input requires a label, aria-label, or aria-labelledby.",
+  );
+});
+it("preserves caller descriptions and removes stale validation feedback", () => {
+  const render = (error?: string) =>
+    act(() =>
+      root!.render(
+        <Input
+          id="scale"
+          label="Scale"
+          aria-describedby="unit"
+          description="Reference"
+          error={error}
+        />,
+      ),
+    );
+  render("Missing");
+  const field = container!.querySelector("input")!;
+  expect(field.labels![0]!.textContent).toBe("Scale");
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  const ids = field.getAttribute("aria-describedby")!.split(" ");
+  expect(ids[0]).toBe("unit");
+  expect(ids.slice(1).map((id) => document.getElementById(id)?.textContent)).toEqual([
+    "Reference",
+    "Missing",
+  ]);
+  render();
+  expect(field.hasAttribute("aria-invalid")).toBe(false);
+  expect(field.getAttribute("aria-describedby")).toBe(ids.slice(0, 2).join(" "));
+  expect(document.getElementById(ids[2]!)).toBeNull();
 });

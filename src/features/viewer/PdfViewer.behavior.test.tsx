@@ -628,6 +628,14 @@ describe("PdfViewer behavior", () => {
       expect(transform().zoom).toBeCloseTo(before.zoom * Math.exp(0.096), 6);
 
       await act(async () => setAppPreference("wheelBehavior", "pan"));
+      const lineStart = transform();
+      await act(async () =>
+        stageHandler("onWheel")(
+          konvaPointerEvent({ x: 500, y: 350 }, { deltaX: 2, deltaY: -3, deltaMode: 1 }),
+        ),
+      );
+      expect(transform().panX).toBeCloseTo(lineStart.panX - 64);
+      expect(transform().panY).toBeCloseTo(lineStart.panY + 96);
       const beforePan = transform();
       await act(async () =>
         stageHandler("onWheel")(
@@ -835,6 +843,13 @@ describe("PdfViewer behavior", () => {
 
     it("toggles the drawing aids and honors key repeat only for zoom", async () => {
       await mount(createCalibratedSession());
+      const { snap, orthogonal } = workspaceProbe!;
+      await key("s");
+      expect(workspaceProbe!.snap).toBe(!snap);
+      await key("o");
+      expect(workspaceProbe!.orthogonal).toBe(!orthogonal);
+      expect((await key("l", { isComposing: true })).defaultPrevented).toBe(false);
+      expect(workspaceProbe!.activeTool).toBe("select");
       const fit = transform();
       await key("+");
       expect(transform().zoom).toBeCloseTo(fit.zoom * 1.25, 6);

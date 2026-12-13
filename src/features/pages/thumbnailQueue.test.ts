@@ -99,6 +99,7 @@ afterEach(async () => {
   await tick();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 describe("demand-driven thumbnails", () => {
   it("makes zero requests while closed and cancels on disposal", async () => {
@@ -176,7 +177,7 @@ describe("demand-driven thumbnails", () => {
   it.each([1, 3])(
     "bounds and releases the LRU by entries and pixels after traversing 500 pages twice (DPR %s)",
     async (dpr) => {
-      Object.defineProperty(window, "devicePixelRatio", { value: dpr, configurable: true });
+      vi.stubGlobal("devicePixelRatio", dpr);
       const pdf = pdfDouble({ automatic: true });
       const thumbnails = queue(pdf.document);
       let firstCanvas: HTMLCanvasElement | undefined;
@@ -257,7 +258,7 @@ describe("demand-driven thumbnails", () => {
     },
   );
   it("copies a completed main background without decoding the page again", async () => {
-    Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true });
+    vi.stubGlobal("devicePixelRatio", 2);
     const pdf = pdfDouble({ automatic: true });
     const background = raster(2400, 1800);
     setMainPdfPage(pdf.document, 1);
@@ -398,22 +399,17 @@ describe("thumbnails across panels", () => {
     expect(pdf.render).toHaveBeenCalledTimes(2);
   });
   it("drops kept previews rendered for another pixel density", async () => {
-    const dpr = window.devicePixelRatio;
-    try {
-      Object.defineProperty(window, "devicePixelRatio", { value: 1, configurable: true });
-      const pdf = pdfDouble({ automatic: true });
-      const first = acquire(pdf.document);
-      first.setWindow([1]);
-      await tick();
-      await tick();
-      Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true });
-      first.park(); // Parked after the change, but its previews are still 1x.
-      expect(parkedThumbnails(pdf.document).size).toBe(0);
-      expect(acquire(pdf.document)).not.toBe(first);
-      expect(first.size).toBe(0);
-    } finally {
-      Object.defineProperty(window, "devicePixelRatio", { value: dpr, configurable: true });
-    }
+    vi.stubGlobal("devicePixelRatio", 1);
+    const pdf = pdfDouble({ automatic: true });
+    const first = acquire(pdf.document);
+    first.setWindow([1]);
+    await tick();
+    await tick();
+    vi.stubGlobal("devicePixelRatio", 2);
+    first.park(); // Parked after the change, but its previews are still 1x.
+    expect(parkedThumbnails(pdf.document).size).toBe(0);
+    expect(acquire(pdf.document)).not.toBe(first);
+    expect(first.size).toBe(0);
   });
   it("asks again before decoding a heavy document's previews in a new panel", async () => {
     const pdf = pdfDouble({ automatic: true });

@@ -152,6 +152,16 @@ describe.each(Object.keys(DEFAULT_THEMES))("default theme (%s)", (theme) => {
     return found;
   };
 
+  it.each(["--color-surface-panel", "--color-surface-raised", "--color-surface-field"])(
+    "keeps standard text and focus marks legible on %s",
+    (surface) => {
+      for (const text of ["--color-text-primary", "--color-text-secondary"]) {
+        expect(contrast(value(text), value(surface)), text).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(contrast(value("--color-focus-semantic"), value(surface))).toBeGreaterThanOrEqual(3);
+    },
+  );
+
   it("keeps field borders at 3:1 and pressed secondary text at 4.5:1", () => {
     expect(
       contrast(value("--color-text-secondary"), value("--color-control-active-surface")),

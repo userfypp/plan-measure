@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+import { resolve } from "node:path";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -7,21 +9,21 @@ import { ClassificationManager } from "./ClassificationManager";
 import { ClassificationWorkspace } from "./ClassificationWorkspace";
 
 const managerCss = readFileSync(
-  new URL("./ClassificationManager.module.css", import.meta.url),
+  resolve(import.meta.dirname, "./ClassificationManager.module.css"),
   "utf8",
 );
 
 const workspaceCss = readFileSync(
-  new URL("./ClassificationWorkspace.module.css", import.meta.url),
+  resolve(import.meta.dirname, "./ClassificationWorkspace.module.css"),
   "utf8",
 );
 
 const inlineFieldCss = readFileSync(
-  new URL("../../components/ui/InlineField.module.css", import.meta.url),
+  resolve(import.meta.dirname, "../../components/ui/InlineField.module.css"),
   "utf8",
 );
 const inputCss = readFileSync(
-  new URL("../../components/ui/Input.module.css", import.meta.url),
+  resolve(import.meta.dirname, "../../components/ui/Input.module.css"),
   "utf8",
 );
 
@@ -358,8 +360,17 @@ describe("classification surfaces", () => {
       />,
     );
 
-    expect(managerMarkup).toContain('disabled=""');
-    expect(assignmentMarkup).toContain('disabled=""');
+    const doc = new DOMParser().parseFromString(managerMarkup + assignmentMarkup, "text/html");
+    expect(
+      doc.querySelector<HTMLInputElement>(
+        '[aria-label="Classification catalog"] input[placeholder="Dimension name"]',
+      )?.disabled,
+    ).toBe(true);
+    expect(
+      doc.querySelector<HTMLButtonElement>(
+        '[aria-label="Classification assignment"] button[aria-label="Trade"]',
+      )?.disabled,
+    ).toBe(true);
   });
 
   it("renders long catalog names and several dimensions without throwing", () => {

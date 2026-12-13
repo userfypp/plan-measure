@@ -13,10 +13,6 @@ beforeEach(() => {
   (
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
   ).IS_REACT_ACT_ENVIRONMENT = true;
-  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
-    configurable: true,
-    value: vi.fn(),
-  });
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -25,7 +21,6 @@ beforeEach(() => {
 afterEach(() => {
   if (root) act(() => root?.unmount());
   container?.remove();
-  document.querySelectorAll('[role="tooltip"]').forEach((element) => element.remove());
   root = null;
   container = null;
 });
@@ -119,4 +114,45 @@ describe("shared disabled control semantics", () => {
     expect(plain!.className).not.toBe(quiet!.className);
     expect(quiet!.className).toMatch(/quiet/);
   });
+});
+
+it("blocks submission while loading and restores the requested type when ready", () => {
+  const submit = vi.fn();
+  const render = (loading: boolean) =>
+    act(() =>
+      root!.render(
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
+        >
+          <Button loading={loading} type="submit">
+            Save
+          </Button>
+          <Button>Cancel</Button>
+        </form>,
+      ),
+    );
+  render(true);
+  const [save, cancel] = container!.querySelectorAll("button");
+  expect(cancel!.type).toBe("button");
+  expect(save!.type).toBe("submit");
+  expect(save!.disabled).toBe(true);
+  expect(save!.getAttribute("aria-busy")).toBe("true");
+  act(() => save!.click());
+  expect(submit).not.toHaveBeenCalled();
+  render(false);
+  expect(save!.disabled).toBe(false);
+  expect(save!.hasAttribute("aria-busy")).toBe(false);
+  act(() => save!.click());
+  expect(submit).toHaveBeenCalledOnce();
+});
+it("distinguishes an unpressed icon toggle from an ordinary action", () => {
+  for (const pressed of [false, true, undefined]) {
+    act(() => root!.render(<IconButton icon={<span />} aria-label="Snap" pressed={pressed} />));
+    expect(container!.querySelector("button")!.getAttribute("aria-pressed")).toBe(
+      pressed === undefined ? null : String(pressed),
+    );
+  }
 });

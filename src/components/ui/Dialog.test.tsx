@@ -41,6 +41,32 @@ function renderDialog(onClose: () => void) {
 }
 
 describe("Dialog", () => {
+  it("cancels the native dismissal and delegates a single close request", () => {
+    const onClose = vi.fn();
+    const dialog = renderDialog(onClose).closest("dialog")!;
+    const event = new Event("cancel", { cancelable: true });
+    act(() => dialog.dispatchEvent(event));
+    expect(event.defaultPrevented).toBe(true);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("focuses the first input and restores the opener on native close", () => {
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    try {
+      opener.focus();
+      const onClose = vi.fn();
+      const input = renderDialog(onClose);
+      expect(document.activeElement).toBe(input);
+      const dialog = input.closest("dialog")!;
+      act(() => dialog.close());
+      expect(onClose).toHaveBeenCalledOnce();
+      expect(document.activeElement).toBe(opener);
+    } finally {
+      opener.remove();
+    }
+  });
+
   it("ignores Escape while an IME composition is in progress", () => {
     const onClose = vi.fn();
     const input = renderDialog(onClose);

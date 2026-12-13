@@ -229,6 +229,37 @@ describe("ClassificationManager interactions", () => {
     expect(buttonByLabel("Actions for value Electrical").disabled).toBe(true);
   });
 
+  it("rejects blank and canonically equivalent names before creating dimensions or values", () => {
+    const props = createProps({
+      catalog: {
+        dimensions: [
+          {
+            ...catalog.dimensions[0]!,
+            name: "Café",
+            values: [{ id: "v", name: "Étage", archived: false }],
+          },
+        ],
+      },
+    });
+    renderManager(props);
+    const dimension = inputByLabel("New dimension");
+    const value = inputByLabel("New value for Café");
+    for (const input of [dimension, value]) {
+      setInputValue(input, "   ");
+      act(() => input.form!.requestSubmit());
+    }
+    expect(props.onCreateDimension).not.toHaveBeenCalled();
+    expect(props.onCreateValue).not.toHaveBeenCalled();
+    setInputValue(dimension, " CAFE\u0301 ");
+    setInputValue(value, " E\u0301TAGE ");
+    act(() => dimension.form!.requestSubmit());
+    act(() => value.form!.requestSubmit());
+    expect(container!.textContent).toContain("Dimension names must be unique.");
+    expect(container!.textContent).toContain("Value names must be unique in this dimension.");
+    expect(props.onCreateDimension).not.toHaveBeenCalled();
+    expect(props.onCreateValue).not.toHaveBeenCalled();
+  });
+
   it("preserves inline create dimension and create value workflows", () => {
     const props = createProps();
     renderManager(props);
