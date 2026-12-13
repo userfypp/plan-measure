@@ -135,7 +135,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   defaultZoom: "fit-page",
   wheelBehavior: "zoom",
   dateFormat: "medium",
-  widerSidebar: false,
+  widerSidebar: true,
   viewerContextMenu: true,
   crosshairCursor: true,
   liveLength: false,

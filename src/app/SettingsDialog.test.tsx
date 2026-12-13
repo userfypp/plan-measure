@@ -783,7 +783,7 @@ describe("SettingsDialog", () => {
       defaultZoom: "fit-width",
       wheelBehavior: "pan",
       dateFormat: "with-time",
-      widerSidebar: true,
+      widerSidebar: false,
       crosshairCursor: false,
       liveLength: true,
       finishOnDoubleClick: true,
