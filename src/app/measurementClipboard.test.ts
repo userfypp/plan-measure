@@ -15,7 +15,13 @@ import {
   registerMeasurementClipboardInvalidation,
   samePageDuplicateOffset,
 } from "./measurementClipboard";
-import type { PasteMeasurementCommand } from "./sessionState";
+import {
+  createEmptySession,
+  initialSessionState,
+  sessionReducer,
+  type PasteMeasurementCommand,
+  type SessionCommandResult,
+} from "./sessionState";
 
 const measurement: Measurement = {
   id: "source",
@@ -169,17 +175,62 @@ describe("measurement clipboard orchestration", () => {
         { x: 10, y: 25 },
       ],
     ],
+    [
+      "rectangle",
+      [
+        { x: 10, y: 10 },
+        { x: 30, y: 10 },
+        { x: 30, y: 25 },
+        { x: 10, y: 25 },
+      ],
+    ],
+    [
+      "ellipse",
+      [
+        { x: 10, y: 10 },
+        { x: 30, y: 10 },
+        { x: 30, y: 25 },
+        { x: 10, y: 25 },
+      ],
+    ],
+    [
+      "cloud",
+      [
+        { x: 10, y: 10 },
+        { x: 30, y: 10 },
+        { x: 30, y: 25 },
+        { x: 10, y: 25 },
+      ],
+    ],
+    [
+      "count",
+      [
+        { x: 10, y: 10 },
+        { x: 25, y: 20 },
+      ],
+    ],
   ] as const)(
     "offsets same-page %s paste by a screen-space-consistent translation without changing metadata",
     (type, points) => {
-      const source: Measurement = {
-        ...measurement,
-        type,
-        name: "Preserved",
-        calibrationId: "source-scale",
-        classificationValueIds: ["archived-value"],
-        points: points.map((point) => ({ ...point })),
-      };
+      const source = (
+        type === "count"
+          ? {
+              ...measurement,
+              type: "count",
+              name: "Preserved",
+              calibrationId: null,
+              classificationValueIds: ["archived-value"],
+              points: points.map((point) => ({ ...point })),
+            }
+          : {
+              ...measurement,
+              type,
+              name: "Preserved",
+              calibrationId: "source-scale",
+              classificationValueIds: ["archived-value"],
+              points: points.map((point) => ({ ...point })),
+            }
+      ) as Measurement;
       const sourceBefore = structuredClone(source);
       const pasteMeasurement = vi
         .fn<(command: PasteMeasurementCommand) => boolean>()
@@ -633,4 +684,144 @@ describe("paste offset setting", () => {
       expect(pastedShift()).toBe(DUPLICATE_OFFSET_PX[offset]);
     },
   );
+});
+
+describe("clipboard edge guards and sessionReducer integration", () => {
+  it("returns 0 offset when bounds are null or zoom is zero, negative, or NaN", () => {
+    expect(samePageDuplicateOffset([measurement], null, 1)).toBe(0);
+    expect(
+      samePageDuplicateOffset([measurement], { width: 100, height: 100, rotation: 0 }, 0),
+    ).toBe(0);
+    expect(
+      samePageDuplicateOffset([measurement], { width: 100, height: 100, rotation: 0 }, -2),
+    ).toBe(0);
+    expect(
+      samePageDuplicateOffset([measurement], { width: 100, height: 100, rotation: 0 }, Number.NaN),
+    ).toBe(0);
+    expect(
+      samePageDuplicateOffset([measurement], { width: 100, height: 100, rotation: 0 }, Infinity),
+    ).toBe(0);
+  });
+
+  it("integrates pasteMeasurementsClipboard with real sessionReducer for cross-page scale assignment and rejection", () => {
+    const baseSession = createEmptySession({ name: "plan.pdf", size: 100, lastModified: 1 }, 2);
+    baseSession.pages[1]!.calibrations = [
+      {
+        id: "scale-p1",
+        name: "P1 Scale",
+        mode: "uniform",
+        start: { x: 0, y: 0 },
+        end: { x: 10, y: 0 },
+        referenceDistanceMm: 1000,
+      },
+    ];
+    baseSession.pages[1]!.activeCalibrationId = "scale-p1";
+    baseSession.pages[2]!.calibrations = [
+      {
+        id: "scale-p2",
+        name: "P2 Scale",
+        mode: "uniform",
+        start: { x: 0, y: 0 },
+        end: { x: 20, y: 0 },
+        referenceDistanceMm: 1000,
+      },
+    ];
+    baseSession.pages[2]!.activeCalibrationId = "scale-p2";
+
+    let state: SessionCommandResult = { ...initialSessionState, session: baseSession };
+    const selectMeasurements = vi.fn();
+
+    // Same-page paste offsets geometry and keeps destination active calibration.
+    const pastedSamePage = pasteMeasurementsClipboard({
+      clipboard: {
+        sourcePageNumber: 1,
+        measurement: { ...measurement, calibrationId: "scale-p1" },
+        measurements: [{ ...measurement, calibrationId: "scale-p1" }],
+      },
+      pageNumber: 1,
+      destinationBounds: { width: 100, height: 100, rotation: 0 },
+      destinationZoom: 2,
+      pasteMeasurements: (commands) => {
+        const next = sessionReducer(state, { type: "PASTE_MEASUREMENTS", commands: [...commands] });
+        if (next === state) return false;
+        state = next;
+        return true;
+      },
+      selectMeasurements,
+      createId: () => "copy-p1",
+    });
+    expect(pastedSamePage).toEqual(["copy-p1"]);
+    expect(selectMeasurements).toHaveBeenCalledWith(["copy-p1"]);
+    expect(state.session!.pages[1]!.measurements[0]).toMatchObject({
+      id: "copy-p1",
+      calibrationId: "scale-p1",
+      points: [
+        { x: 6, y: 6 },
+        { x: 16, y: 6 },
+      ],
+    });
+
+    // Cross-page paste assigns page 2's active scale without offsetting points.
+    const pastedCrossPage = pasteMeasurementsClipboard({
+      clipboard: {
+        sourcePageNumber: 1,
+        measurement: { ...measurement, calibrationId: "scale-p1" },
+        measurements: [{ ...measurement, calibrationId: "scale-p1" }],
+      },
+      pageNumber: 2,
+      destinationBounds: { width: 100, height: 100, rotation: 0 },
+      destinationZoom: 1,
+      pasteMeasurements: (commands) => {
+        const next = sessionReducer(state, { type: "PASTE_MEASUREMENTS", commands: [...commands] });
+        if (next === state) return false;
+        state = next;
+        return true;
+      },
+      selectMeasurements,
+      createId: () => "copy-p2",
+    });
+    expect(pastedCrossPage).toEqual(["copy-p2"]);
+    expect(state.session!.pages[2]!.measurements[0]).toMatchObject({
+      id: "copy-p2",
+      calibrationId: "scale-p2",
+      points: measurement.points,
+    });
+
+    // Rejected paste onto a page lacking an active scale leaves state and selection untouched.
+    const noScaleSession = structuredClone(state.session!);
+    noScaleSession.pages[2]!.activeCalibrationId = null;
+    noScaleSession.pages[2]!.calibrations = [];
+    const rejectedState: SessionCommandResult = {
+      ...initialSessionState,
+      session: noScaleSession,
+    };
+    let currentRejectedState: SessionCommandResult = rejectedState;
+    selectMeasurements.mockClear();
+    const rejectedIds = pasteMeasurementsClipboard({
+      clipboard: {
+        sourcePageNumber: 1,
+        measurement: { ...measurement, calibrationId: "scale-p1" },
+        measurements: [{ ...measurement, calibrationId: "scale-p1" }],
+      },
+      pageNumber: 2,
+      destinationBounds: { width: 100, height: 100, rotation: 0 },
+      destinationZoom: 1,
+      pasteMeasurements: (commands) => {
+        const next = sessionReducer(currentRejectedState, {
+          type: "PASTE_MEASUREMENTS",
+          commands: [...commands],
+        });
+        currentRejectedState = next;
+        return !next.error && next.session !== noScaleSession;
+      },
+      selectMeasurements,
+      createId: () => "should-not-commit",
+    });
+    expect(rejectedIds).toBeNull();
+    expect(currentRejectedState.session).toBe(noScaleSession);
+    expect(currentRejectedState.error).toBe(
+      "Select a valid scale on this page before pasting measurements.",
+    );
+    expect(selectMeasurements).not.toHaveBeenCalled();
+  });
 });

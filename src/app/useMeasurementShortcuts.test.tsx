@@ -299,6 +299,29 @@ describe("pasting with the keyboard", () => {
     expect(tooBig.calls.setError).toHaveBeenCalledWith(
       "The copied measurements do not fit within this page without changing their geometry.",
     );
+    act(() => root!.unmount());
+    container!.remove();
+
+    // Exact boundary (points at [0..10, 0..0]) fits on 10x10; 9x10 fails by 1 unit.
+    const exactFit = setup({
+      measurementClipboard: clipboard(2, "exact"),
+      viewerPageBounds: { pageNumber: 1, bounds: { width: 10, height: 10, rotation: 0 } },
+    });
+    press("v", pasteKey);
+    expect(exactFit.calls.pasteMeasurements).toHaveBeenCalledOnce();
+    expect(exactFit.calls.setError).not.toHaveBeenCalled();
+    act(() => root!.unmount());
+    container!.remove();
+
+    const oneShort = setup({
+      measurementClipboard: clipboard(2, "too-wide"),
+      viewerPageBounds: { pageNumber: 1, bounds: { width: 9, height: 10, rotation: 0 } },
+    });
+    press("v", pasteKey);
+    expect(oneShort.calls.pasteMeasurements).not.toHaveBeenCalled();
+    expect(oneShort.calls.setError).toHaveBeenCalledWith(
+      "The copied measurements do not fit within this page without changing their geometry.",
+    );
   });
 
   it("asks to wait when the destination page has not finished loading", () => {

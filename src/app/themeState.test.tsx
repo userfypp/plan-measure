@@ -2,7 +2,7 @@
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   SYSTEM_THEME_QUERY,
   THEME_STORAGE_KEY,
@@ -44,6 +44,10 @@ class MatchMediaController {
     const event = { matches: dark, media: SYSTEM_THEME_QUERY } as MediaQueryListEvent;
     for (const listener of this.listeners) listener(event);
   }
+
+  get listenerCount(): number {
+    return this.listeners.size;
+  }
 }
 
 function ThemeProbe() {
@@ -59,6 +63,8 @@ function ThemeProbe() {
     </div>
   );
 }
+
+const originalMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
@@ -113,6 +119,9 @@ afterEach(() => {
   container?.remove();
   root = null;
   container = null;
+  vi.restoreAllMocks();
+  if (originalMatchMedia) Object.defineProperty(window, "matchMedia", originalMatchMedia);
+  else delete (window as { matchMedia?: unknown }).matchMedia;
 });
 
 describe("ThemeProvider", () => {
@@ -202,6 +211,43 @@ describe("ThemeProvider", () => {
 
     act(() => media.setDark(true));
 
+    expect(stateText()).toBe("light:light");
+    expect(document.documentElement.dataset.theme).toBe("light");
+  });
+
+  it("re-subscribes to OS changes when switching back to System after an explicit theme, and removes listener on unmount", () => {
+    installMatchMedia(true);
+    renderThemeProvider();
+    expect(media.listenerCount).toBe(1);
+
+    choose("light");
+    expect(stateText()).toBe("light:light");
+
+    choose("system");
+    expect(stateText()).toBe("system:dark");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+
+    act(() => media.setDark(false));
+    expect(stateText()).toBe("system:light");
+
+    act(() => root?.unmount());
+    root = null;
+    expect(media.listenerCount).toBe(0);
+  });
+
+  it("handles localStorage read and write failures gracefully without crashing", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("Storage disabled", "SecurityError");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Quota exceeded", "QuotaExceededError");
+    });
+
+    installMatchMedia(true);
+    renderThemeProvider();
+    expect(stateText()).toBe("system:dark");
+
+    choose("light");
     expect(stateText()).toBe("light:light");
     expect(document.documentElement.dataset.theme).toBe("light");
   });

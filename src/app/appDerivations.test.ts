@@ -3,6 +3,7 @@ import { toolRailRegistry } from "../features/viewer/toolRegistry";
 import type { CurrentSession, Measurement, PageState } from "../types/domain";
 import {
   calibrationMeasurementCount,
+  calibrationReferenceEditPreview,
   getAddCountItemsDisabledReason,
   getMeasurementToolDisabledReason,
   getPrecisionAuthoringDisabledReason,
@@ -48,8 +49,73 @@ describe("appDerivations", () => {
     expect(getPreviewPages(null, undefined, undefined)).toBeUndefined();
   });
 
-  it("derives disabled reasons", () => {
+  it("derives calibrationReferenceEditPreview and returns updated preview page and pages map when valid", () => {
+    const cal1 = {
+      id: "c1",
+      name: "Scale 1",
+      mode: "uniform" as const,
+      start: { x: 0, y: 0 },
+      end: { x: 10, y: 0 },
+      referenceDistanceMm: 1000,
+    };
+    const cal2 = {
+      id: "c2",
+      name: "Scale 2",
+      mode: "uniform" as const,
+      start: { x: 0, y: 0 },
+      end: { x: 20, y: 0 },
+      referenceDistanceMm: 2000,
+    };
+    const p1 = {
+      pageNumber: 1,
+      measurements: [],
+      calibrations: [cal1, cal2],
+    } as unknown as PageState;
+    const p2 = page(2, []);
+    const session = { pages: { 1: p1, 2: p2 } } as unknown as CurrentSession;
+    const edit = {
+      pageNumber: 1,
+      calibrationId: "c1",
+      reference: "uniform" as const,
+      points: [
+        { x: 5, y: 5 },
+        { x: 25, y: 5 },
+      ] as [{ x: number; y: number }, { x: number; y: number }],
+    };
+
+    const previewCalibration = calibrationReferenceEditPreview(session, edit);
+    expect(previewCalibration).toMatchObject({
+      id: "c1",
+      start: { x: 5, y: 5 },
+      end: { x: 25, y: 5 },
+    });
+    expect(calibrationReferenceEditPreview(null, edit)).toBeNull();
+    expect(
+      calibrationReferenceEditPreview(session, { ...edit, calibrationId: "missing" }),
+    ).toBeNull();
+
+    expect(getPreviewPage(p1, edit, previewCalibration, false)).toBe(p1);
+    expect(getPreviewPage(p2, edit, previewCalibration, true)).toBe(p2);
+
+    const previewPage = getPreviewPage(p1, edit, previewCalibration, true);
+    expect(previewPage).not.toBe(p1);
+    expect(previewPage?.calibrations[0]).toEqual(previewCalibration);
+    expect(previewPage?.calibrations[1]).toBe(cal2);
+
+    const previewPages = getPreviewPages(session, p1, previewPage);
+    expect(previewPages).not.toBe(session.pages);
+    expect(previewPages?.[1]).toBe(previewPage);
+    expect(previewPages?.[2]).toBe(p2);
+  });
+
+  it("derives all disabled reasons for precision authoring, measurement tools, and Add count items", () => {
     expect(getPrecisionAuthoringDisabledReason(null)).toContain("Precision drawing");
+    expect(
+      getPrecisionAuthoringDisabledReason({
+        available: false,
+        unavailableReason: "Open more room to draw",
+      } as never),
+    ).toBe("Open more room to draw");
     expect(getMeasurementToolDisabledReason(true, "locked", true, "blocked")).toBe("locked");
     expect(getMeasurementToolDisabledReason(false, "locked", true, "blocked")).toBe("blocked");
     expect(getMeasurementToolDisabledReason(false, "locked", false, "blocked")).toBe(
@@ -58,6 +124,22 @@ describe("appDerivations", () => {
     expect(getAddCountItemsDisabledReason(null, false, "l", false, "b", false)).toBe(
       "Show this count before adding items",
     );
+    expect(
+      getAddCountItemsDisabledReason(measurement("a", "c", false), false, "l", false, "b", false),
+    ).toBe("Show this count before adding items");
+    expect(
+      getAddCountItemsDisabledReason(
+        measurement("a", "c"),
+        true,
+        "Tools locked",
+        false,
+        "b",
+        false,
+      ),
+    ).toBe("Tools locked");
+    expect(
+      getAddCountItemsDisabledReason(measurement("a", "c"), false, "l", true, "No space", false),
+    ).toBe("No space");
     expect(
       getAddCountItemsDisabledReason(measurement("a", "c"), false, "l", false, "b", true),
     ).toBe("Finish or cancel the current edit first");

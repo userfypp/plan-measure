@@ -537,34 +537,18 @@ describe("workspace selection state", () => {
     expect(workspaceReducer(enabled, { type: "RESET_WORKSPACE" }).snap).toBe(false);
   });
 
-  it("clears the selection when its measurement is deleted", () => {
+  it("clears selection and closes Details on CLEAR_SELECTION", () => {
     const selected = workspaceReducer(initialWorkspaceState, {
       type: "SELECT_MEASUREMENT",
       id: "line-1",
     });
-    const cleared = workspaceReducer(selected, { type: "CLEAR_SELECTION" });
+    const details = workspaceReducer(selected, { type: "OPEN_MEASUREMENT_DETAILS" });
+    const cleared = workspaceReducer(details, { type: "CLEAR_SELECTION" });
 
     expect(cleared.selectedMeasurementId).toBeNull();
-  });
-
-  it("clears the selection on page change", () => {
-    const selected = workspaceReducer(initialWorkspaceState, {
-      type: "SELECT_MEASUREMENT",
-      id: "stale-measurement",
-    });
-    const pageWorkspace = workspaceReducer(selected, { type: "CLEAR_SELECTION" });
-
-    expect(pageWorkspace.selectedMeasurementId).toBeNull();
-  });
-
-  it("does not restore selection when a workspace is replaced", () => {
-    const selected = workspaceReducer(initialWorkspaceState, {
-      type: "SELECT_MEASUREMENT",
-      id: "stale-measurement",
-    });
-    const replacementWorkspace = workspaceReducer(selected, { type: "CLEAR_SELECTION" });
-
-    expect(replacementWorkspace.selectedMeasurementId).toBeNull();
+    expect(cleared.selectedMeasurementIds).toEqual([]);
+    expect(cleared.measurementDetailsOpen).toBe(false);
+    expect(workspaceReducer(cleared, { type: "CLEAR_SELECTION" })).toBe(cleared);
   });
 
   it("keeps selection in WorkspaceState while AppState clears its visible error", () => {
@@ -793,5 +777,158 @@ describe("workspace defaults from preferences", () => {
       resetAppPreferences();
     }
     expect(createInitialWorkspaceState().snap).toBe(false);
+  });
+});
+
+describe("CHOOSE_TOOL keepSelection, COMPLETE_CALIBRATION, X/Y scale copy, and no-op guards", () => {
+  it("preserves selection and details when CHOOSE_TOOL passes keepSelection: true", () => {
+    const selected = workspaceReducer(initialWorkspaceState, {
+      type: "SELECT_MEASUREMENT",
+      id: "count-1",
+    });
+    const withDetails = workspaceReducer(selected, { type: "OPEN_MEASUREMENT_DETAILS" });
+
+    const kept = workspaceReducer(withDetails, {
+      type: "CHOOSE_TOOL",
+      tool: "count",
+      keepSelection: true,
+    });
+    expect(kept.activeTool).toBe("count");
+    expect(kept.selectedMeasurementId).toBe("count-1");
+    expect(kept.selectedMeasurementIds).toEqual(["count-1"]);
+    expect(kept.measurementDetailsOpen).toBe(true);
+
+    const cleared = workspaceReducer(withDetails, { type: "CHOOSE_TOOL", tool: "count" });
+    expect(cleared.selectedMeasurementId).toBeNull();
+    expect(cleared.selectedMeasurementIds).toEqual([]);
+    expect(cleared.measurementDetailsOpen).toBe(false);
+  });
+
+  it("clears calibration flow, candidate, and calibrate draft on COMPLETE_CALIBRATION without touching measurement drafts", () => {
+    const flow = beginCalibrationFlow(1, null, "uniform");
+    const calibrating = {
+      ...initialWorkspaceState,
+      calibrationFlow: flow,
+      calibrationCandidate: selectCalibrationReference(flow, [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+      ]),
+      draft: { type: "calibrate" as const, points: [{ x: 0, y: 0 }] },
+    };
+    const completed = workspaceReducer(calibrating, { type: "COMPLETE_CALIBRATION" });
+    expect(completed.calibrationFlow).toBeNull();
+    expect(completed.calibrationCandidate).toBeNull();
+    expect(completed.draft).toBeNull();
+
+    const withPathDraft = {
+      ...calibrating,
+      draft: {
+        type: "path" as const,
+        measurementType: "line" as const,
+        points: [{ x: 1, y: 2 }],
+      },
+    };
+    const completedWithPath = workspaceReducer(withPathDraft, { type: "COMPLETE_CALIBRATION" });
+    expect(completedWithPath.draft).toEqual(withPathDraft.draft);
+    expect(completedWithPath.calibrationFlow).toBeNull();
+  });
+
+  it("deep-copies X/Y scale references on COPY_SCALE", () => {
+    const xyScale = {
+      id: "xy-1",
+      name: "X/Y grid",
+      mode: "xy" as const,
+      xReference: { start: { x: 0, y: 0 }, end: { x: 10, y: 0 }, referenceDistanceMm: 1000 },
+      yReference: { start: { x: 0, y: 0 }, end: { x: 0, y: 20 }, referenceDistanceMm: 2000 },
+    };
+    const copied = workspaceReducer(initialWorkspaceState, {
+      type: "COPY_SCALE",
+      pageNumber: 2,
+      calibration: xyScale,
+    });
+    xyScale.xReference.end.x = 999;
+    xyScale.yReference.start.y = 888;
+    expect(copied.scaleClipboard).toEqual({
+      sourcePageNumber: 2,
+      calibration: {
+        id: "xy-1",
+        name: "X/Y grid",
+        mode: "xy",
+        xReference: { start: { x: 0, y: 0 }, end: { x: 10, y: 0 }, referenceDistanceMm: 1000 },
+        yReference: { start: { x: 0, y: 0 }, end: { x: 0, y: 20 }, referenceDistanceMm: 2000 },
+      },
+    });
+  });
+
+  it("returns the exact same state reference for no-op commands", () => {
+    const selected = workspaceReducer(initialWorkspaceState, {
+      type: "SELECT_MEASUREMENT",
+      id: "m1",
+    });
+    const openDetails = workspaceReducer(selected, { type: "OPEN_MEASUREMENT_DETAILS" });
+
+    expect(workspaceReducer(initialWorkspaceState, { type: "CHOOSE_TOOL", tool: "select" })).toBe(
+      initialWorkspaceState,
+    );
+    expect(workspaceReducer(selected, { type: "SELECT_MEASUREMENT", id: "m1" })).toBe(selected);
+    expect(
+      workspaceReducer(selected, { type: "RECONCILE_SELECTION", availableIds: ["m1", "m2"] }),
+    ).toBe(selected);
+    expect(workspaceReducer(initialWorkspaceState, { type: "CLEAR_SELECTION" })).toBe(
+      initialWorkspaceState,
+    );
+    expect(
+      workspaceReducer(initialWorkspaceState, {
+        type: "COPY_MEASUREMENTS",
+        pageNumber: 1,
+        measurements: [],
+      }),
+    ).toBe(initialWorkspaceState);
+    expect(workspaceReducer(initialWorkspaceState, { type: "CLEAR_MEASUREMENT_CLIPBOARD" })).toBe(
+      initialWorkspaceState,
+    );
+    expect(workspaceReducer(initialWorkspaceState, { type: "CLEAR_DRAFT" })).toBe(
+      initialWorkspaceState,
+    );
+    expect(workspaceReducer(initialWorkspaceState, { type: "COMPLETE_DRAFT" })).toBe(
+      initialWorkspaceState,
+    );
+    expect(workspaceReducer(initialWorkspaceState, { type: "SET_ORTHOGONAL", value: false })).toBe(
+      initialWorkspaceState,
+    );
+    expect(workspaceReducer(initialWorkspaceState, { type: "SET_SNAP", value: false })).toBe(
+      initialWorkspaceState,
+    );
+    expect(workspaceReducer(initialWorkspaceState, { type: "CANCEL_CALIBRATION" })).toBe(
+      initialWorkspaceState,
+    );
+    expect(workspaceReducer(initialWorkspaceState, { type: "COMPLETE_CALIBRATION" })).toBe(
+      initialWorkspaceState,
+    );
+    expect(
+      workspaceReducer(initialWorkspaceState, {
+        type: "UPDATE_REFERENCE_EDIT",
+        points: [
+          { x: 0, y: 0 },
+          { x: 1, y: 0 },
+        ],
+      }),
+    ).toBe(initialWorkspaceState);
+    expect(workspaceReducer(initialWorkspaceState, { type: "CANCEL_REFERENCE_EDIT" })).toBe(
+      initialWorkspaceState,
+    );
+    expect(workspaceReducer(initialWorkspaceState, { type: "CONFIRM_REFERENCE_EDIT" })).toBe(
+      initialWorkspaceState,
+    );
+    expect(
+      workspaceReducer(initialWorkspaceState, { type: "SET_WORKSPACE_MODULE", module: "scales" }),
+    ).toBe(initialWorkspaceState);
+    expect(workspaceReducer(initialWorkspaceState, { type: "OPEN_MEASUREMENT_DETAILS" })).toBe(
+      initialWorkspaceState,
+    );
+    expect(workspaceReducer(openDetails, { type: "OPEN_MEASUREMENT_DETAILS" })).toBe(openDetails);
+    expect(workspaceReducer(initialWorkspaceState, { type: "CLOSE_MEASUREMENT_DETAILS" })).toBe(
+      initialWorkspaceState,
+    );
   });
 });
