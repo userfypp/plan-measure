@@ -279,6 +279,7 @@ describe("OverlayHost classification deletion", () => {
 
 it("explains and confirms discarding a project that exists only in memory", () => {
   const confirm = vi.fn();
+  const cancel = vi.fn();
   function Request() {
     const { requestReplacePdf } = useOverlayState();
     return (
@@ -295,7 +296,7 @@ it("explains and confirms discarding a project that exists only in memory", () =
     root!.render(
       <OverlayProvider>
         <Request />
-        <OverlayHost onDialogConfirm={confirm} />
+        <OverlayHost onDialogConfirm={confirm} onDialogCancel={cancel} />
       </OverlayProvider>,
     ),
   );
@@ -305,10 +306,186 @@ it("explains and confirms discarding a project that exists only in memory", () =
   expect(document.querySelector("dialog")?.textContent).toContain("export it first");
   act(() => buttonByText("Cancel").click());
   expect(confirm).not.toHaveBeenCalled();
+  expect(cancel).toHaveBeenCalledWith({
+    type: "replacePdf",
+    payload: { pdfId: "new", fileName: "B.pdf", discardUnsavedProject: true },
+  });
   act(() => buttonByText("Request new PDF").click());
   act(() => buttonByText("Discard and open").click());
   expect(confirm).toHaveBeenCalledWith({
     type: "replacePdf",
     payload: { pdfId: "new", fileName: "B.pdf", discardUnsavedProject: true },
+  });
+});
+
+describe("OverlayHost remaining dialogs and confirmations", () => {
+  it("renders nothing when no overlay is active", () => {
+    act(() =>
+      root!.render(
+        <OverlayProvider>
+          <OverlayHost />
+        </OverlayProvider>,
+      ),
+    );
+    expect(container!.innerHTML).toBe("");
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("handles replacePdf normal and recoveryProtected confirm and cancel flows", () => {
+    const confirm = vi.fn();
+    const cancel = vi.fn();
+    function Request() {
+      const { requestReplacePdf } = useOverlayState();
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => requestReplacePdf({ pdfId: "normal", fileName: "Next.pdf" })}
+          >
+            Open normal
+          </button>
+          <button
+            type="button"
+            onClick={() => requestReplacePdf({ pdfId: "rec", recoveryProtected: true })}
+          >
+            Open recovery
+          </button>
+        </>
+      );
+    }
+
+    act(() =>
+      root!.render(
+        <OverlayProvider>
+          <Request />
+          <OverlayHost onDialogConfirm={confirm} onDialogCancel={cancel} />
+        </OverlayProvider>,
+      ),
+    );
+
+    act(() => buttonByText("Open normal").click());
+    expect(document.querySelector("dialog")?.textContent).toContain("Next.pdf");
+    act(() => buttonByText("Cancel").click());
+    expect(cancel).toHaveBeenCalledWith({
+      type: "replacePdf",
+      payload: { pdfId: "normal", fileName: "Next.pdf" },
+    });
+
+    act(() => buttonByText("Open normal").click());
+    const normalDialogButtons = document.querySelectorAll<HTMLButtonElement>("dialog button");
+    act(() => normalDialogButtons[normalDialogButtons.length - 1]!.click());
+    expect(confirm).toHaveBeenCalledWith({
+      type: "replacePdf",
+      payload: { pdfId: "normal", fileName: "Next.pdf" },
+    });
+
+    act(() => buttonByText("Open recovery").click());
+    const recoveryDialog = document.querySelector("dialog")!;
+    expect(recoveryDialog.textContent).toContain("Replace unreadable session?");
+    expect(recoveryDialog.textContent).toContain("the selected PDF");
+    act(() => buttonByText("Cancel").click());
+    expect(cancel).toHaveBeenCalledWith({
+      type: "replacePdf",
+      payload: { pdfId: "rec", recoveryProtected: true },
+    });
+
+    act(() => buttonByText("Open recovery").click());
+    act(() => buttonByText("Replace session").click());
+    expect(confirm).toHaveBeenCalledWith({
+      type: "replacePdf",
+      payload: { pdfId: "rec", recoveryProtected: true },
+    });
+  });
+
+  it("handles recalibrateScale, setScaleRatio cancel, and saveCalibrationReferenceEdit confirm/cancel", () => {
+    const confirm = vi.fn();
+    const cancel = vi.fn();
+    const recalibratePayload = {
+      pageNumber: 1,
+      calibrationId: "cal-1",
+      calibrationName: "Floor Scale",
+      measurementCount: 1,
+    };
+    const referenceEditPayload = {
+      pageNumber: 1,
+      calibrationId: "cal-1",
+      reference: "uniform" as const,
+      calibrationName: "Main XY",
+      measurementCount: 3,
+    };
+
+    function Requests() {
+      const { requestRecalibration, requestSetScaleRatio, requestSaveCalibrationReferenceEdit } =
+        useOverlayState();
+      return (
+        <>
+          <button type="button" onClick={() => requestRecalibration(recalibratePayload)}>
+            Request recalibrate
+          </button>
+          <button type="button" onClick={() => requestSetScaleRatio(setRatioPayload)}>
+            Request ratio cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => requestSaveCalibrationReferenceEdit(referenceEditPayload)}
+          >
+            Request reference save
+          </button>
+        </>
+      );
+    }
+
+    act(() =>
+      root!.render(
+        <OverlayProvider>
+          <Requests />
+          <OverlayHost onConfirmationConfirm={confirm} onConfirmationCancel={cancel} />
+        </OverlayProvider>,
+      ),
+    );
+
+    // recalibrateScale cancel + confirm (singular grammar "1 measurement uses")
+    act(() => buttonByText("Request recalibrate").click());
+    const recalibrateDialog = document.querySelector("dialog")!;
+    expect(recalibrateDialog.textContent).toContain("Recalibrate “Floor Scale”?");
+    expect(recalibrateDialog.textContent).toContain("1 measurement uses this scale.");
+    act(() => buttonByText("Cancel").click());
+    expect(cancel).toHaveBeenCalledWith({
+      type: "recalibrateScale",
+      payload: recalibratePayload,
+    });
+
+    act(() => buttonByText("Request recalibrate").click());
+    act(() => buttonByText("Recalibrate").click());
+    expect(confirm).toHaveBeenCalledWith({
+      type: "recalibrateScale",
+      payload: recalibratePayload,
+    });
+
+    // setScaleRatio cancel
+    act(() => buttonByText("Request ratio cancel").click());
+    act(() => buttonByText("Cancel").click());
+    expect(cancel).toHaveBeenCalledWith({
+      type: "setScaleRatio",
+      payload: setRatioPayload,
+    });
+
+    // saveCalibrationReferenceEdit cancel + confirm (plural "3 measurements use")
+    act(() => buttonByText("Request reference save").click());
+    const refDialog = document.querySelector("dialog")!;
+    expect(refDialog.textContent).toContain("Save reference-point changes for “Main XY”?");
+    expect(refDialog.textContent).toContain("3 measurements use this scale.");
+    act(() => buttonByText("Cancel").click());
+    expect(cancel).toHaveBeenCalledWith({
+      type: "saveCalibrationReferenceEdit",
+      payload: referenceEditPayload,
+    });
+
+    act(() => buttonByText("Request reference save").click());
+    act(() => buttonByText("Save reference points").click());
+    expect(confirm).toHaveBeenCalledWith({
+      type: "saveCalibrationReferenceEdit",
+      payload: referenceEditPayload,
+    });
   });
 });
