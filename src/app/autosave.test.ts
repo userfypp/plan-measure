@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { createEmptySession } from "./sessionState";
-import { enqueueAutosave, isAutosaveReady, shouldConfirmClose } from "./autosave";
+import {
+  enqueueAutosave,
+  isAutosaveReady,
+  isSessionPersistable,
+  shouldConfirmClose,
+} from "./autosave";
 
 const session = createEmptySession({ name: "plan.pdf", size: 100, lastModified: 1 }, 1);
 
@@ -62,5 +67,26 @@ describe("autosave boundary", () => {
     expect(shouldConfirmClose(true, session, session)).toBe(false);
     expect(shouldConfirmClose(true, null, null)).toBe(false);
     expect(shouldConfirmClose(false, edited, session)).toBe(false);
+  });
+
+  it("checks whether a session snapshot can be serialized for persistence", () => {
+    expect(isSessionPersistable(session)).toBe(true);
+
+    const invalidPdfSize = {
+      ...session,
+      pdf: { ...session.pdf, size: Number.NaN },
+    };
+    expect(isSessionPersistable(invalidPdfSize)).toBe(false);
+
+    const duplicateDimensions = {
+      ...session,
+      classificationCatalog: {
+        dimensions: [
+          { id: "d1", name: "Trade", archived: false, values: [] },
+          { id: "d2", name: "trade", archived: false, values: [] },
+        ],
+      },
+    };
+    expect(isSessionPersistable(duplicateDimensions)).toBe(false);
   });
 });

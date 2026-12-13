@@ -2,7 +2,7 @@
 
 import "fake-indexeddb/auto";
 import { openDB } from "idb";
-import { act, createElement, useEffect, useState } from "react";
+import { act, createElement, StrictMode, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { usePdfSessionLifecycle } from "./usePdfSessionLifecycle";
@@ -10,6 +10,7 @@ import { isSessionPersistable } from "./autosave";
 import { resetAppPreferences, setAppPreference } from "../utils/appPreferences";
 import { PdfLoadLifecycle } from "./pdfLoadLifecycle";
 import type { ReplacePdfPayload } from "./overlayState";
+import * as pdfService from "../services/pdf";
 import * as persistenceService from "../services/persistence";
 import * as storagePersistence from "../services/storagePersistence";
 import * as persistenceCodec from "../services/persistenceCodec";
@@ -57,6 +58,29 @@ let closeAllOverlaysCount = 0;
 let lifecycleRuntimeEvents: Array<{ type: "viewer-cleanup" | "destroy"; pdf: LoadedPdf }> = [];
 const originalStructuredClone = globalThis.structuredClone;
 
+const flushMacrotask = async () => {
+  await vi.advanceTimersByTimeAsync(0);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+};
+
+async function flushTimers(ms = 0) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+    for (let i = 0; i < 16; i += 1) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await vi.advanceTimersByTimeAsync(0);
+    }
+  });
+}
+
+async function flushUntil(predicate: () => boolean | Promise<boolean>, attempts = 40) {
+  for (let i = 0; i < attempts; i += 1) {
+    if (await predicate()) return;
+    await flushTimers(0);
+  }
+  throw new Error("Condition did not settle in time.");
+}
+
 describe("confirmed save status and persistence requests", () => {
   it("requests only after the initial content write confirms and never waits for the browser permission", async () => {
     const persist = vi.fn(() => new Promise<boolean>(() => undefined));
@@ -85,9 +109,7 @@ describe("confirmed save status and persistence requests", () => {
     act(() => {
       opening = lifecycle!.chooseFile(new File(["pdf"], "plan.pdf", { type: "application/pdf" }));
     });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    await act(flushMacrotask);
     expect(lifecycle!.saveStatusStore.getSnapshot().state).not.toBe("saved");
     expect(request).not.toHaveBeenCalled();
     expect(persist).not.toHaveBeenCalled();
@@ -102,13 +124,11 @@ describe("confirmed save status and persistence requests", () => {
       settings: { ...harnessSession!.settings, showLabels: false },
     };
     act(() => setHarnessSession!(edited));
-    await act(async () => {
+    act(() => {
       Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
       document.dispatchEvent(new Event("visibilitychange"));
-      await vi.waitFor(() => expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saved"), {
-        timeout: 5_000,
-      });
     });
+    await flushUntil(() => lifecycle!.saveStatusStore.getSnapshot().state === "saved");
     expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saved");
     expect((await loadSavedSession())!.session).toEqual(edited);
     expect(persist).toHaveBeenCalledOnce();
@@ -155,12 +175,8 @@ describe("confirmed save status and persistence requests", () => {
       await gate;
     });
     expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saving");
-    await act(async () => {
-      document.dispatchEvent(new Event("visibilitychange"));
-      await vi.waitFor(() => expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saved"), {
-        timeout: 5_000,
-      });
-    });
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    await flushUntil(() => lifecycle!.saveStatusStore.getSnapshot().state === "saved");
     expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saved");
     const saved = (await loadSavedSession())!;
     expect(saved.session).toEqual(latest);
@@ -184,6 +200,7 @@ describe("confirmed save status and persistence requests", () => {
 });
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   // jsdom's structuredClone drops Blob data; IndexedDB preserves it in browsers.
   vi.stubGlobal("structuredClone", (value: unknown) => {
     if (value && typeof value === "object" && "blob" in value && value.blob instanceof Blob) {
@@ -218,6 +235,7 @@ afterEach(async () => {
   latestLifecycleError = null;
   closeAllOverlaysCount = 0;
   lifecycleRuntimeEvents = [];
+  vi.useRealTimers();
   vi.restoreAllMocks();
   Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
   await resetPersistenceForTests();
@@ -317,11 +335,7 @@ async function renderLifecycleHarness(
         : createElement(LifecycleHarness, props),
     );
   });
-  for (let attempt = 0; attempt < 20 && !lifecycle?.recoveryChecked; attempt += 1) {
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 0));
-    });
-  }
+  await flushUntil(() => Boolean(lifecycle?.recoveryChecked));
   expect(lifecycle?.recoveryChecked).toBe(true);
 }
 
@@ -647,14 +661,13 @@ describe("workspace initialization", () => {
       await lifecycle!.chooseFile(new File(["pdf"], "plan.pdf", { type: "application/pdf" }));
     });
     if (replacementPromptPayload) {
-      await act(async () => {
+      act(() => {
         lifecycle!.confirmPdfReplacement({
           type: "replacePdf",
           payload: replacementPromptPayload!,
         });
-        for (let i = 0; i < 20 && !harnessSession; i += 1)
-          await new Promise((r) => setTimeout(r, 0));
       });
+      await flushUntil(() => Boolean(harnessSession));
     }
 
     expect(harnessSession?.pdf.name).toBe("plan.pdf");
@@ -724,9 +737,7 @@ describe("workspace initialization", () => {
     // Autosave resumes for the project that stayed open.
     const next = { ...edited, settings: { ...edited.settings, showMeasurements: false } };
     act(() => setHarnessSession!(next));
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 450));
-    });
+    await flushTimers(450);
     expect((await loadSavedProject("project-a")).session).toEqual(next);
   });
 
@@ -760,9 +771,7 @@ describe("workspace initialization", () => {
     // The edit made before the discard and one made after it both reach the open project.
     const next = { ...edited, settings: { ...edited.settings, showMeasurements: false } };
     act(() => setHarnessSession!(next));
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 450));
-    });
+    await flushTimers(450);
     expect((await loadSavedProject("project-a")).session).toEqual(next);
   });
 
@@ -1256,16 +1265,10 @@ describe("workspace initialization", () => {
 
     const replacementPayload = replacementPromptPayload;
     if (!replacementPayload) throw new Error("Expected the second PDF to await confirmation.");
-    await act(async () => {
+    act(() => {
       lifecycle!.confirmPdfReplacement({ type: "replacePdf", payload: replacementPayload });
-      for (
-        let attempt = 0;
-        attempt < 20 && harnessSession?.pdf.name !== "Second.pdf";
-        attempt += 1
-      ) {
-        await new Promise((resolve) => window.setTimeout(resolve, 0));
-      }
     });
+    await flushUntil(() => harnessSession?.pdf.name === "Second.pdf");
 
     expect(harnessSession?.pdf.name).toBe("Second.pdf");
     expect((await listSavedProjects()).map((project) => project.name)).toEqual([
@@ -1365,9 +1368,7 @@ describe("autosave after undoing a repair", () => {
         if (kind === "polygon") historyCommands!.deleteMeasurement(1, "invalid-polygon");
         else historyCommands!.renameClassificationDimension("second", "System");
       });
-      await act(async () => {
-        await new Promise((resolve) => window.setTimeout(resolve, 350));
-      });
+      await flushTimers(350);
       expect(save).toHaveBeenCalledOnce();
       expect(lifecycle!.autosaveUnavailable).toBe(false);
       expect(lifecycle!.autosaveWarning).toBeNull();
@@ -1379,19 +1380,17 @@ describe("autosave after undoing a repair", () => {
       expect(isSessionPersistable(harnessSession!)).toBe(false);
       expect(lifecycle!.autosaveWarning).toContain("Autosave is paused");
       expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("repair-required");
-      await act(async () => {
+      act(() => {
         window.dispatchEvent(new Event("beforeunload"));
         Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
         document.dispatchEvent(new Event("visibilitychange"));
-        await new Promise((resolve) => window.setTimeout(resolve, 350));
       });
+      await flushTimers(350);
       expect(save).toHaveBeenCalledOnce();
       expect(await loadSavedSession()).toEqual(repairedSaved);
 
       act(() => historyCommands!.redo());
-      await act(async () => {
-        await new Promise((resolve) => window.setTimeout(resolve, 350));
-      });
+      await flushTimers(350);
       expect(save).toHaveBeenCalledTimes(2);
       expect(isSessionPersistable(harnessSession!)).toBe(true);
       expect(lifecycle!.autosaveUnavailable).toBe(false);
@@ -1450,9 +1449,7 @@ describe("autosave after undoing a repair", () => {
     expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("repair-required");
     expect(save).toHaveBeenCalledOnce();
     act(() => setHarnessSession!(edited));
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 350));
-    });
+    await flushTimers(350);
     expect(save).toHaveBeenCalledTimes(2);
     expect(lifecycle!.autosaveUnavailable).toBe(false);
     expect(lifecycle!.autosaveWarning).toBeNull();
@@ -1478,9 +1475,7 @@ describe("autosave after undoing a repair", () => {
       settings: { ...saved.session.settings, displayUnit: "mm" as const },
     };
     act(() => setHarnessSession!(edited));
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 350));
-    });
+    await flushTimers(350);
     expect(lifecycle!.autosaveWarning).toContain("another tab changed");
     expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("conflict");
     expect(save).toHaveBeenCalledOnce();
@@ -1492,9 +1487,7 @@ describe("autosave after undoing a repair", () => {
     const invalid = { ...edited, pdf: { ...edited.pdf, size: Number.NaN } };
     act(() => setHarnessSession!(invalid));
     act(() => setHarnessSession!(edited));
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 350));
-    });
+    await flushTimers(350);
     expect(save).toHaveBeenCalledOnce();
     expect(lifecycle!.autosaveWarning).toContain("another tab changed");
     expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("conflict");
@@ -1539,9 +1532,7 @@ describe("explicit autosave recovery", () => {
       settings: { ...saved.session.settings, displayUnit: "mm" as const },
     };
     act(() => setHarnessSession!(edited));
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 350));
-    });
+    await flushTimers(350);
     expect(lifecycle!.autosaveFailed).toBe(true);
     expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("failed");
     expect(lifecycle!.canRetryAutosave).toBe(true);
@@ -1578,9 +1569,7 @@ describe("explicit autosave recovery", () => {
       release();
       await retry;
     });
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 350));
-    });
+    await flushTimers(350);
     expect(lifecycle!.autosaveFailed).toBe(false);
     expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saved");
     expect(lifecycle!.autosaveWarning).toBeNull();
@@ -1602,9 +1591,7 @@ describe("explicit autosave recovery", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const edited = { ...saved.session, settings: { ...saved.session.settings, showLabels: false } };
     act(() => setHarnessSession!(edited));
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 350));
-    });
+    await flushTimers(350);
     await act(async () => {
       await lifecycle!.retryAutosave();
     });
@@ -1639,9 +1626,7 @@ describe("explicit autosave recovery", () => {
       settings: { ...saved.session.settings, displayUnit: "mm" as const },
     };
     act(() => setHarnessSession!(edited));
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 350));
-    });
+    await flushTimers(350);
     const external = {
       ...saved.session,
       settings: { ...saved.session.settings, showLabels: false },
@@ -1712,9 +1697,7 @@ describe("page-exit autosave", () => {
     expect(beforeUnloadCalls).toHaveLength(1);
     const beforeUnloadHandler = beforeUnloadCalls[0]![1];
 
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 350));
-    });
+    await flushTimers(350);
     expect((await loadSavedSession())?.session.settings.displayUnit).toBe("mm");
     expect(removeEventListener).toHaveBeenCalledWith("beforeunload", beforeUnloadHandler);
 
@@ -1746,12 +1729,10 @@ describe("page-exit autosave", () => {
     clearTimeout.mockRestore();
 
     let savedDisplayUnit: string | undefined;
-    for (let attempt = 0; attempt < 20 && savedDisplayUnit !== "mm"; attempt += 1) {
-      await act(async () => {
-        await new Promise((resolve) => window.setTimeout(resolve, 0));
-        savedDisplayUnit = (await loadSavedSession())?.session.settings.displayUnit;
-      });
-    }
+    await flushUntil(async () => {
+      savedDisplayUnit = (await loadSavedSession())?.session.settings.displayUnit;
+      return savedDisplayUnit === "mm";
+    });
     expect(savedDisplayUnit).toBe("mm");
   });
 
@@ -1780,14 +1761,11 @@ describe("page-exit autosave", () => {
     act(() => setHarnessSession!(edited));
     expect(prepare).toHaveBeenCalledExactlyOnceWith(edited);
     const prepared = prepare.mock.results[0]!.value;
-    await act(async () => {
+    act(() => {
       Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
       document.dispatchEvent(new Event("visibilitychange"));
-      for (let attempt = 0; attempt < 20; attempt += 1) {
-        await new Promise((resolve) => window.setTimeout(resolve, 0));
-        if ((await loadSavedSession())?.session.settings.displayUnit === "mm") break;
-      }
     });
+    await flushUntil(async () => (await loadSavedSession())?.session.settings.displayUnit === "mm");
     expect(save).toHaveBeenCalledOnce();
     expect(save.mock.calls[0]![3]).toBe(prepared);
     expect(exitSave).toHaveBeenCalledOnce();
@@ -1818,12 +1796,10 @@ describe("page-exit autosave", () => {
     clearTimeout.mockRestore();
 
     let savedDisplayUnit: string | undefined;
-    for (let attempt = 0; attempt < 20 && savedDisplayUnit !== "cm"; attempt += 1) {
-      await act(async () => {
-        await new Promise((resolve) => window.setTimeout(resolve, 0));
-        savedDisplayUnit = (await loadSavedSession())?.session.settings.displayUnit;
-      });
-    }
+    await flushUntil(async () => {
+      savedDisplayUnit = (await loadSavedSession())?.session.settings.displayUnit;
+      return savedDisplayUnit === "cm";
+    });
     expect(savedDisplayUnit).toBe("cm");
   });
 });
@@ -1850,14 +1826,10 @@ describe("autosave delay and closing prompt preferences", () => {
     const { saved, edited } = await openSavedPlan();
     const save = vi.spyOn(persistenceService, "saveSessionMetadata");
     act(() => setHarnessSession!(edited));
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 450));
-    });
+    await flushTimers(450);
     expect(save).not.toHaveBeenCalled();
     expect((await loadSavedSession())!.revision).toBe(saved.revision);
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 800));
-    });
+    await flushTimers(800);
     expect(save).toHaveBeenCalledOnce();
     expect((await loadSavedSession())!.session).toEqual(edited);
   });
@@ -1870,9 +1842,7 @@ describe("autosave delay and closing prompt preferences", () => {
       new DOMException("Full", "QuotaExceededError"),
     );
     act(() => setHarnessSession!(edited));
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 1250));
-    });
+    await flushTimers(1250);
     expect(lifecycle!.autosaveFailed).toBe(true);
     expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("failed");
     expect(harnessSession).toEqual(edited);
@@ -1889,9 +1859,7 @@ describe("autosave delay and closing prompt preferences", () => {
     const offEvent = closeEvent();
     window.dispatchEvent(offEvent);
     expect(offEvent.defaultPrevented).toBe(false);
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 350));
-    });
+    await flushTimers(350);
 
     setAppPreference("confirmBeforeClosing", true);
     const savedEvent = closeEvent();
@@ -1917,9 +1885,7 @@ describe("scale check autosave boundary", () => {
     await act(async () => {
       await lifecycle!.continueRecovery();
     });
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 350));
-    });
+    await flushTimers(350);
     const before = harnessSession!;
     const savedBefore = (await loadSavedSession())!;
     const save = vi.spyOn(persistenceService, "saveSessionMetadata");
@@ -1944,9 +1910,7 @@ describe("scale check autosave boundary", () => {
     expect(historyCommands!.canRedo).toBe(false);
     expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saved");
     act(() => store.clear());
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 350));
-    });
+    await flushTimers(350);
     expect(save).not.toHaveBeenCalled();
     expect(status).not.toHaveBeenCalledWith("saving");
     expect(await loadSavedSession()).toEqual(savedBefore);
@@ -2047,7 +2011,7 @@ it("supersedes queued snapshots on page exit without a false IndexedDB conflict"
   await act(async () => {
     released = true;
     await blocker.done;
-    for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+    for (let i = 0; i < 20; i++) await flushMacrotask();
   });
   db.close();
   expect((await loadSavedSession())!.session).toEqual(c);
@@ -2057,7 +2021,7 @@ it("supersedes queued snapshots on page exit without a false IndexedDB conflict"
   act(() => setHarnessSession!(d));
   await act(async () => {
     document.dispatchEvent(new Event("visibilitychange"));
-    for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+    for (let i = 0; i < 20; i++) await flushMacrotask();
   });
   expect((await loadSavedSession())!.session).toEqual(d);
   expect(lifecycle!.autosaveUnavailable).toBe(false);
@@ -2089,15 +2053,13 @@ it("can cancel or confirm opening another PDF while browser storage stays unavai
   await act(async () => {
     await lifecycle!.chooseFile(new File(["C"], "C.pdf", { type: "application/pdf" }));
   });
-  await act(async () => {
+  act(() => {
     lifecycle!.confirmPdfReplacement({
       type: "replacePdf",
       payload: replacementPromptPayload!,
     });
-    for (let attempt = 0; attempt < 20 && harnessSession?.pdf.name !== "C.pdf"; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
   });
+  await flushUntil(() => harnessSession?.pdf.name === "C.pdf");
   expect(harnessSession!.pdf.name).toBe("C.pdf");
   expect(lifecycle!.autosaveUnavailable).toBe(true);
   expect(await loadSavedSession()).toBeNull();
@@ -2232,11 +2194,10 @@ it("keeps external writes protected when a page-exit save supersedes this tab's 
     pageLabelOverrides: { 1: "This tab's changes" },
   };
   act(() => setHarnessSession!(edited));
-  await act(async () => {
+  act(() => {
     window.dispatchEvent(new Event("beforeunload"));
-    for (let attempt = 0; attempt < 20; attempt += 1)
-      await new Promise((resolve) => setTimeout(resolve, 0));
   });
+  await flushUntil(() => lifecycle!.saveStatusStore.getSnapshot().state === "conflict");
   expect((await loadSavedSession())!.session).toEqual(external);
   expect(harnessSession).toBe(edited);
   expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("conflict");
@@ -2340,17 +2301,14 @@ describe("discarding a saved session that cannot be used", () => {
 });
 
 describe("persisted undo history", () => {
-  const wait = (ms: number) =>
-    act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, ms));
-    });
+  const wait = (ms: number) => flushTimers(ms);
 
   async function hideTab() {
-    await act(async () => {
+    act(() => {
       Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
       document.dispatchEvent(new Event("visibilitychange"));
-      await new Promise((resolve) => window.setTimeout(resolve, 100));
     });
+    await flushTimers(100);
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
   }
 
@@ -2524,7 +2482,7 @@ describe("quota-exceeded errors and close prompts", () => {
     };
     act(() => setHarnessSession!(edited));
     act(() => triggerImmediateSave());
-    await vi.waitFor(() => expect(lifecycle!.autosaveFailed).toBe(true));
+    await flushUntil(() => lifecycle!.autosaveFailed);
 
     expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("failed");
     expect(lifecycle!.canRetryAutosave).toBe(true);
@@ -2595,12 +2553,8 @@ describe("quota-exceeded errors and close prompts", () => {
             settings: { ...harnessSession!.settings, displayUnit: "mm" as const },
           };
           act(() => setHarnessSession!(edited));
-          await act(async () => {
-            triggerImmediateSave();
-            await vi.waitFor(() =>
-              expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("failed"),
-            );
-          });
+          act(() => triggerImmediateSave());
+          await flushUntil(() => lifecycle!.saveStatusStore.getSnapshot().state === "failed");
         } else if (state === "conflict") {
           const saved = (await loadSavedSession())!;
           await persistenceService.saveSessionMetadata(
@@ -2613,12 +2567,8 @@ describe("quota-exceeded errors and close prompts", () => {
             settings: { ...harnessSession!.settings, displayUnit: "mm" as const },
           };
           act(() => setHarnessSession!(edited));
-          await act(async () => {
-            triggerImmediateSave();
-            await vi.waitFor(() =>
-              expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("conflict"),
-            );
-          });
+          act(() => triggerImmediateSave());
+          await flushUntil(() => lifecycle!.saveStatusStore.getSnapshot().state === "conflict");
         } else {
           const invalid = {
             ...harnessSession!,
@@ -2634,4 +2584,492 @@ describe("quota-exceeded errors and close prompts", () => {
       expect(event.defaultPrevented).toBe(true);
     },
   );
+});
+
+describe("deterministic debounce, retry guards and non-quota warnings", () => {
+  afterEach(() => resetAppPreferences());
+
+  async function openSavedPlan() {
+    await seedRecoverySession();
+    await renderLifecycleHarness();
+    await act(async () => {
+      await lifecycle!.continueRecovery();
+    });
+    const saved = (await loadSavedSession())!;
+    return saved;
+  }
+
+  it("resets the debounce timer on rapid edits and ignores visibilitychange back to visible", async () => {
+    setAppPreference("autosaveDelayMs", 300);
+    const saved = await openSavedPlan();
+    const save = vi.spyOn(persistenceService, "saveSessionMetadata");
+
+    const edit1 = {
+      ...saved.session,
+      settings: { ...saved.session.settings, displayUnit: "mm" as const },
+    };
+    const edit2 = { ...edit1, settings: { ...edit1.settings, displayUnit: "cm" as const } };
+
+    act(() => setHarnessSession!(edit1));
+    await flushTimers(150);
+    expect(save).not.toHaveBeenCalled();
+
+    act(() => setHarnessSession!(edit2));
+    await flushTimers(200);
+    expect(save).not.toHaveBeenCalled();
+
+    await flushTimers(100);
+    expect(save).toHaveBeenCalledOnce();
+    expect(save.mock.calls[0]![0]).toEqual(edit2);
+    expect((await loadSavedSession())?.session).toEqual(edit2);
+
+    const edit3 = { ...edit2, settings: { ...edit2.settings, showLabels: false } };
+    act(() => setHarnessSession!(edit3));
+    act(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(save).toHaveBeenCalledOnce();
+
+    await flushTimers(300);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect((await loadSavedSession())?.session).toEqual(edit3);
+  });
+
+  it("reports non-quota autosave failure text, respects confirmBeforeClosing=false while failed, and guards retryAutosave", async () => {
+    setAppPreference("confirmBeforeClosing", false);
+    const saved = await openSavedPlan();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const save = vi
+      .spyOn(persistenceService, "saveSessionMetadata")
+      .mockRejectedValueOnce(new DOMException("Disk I/O", "UnknownError"));
+
+    const edited = {
+      ...saved.session,
+      settings: { ...saved.session.settings, displayUnit: "mm" as const },
+    };
+    act(() => setHarnessSession!(edited));
+    await flushTimers(350);
+
+    expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("failed");
+    expect(lifecycle!.autosaveFailed).toBe(true);
+    expect(lifecycle!.canRetryAutosave).toBe(true);
+    expect(lifecycle!.autosaveWarning).toBe(
+      "Autosave unavailable. Retry or export before leaving.",
+    );
+
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+
+    await act(async () => {
+      await lifecycle!.retryAutosave();
+    });
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saved");
+
+    // Healthy state: retryAutosave is a no-op.
+    await act(async () => {
+      await lifecycle!.retryAutosave();
+    });
+    expect(save).toHaveBeenCalledTimes(2);
+
+    // Repair-required state: retryAutosave is a no-op.
+    act(() =>
+      setHarnessSession!({
+        ...edited,
+        pdf: { ...edited.pdf, size: Number.NaN },
+      }),
+    );
+    expect(lifecycle!.canRetryAutosave).toBe(false);
+    await act(async () => {
+      await lifecycle!.retryAutosave();
+    });
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("lifecycle error recovery, cancellation, repair guards and StrictMode", () => {
+  it("reports continueRecovery and closeProject storage failures while keeping autosave active", async () => {
+    await seedRecoverySession();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const copySpy = vi
+      .spyOn(persistenceService, "copyPdfBlob")
+      .mockRejectedValueOnce(new DOMException("Read error", "UnknownError"));
+
+    await renderLifecycleHarness();
+    await act(async () => {
+      await lifecycle!.continueRecovery();
+    });
+    expect(latestLifecycleError).toBe(
+      "This project could not be opened. Its saved copy has been kept on this device.",
+    );
+    expect(lifecycle!.recovery).not.toBeNull();
+    copySpy.mockRestore();
+
+    await act(async () => {
+      await lifecycle!.continueRecovery();
+    });
+    expect(lifecycle!.activePdf).not.toBeNull();
+
+    vi.spyOn(persistenceService, "closeActiveSession").mockRejectedValueOnce(
+      new DOMException("Close blocked", "UnknownError"),
+    );
+    await act(async () => {
+      await lifecycle!.closeProject();
+    });
+    expect(latestLifecycleError).toBe("The project could not be closed.");
+    expect(harnessSession).not.toBeNull();
+
+    const edited = {
+      ...harnessSession!,
+      settings: { ...harnessSession!.settings, displayUnit: "mm" as const },
+    };
+    act(() => setHarnessSession!(edited));
+    await flushTimers(350);
+    expect((await loadSavedSession())?.session).toEqual(edited);
+  });
+
+  it("blocks chooseFile, importProject, openSampleProject, and closeProject when repairs are required", async () => {
+    await seedRecoverySession();
+    await renderLifecycleHarness();
+    await act(async () => {
+      await lifecycle!.continueRecovery();
+    });
+    const invalid = {
+      ...harnessSession!,
+      pages: {
+        ...harnessSession!.pages,
+        1: {
+          ...harnessSession!.pages[1]!,
+          measurements: [
+            {
+              id: "broken-line",
+              name: "Broken line",
+              type: "line" as const,
+              calibrationId: "missing-scale",
+              points: [
+                { x: 0, y: 0 },
+                { x: 1, y: 1 },
+              ] as [{ x: number; y: number }, { x: number; y: number }],
+              classificationValueIds: [],
+              visible: true,
+            },
+          ],
+        },
+      },
+    };
+    act(() => setHarnessSession!(invalid));
+    expect(isSessionPersistable(harnessSession!)).toBe(false);
+
+    const projectSession = createEmptySession(
+      { name: "Imported.pdf", size: 3, lastModified: 2 },
+      1,
+    );
+    const projectFile = new File(
+      [await createProjectFile(projectSession, new Blob(["pdf"], { type: "application/pdf" }))],
+      "imported.planmeasure",
+      { type: "application/octet-stream" },
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(projectFile, { status: 200 })),
+    );
+
+    await act(async () => {
+      await lifecycle!.chooseFile(new File(["other"], "Other.pdf", { type: "application/pdf" }));
+      await lifecycle!.importProject(projectFile);
+      await lifecycle!.openSampleProject();
+      await lifecycle!.closeProject();
+    });
+
+    expect(harnessSession).toBe(invalid);
+    expect(lifecycleErrors).toEqual([
+      "Repair this project before opening another one. Your unsaved changes have been kept.",
+      "Repair this project before opening another one. Your unsaved changes have been kept.",
+      "Repair this project before opening another one. Your unsaved changes have been kept.",
+      "Repair this project before opening another one. Your unsaved changes have been kept.",
+    ]);
+  });
+
+  it("destroys superseded or unmounted pending PDF loads without late saves", async () => {
+    // 1. Unmount mid-load
+    const destroyUnmounted = vi.fn(async () => undefined);
+    let resolveUnmounted!: (value: LoadedPdf) => void;
+    const loadSpy = vi.spyOn(pdfService, "loadPdf").mockImplementationOnce(
+      () =>
+        new Promise<LoadedPdf>((resolve) => {
+          resolveUnmounted = resolve;
+        }),
+    );
+    const replaceSpy = vi.spyOn(persistenceService, "replaceSavedSession");
+
+    await renderLifecycleHarness();
+    let inFlight!: Promise<void>;
+    act(() => {
+      inFlight = lifecycle!.chooseFile(new File(["a"], "Pending.pdf", { type: "application/pdf" }));
+    });
+    await flushUntil(() => Boolean(resolveUnmounted));
+
+    act(() => root?.unmount());
+    root = null;
+    await act(async () => {
+      resolveUnmounted({
+        document: { numPages: 1 } as LoadedPdf["document"],
+        loadingTask: { destroy: destroyUnmounted } as unknown as LoadedPdf["loadingTask"],
+        pageLabels: null,
+      });
+      await inFlight;
+    });
+    expect(destroyUnmounted).toHaveBeenCalledOnce();
+    expect(replaceSpy).not.toHaveBeenCalled();
+
+    // 2. Newer PDF load finishes before older PDF load
+    await resetPersistenceForTests();
+    loadSpy.mockReset();
+    replaceSpy.mockClear();
+
+    const destroyOld = vi.fn(async () => undefined);
+    const destroyNew = vi.fn(async () => undefined);
+    let resolveOld!: (value: LoadedPdf) => void;
+    loadSpy
+      .mockImplementationOnce(
+        () =>
+          new Promise<LoadedPdf>((resolve) => {
+            resolveOld = resolve;
+          }),
+      )
+      .mockImplementationOnce(async () => ({
+        document: { numPages: 1 } as LoadedPdf["document"],
+        loadingTask: { destroy: destroyNew } as unknown as LoadedPdf["loadingTask"],
+        pageLabels: null,
+      }));
+
+    await renderLifecycleHarness();
+    let oldLoad!: Promise<void>;
+    act(() => {
+      oldLoad = lifecycle!.chooseFile(new File(["old"], "Old.pdf", { type: "application/pdf" }));
+    });
+    await flushUntil(() => Boolean(resolveOld));
+
+    await act(async () => {
+      await lifecycle!.chooseFile(new File(["new"], "New.pdf", { type: "application/pdf" }));
+    });
+    expect(harnessSession?.pdf.name).toBe("New.pdf");
+
+    await act(async () => {
+      resolveOld({
+        document: { numPages: 1 } as LoadedPdf["document"],
+        loadingTask: { destroy: destroyOld } as unknown as LoadedPdf["loadingTask"],
+        pageLabels: null,
+      });
+      await oldLoad;
+    });
+
+    expect(destroyOld).toHaveBeenCalledOnce();
+    expect(destroyNew).not.toHaveBeenCalled();
+    expect(harnessSession?.pdf.name).toBe("New.pdf");
+    expect(replaceSpy).toHaveBeenCalledOnce();
+    expect((await loadSavedSession())?.session.pdf.name).toBe("New.pdf");
+  });
+
+  it("handles discardUnsavedProject confirmation for importProject and openSampleProject, including edits while open", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(persistenceService, "loadSavedSession").mockRejectedValueOnce(
+      new DOMException("Unreadable", "SecurityError"),
+    );
+    await renderLifecycleHarness();
+    act(() => lifecycle!.continueWithoutRecovery());
+    await act(async () => {
+      await lifecycle!.chooseFile(new File(["mem"], "Memory.pdf", { type: "application/pdf" }));
+    });
+    expect(lifecycle!.hasUnsavedMemoryProject()).toBe(true);
+
+    const importedSession = createEmptySession({ name: "Import.pdf", size: 3, lastModified: 2 }, 1);
+    const importBlob = await createProjectFile(
+      importedSession,
+      new Blob(["imp"], { type: "application/pdf" }),
+    );
+    const importFile = new File([importBlob], "import.planmeasure", {
+      type: "application/octet-stream",
+    });
+
+    await act(async () => {
+      await lifecycle!.importProject(importFile);
+    });
+    expect(replacementPromptPayload?.discardUnsavedProject).toBe(true);
+    act(() =>
+      lifecycle!.cancelPdfReplacement({
+        type: "replacePdf",
+        payload: replacementPromptPayload!,
+      }),
+    );
+    expect(harnessSession?.pdf.name).toBe("Memory.pdf");
+
+    const sampleSession = createEmptySession({ name: "Sample.pdf", size: 3, lastModified: 3 }, 1);
+    const sampleBlob = await createProjectFile(
+      sampleSession,
+      new Blob(["smp"], { type: "application/pdf" }),
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        blob: async () => sampleBlob,
+      }),
+    );
+
+    await act(async () => {
+      await lifecycle!.openSampleProject();
+    });
+    expect(replacementPromptPayload?.fileName).toBe("Sample.pdf");
+    expect(replacementPromptPayload?.discardUnsavedProject).toBe(true);
+
+    // Edit in-memory project while confirmation dialog is open: first confirm re-prompts so the new edit is not silently lost.
+    const promptsBeforeEditConfirm = replacementPromptCount;
+    act(() =>
+      setHarnessSession!({
+        ...harnessSession!,
+        settings: { ...harnessSession!.settings, showLabels: false },
+      }),
+    );
+    const confirmPayload = replacementPromptPayload!;
+    act(() =>
+      lifecycle!.confirmPdfReplacement({
+        type: "replacePdf",
+        payload: confirmPayload,
+      }),
+    );
+    await flushUntil(() => replacementPromptCount === promptsBeforeEditConfirm + 1);
+    expect(harnessSession?.pdf.name).toBe("Memory.pdf");
+
+    // Second confirmation with the refreshed prompt discards the edited memory project.
+    const refreshedPayload = replacementPromptPayload!;
+    act(() =>
+      lifecycle!.confirmPdfReplacement({
+        type: "replacePdf",
+        payload: refreshedPayload,
+      }),
+    );
+    await flushUntil(() => harnessSession?.pdf.name === "Sample.pdf");
+    expect(harnessSession?.pdf.name).toBe("Sample.pdf");
+  });
+
+  it("handles page-count mismatch, copyPdfBlob failure, wrong IDs, list failure, and StrictMode", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await renderLifecycleHarness();
+
+    // 1. Page-count mismatch on import destroys loaded PDF and reports error.
+    const mismatchSession = createEmptySession(
+      { name: "Mismatch.pdf", size: 3, lastModified: 1 },
+      1,
+    );
+    const mismatchFile = new File(
+      [await createProjectFile(mismatchSession, new Blob(["pdf"], { type: "application/pdf" }))],
+      "mismatch.planmeasure",
+      { type: "application/octet-stream" },
+    );
+    const destroyMismatch = vi.fn(async () => undefined);
+    vi.spyOn(pdfService, "loadPdf").mockResolvedValueOnce({
+      document: { numPages: 3 } as LoadedPdf["document"],
+      loadingTask: { destroy: destroyMismatch } as unknown as LoadedPdf["loadingTask"],
+      pageLabels: null,
+    });
+    await act(async () => {
+      await lifecycle!.importProject(mismatchFile);
+    });
+    expect(latestLifecycleError).toBe("The project PDF does not match its saved page count.");
+    expect(destroyMismatch).toHaveBeenCalledOnce();
+
+    // 2. Open valid project, then verify wrong replacement pdfId and copyPdfBlob failure.
+    await act(async () => {
+      await lifecycle!.chooseFile(new File(["base"], "Base.pdf", { type: "application/pdf" }));
+    });
+    act(() => {
+      lifecycle!.confirmPdfReplacement({
+        type: "replacePdf",
+        payload: { pdfId: "wrong-id", fileName: "X.pdf", recoveryProtected: false },
+      });
+      lifecycle!.cancelPdfReplacement({
+        type: "replacePdf",
+        payload: { pdfId: "wrong-id", fileName: "X.pdf", recoveryProtected: false },
+      });
+    });
+    expect(harnessSession?.pdf.name).toBe("Base.pdf");
+
+    vi.spyOn(persistenceService, "copyPdfBlob").mockRejectedValueOnce(new Error("Copy failed"));
+    await act(async () => {
+      await lifecycle!.chooseFile(new File(["next"], "Next.pdf", { type: "application/pdf" }));
+    });
+    expect(latestLifecycleError).toBe(
+      "The new PDF could not be saved. The current project remains open.",
+    );
+    expect(harnessSession?.pdf.name).toBe("Base.pdf");
+
+    // 3. Export a non-open saved project, unknown projectId in discardProject, and refreshSavedProjects failure.
+    const otherSession = createEmptySession({ name: "Other.pdf", size: 3, lastModified: 2 }, 1);
+    await replaceSavedSession(
+      otherSession,
+      new Blob(["oth"], { type: "application/pdf" }),
+      (await loadSavedSession())!.revision,
+      "other-project",
+    );
+    const downloads: Blob[] = [];
+    vi.stubGlobal(
+      "URL",
+      Object.assign(class extends URL {}, {
+        createObjectURL: (blob: Blob) => {
+          downloads.push(blob);
+          return "blob:other-project";
+        },
+        revokeObjectURL: vi.fn(),
+      }),
+    );
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    await act(async () => {
+      await lifecycle!.exportProject("other-project");
+    });
+    expect(downloads).toHaveLength(1);
+    expect((await readProjectFile(downloads[0]!)).session.pdf.name).toBe("Other.pdf");
+
+    await act(async () => {
+      await lifecycle!.discardProject("non-existent-id");
+    });
+    expect(latestLifecycleError).toBe("The project could not be discarded.");
+
+    vi.spyOn(persistenceService, "listSavedProjects").mockRejectedValueOnce(
+      new Error("List failed"),
+    );
+    await expect(lifecycle!.refreshSavedProjects()).rejects.toThrow("List failed");
+
+    // 4. Mount inside React StrictMode cleanly.
+    act(() => root?.unmount());
+    container?.remove();
+    await resetPersistenceForTests();
+    lifecycle = null;
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    const publish = (
+      currentLifecycle: ReturnType<typeof usePdfSessionLifecycle>,
+      updateSession: (session: CurrentSession) => void,
+    ) => {
+      lifecycle = currentLifecycle;
+      setHarnessSession = updateSession;
+    };
+    await act(async () => {
+      root!.render(
+        createElement(
+          StrictMode,
+          null,
+          createElement(LifecycleHarness, { publish, recoveredStartupWorkspace: "scales" }),
+        ),
+      );
+    });
+    await flushUntil(() => Boolean(lifecycle?.recoveryChecked));
+    await act(async () => {
+      await lifecycle!.chooseFile(new File(["strict"], "Strict.pdf", { type: "application/pdf" }));
+    });
+    expect(harnessSession?.pdf.name).toBe("Strict.pdf");
+  });
 });
