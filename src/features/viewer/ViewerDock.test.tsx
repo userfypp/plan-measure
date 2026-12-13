@@ -286,6 +286,38 @@ describe("ViewerDock", () => {
     expect(items[0]?.getAttribute("aria-current")).toBe("true");
   });
 
+  it("opens Pages on click and rounds the zoom to a whole percent", () => {
+    const props = createProps({ onTogglePages: vi.fn() });
+    renderDock({ ...props, navigation: { ...props.navigation, zoom: 1.236 } });
+    expect(container!.textContent).toContain("124%");
+    act(() => buttonByLabel("Pages").click());
+    expect(props.onTogglePages).toHaveBeenCalledOnce();
+  });
+
+  it("explains why a copied scale cannot be applied", () => {
+    const props = createProps({ copiedScaleName: "Ground floor", scaleApplyDisabled: true });
+    renderDock(props);
+    const apply = buttonByLabel("Apply copied scale to this page");
+    expect(tooltipOf(apply)).toContain(
+      "Finish or cancel the current drawing or scale workflow before applying a scale.",
+    );
+    act(() => apply.click());
+    expect(props.onApplyCopiedScale).not.toHaveBeenCalled();
+  });
+
+  it("keeps an invalid page label open for correction", () => {
+    const props = createProps();
+    renderDock(props);
+    act(() => pageLabelTrigger().click());
+    const input = pageLabelInput();
+    setInputValue(input, "A\u0007B");
+    act(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(pageLabelDialog().textContent).toContain(
+      "Use a single-line label without control characters.",
+    );
+    expect(props.onSetPageLabelOverride).not.toHaveBeenCalled();
+  });
+
   it("shows a visible apply action in the Viewer Dock for a copied scale", () => {
     const props = createProps({ copiedScaleName: "Ground floor" });
     renderDock(props);
@@ -880,6 +912,7 @@ describe("ViewerDock", () => {
     if (!scaleTwo) throw new Error("Scale 2 item was not rendered.");
     act(() => scaleTwo.click());
 
+    expect(activeScaleTrigger().getAttribute("aria-expanded")).toBe("false");
     expect(state.session!.pages[1]!.activeCalibrationId).toBe("scale-2");
     expect(state.session!.pages[1]!.measurements[0]!.calibrationId).toBe("scale-1");
 
@@ -938,6 +971,9 @@ describe("ViewerDock", () => {
     );
 
     expect(activeScaleTrigger().getAttribute("aria-label")).toContain("Ground floor revised");
+    act(() => activeScaleTrigger().click());
+    const checked = document.querySelector('[role="menuitemradio"][aria-checked="true"]');
+    expect(checked?.textContent).toContain("Ground floor revised");
     expect(state.session!.pages[1]!.activeCalibrationId).toBe(beforeId);
   });
 });
