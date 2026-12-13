@@ -253,7 +253,7 @@ async function runEngine(name) {
         window.navigator.userAgent.includes("Macintosh"),
     );
     assert(
-      keys.every(([, prevented]) => prevented !== macWebKit),
+      keys.every(([key, prevented]) => prevented === (key === "t" || !macWebKit)),
       name + ": unexpected key cancellation " + JSON.stringify(keys),
     );
     await page.keyboard.press("Escape");
