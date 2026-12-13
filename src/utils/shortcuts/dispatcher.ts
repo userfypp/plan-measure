@@ -9,13 +9,13 @@ import { getShortcutSnapshot } from "./store";
 
 /**
  * WebKit on macOS hides NSCursor after a handled keydown (WebViewImpl::doneWithKeyEvent).
- * The dispatcher already excludes editors. Let plain letters pass through to WebKit
+ * The dispatcher excludes editors. Let letters and temporary viewer pan pass through
  * while the handler still returns true to keep other shortcut owners from acting.
  */
 export function preventShortcutDefault(event: KeyboardEvent): void {
   if (
     !hasKeyboardShortcutModifier(event) &&
-    /^[a-z]$/i.test(event.key) &&
+    /^[a-z ]$/i.test(event.key) &&
     navigator.vendor === "Apple Computer, Inc." &&
     navigator.userAgent.includes("Macintosh")
   )

@@ -258,6 +258,52 @@ async function runEngine(name) {
     );
     await page.keyboard.press("Escape");
 
+    // Drag without synthetic DOM events. Check the actual hit target each frame
+    // and confirm the page moves by the same CSS distance as the mouse.
+    await viewer.focus();
+    for (const temporary of [false, true]) {
+      if (temporary) await page.keyboard.down("Space");
+      else await page.keyboard.press("h");
+      const pdf = viewer.locator('canvas[aria-label^="PDF page"]').first();
+      const before = await pdf.boundingBox();
+      const x = Math.floor(bounds.x + bounds.width / 2);
+      const y = Math.floor(bounds.y + bounds.height / 2);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      for (let i = 1; i <= 8; i++) {
+        if (temporary) await page.keyboard.down("Space");
+        await page.mouse.move(x + 5 * i, y + 3 * i);
+        const pointer = await page.evaluate(
+          ({ x, y }) => window.getComputedStyle(document.elementFromPoint(x, y)).cursor,
+          { x: x + 5 * i, y: y + 3 * i },
+        );
+        assert(pointer === "grabbing", name + ": pan cursor changed to " + pointer);
+      }
+      await page.mouse.up();
+      const after = await pdf.boundingBox();
+      assert(
+        Math.abs(after.x - before.x - 40) < 1 && Math.abs(after.y - before.y - 24) < 1,
+        name + ": pan did not follow the pointer",
+      );
+      assert(
+        (await canvas.evaluate((surface) => window.getComputedStyle(surface).cursor)) === "grab",
+        name + ": pan did not end",
+      );
+      if (temporary) {
+        await page.keyboard.up("Space");
+        const spaces = await page.evaluate(() => window.viewerKeys.filter(([key]) => key === " "));
+        assert(
+          spaces.length === 9 && spaces.every(([, prevented]) => prevented !== macWebKit),
+          name + ": Space pan cancelled repeated keys " + JSON.stringify(spaces),
+        );
+        assert(
+          (await canvas.evaluate((surface) => window.getComputedStyle(surface).cursor)) ===
+            "default",
+          name + ": Space pan stuck",
+        );
+      } else await page.keyboard.press("v");
+    }
+
     // After a press on a toolbar button, Tab moves on from that button.
     const firstButton = page.locator("[data-tab-navigation-root] button:not([disabled])").first();
     await firstButton.waitFor();

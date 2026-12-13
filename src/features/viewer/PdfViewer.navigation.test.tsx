@@ -415,7 +415,7 @@ describe("PdfViewer navigation", () => {
     await act(async () => navigation?.onZoomIn());
     expect(stageCursor()).toBe("crosshair");
     await act(async () => {
-      expect(key(" ")).toBe(false);
+      expect(key(" ")).toBe(true);
     });
     expect(stageCursor()).toBe("grab");
     const onMouseDown = konvaCapture.stages.at(-1)?.onMouseDown as
@@ -431,7 +431,9 @@ describe("PdfViewer navigation", () => {
       onMouseDown(panEvent(120, 150));
       onMouseMove(panEvent(140, 160));
     });
-    await act(async () => key(" ", { repeat: true }));
+    await act(async () => {
+      expect(key(" ", { repeat: true })).toBe(true);
+    });
     expect(stageCursor()).toBe("grabbing");
     await act(async () => window.dispatchEvent(new Event("blur")));
     expect(stageCursor()).toBe("crosshair");

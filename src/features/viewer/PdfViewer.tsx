@@ -1576,7 +1576,18 @@ export function PdfViewer({
     );
     if (!action) return;
 
-    event.preventDefault();
+    if (action === "start-pan") {
+      // The viewport cannot scroll. Cancelling each repeated Space keydown makes
+      // macOS WebKit hide the hand again after every mouse movement.
+      if (event.target === viewerRef.current || event.target === window.document.body) {
+        preventShortcutDefault(event);
+      } else {
+        event.preventDefault();
+      }
+      if (event.repeat && spacePan) return;
+    } else {
+      event.preventDefault();
+    }
     executeKeyboardAction(action);
   });
 
