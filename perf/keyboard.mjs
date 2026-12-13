@@ -200,6 +200,30 @@ async function runEngine(name) {
     );
     results.backward = backward;
 
+    // Keep the pointer stationary over the actual Konva hit surface. This checks
+    // CSS inheritance, not the visibility of the OS cursor in a headless browser.
+    const viewer = page.locator("[data-dialog-focus-fallback]");
+    await viewer.focus();
+    const canvas = viewer.locator(".konvajs-content canvas").last();
+    await canvas.hover();
+    const bounds = await canvas.boundingBox();
+    for (const [key, cursor] of [
+      ["h", "grab"],
+      ["l", "crosshair"],
+      ["v", "default"],
+    ]) {
+      await page.keyboard.press(key);
+      const actual = await page.evaluate(({ x, y, width, height }) => {
+        const surface = document.elementFromPoint(x + width / 2, y + height / 2);
+        return surface?.closest(".konvajs-content") && window.getComputedStyle(surface).cursor;
+      }, bounds);
+      assert(
+        actual === cursor,
+        name + ": expected " + cursor + " after " + key + ", got " + actual,
+      );
+      assert((await viewer.locator("[data-cursor]").count()) === 0, name + ": duplicate cursor");
+    }
+
     // After a press on a toolbar button, Tab moves on from that button.
     const firstButton = page.locator("[data-tab-navigation-root] button:not([disabled])").first();
     await firstButton.waitFor();

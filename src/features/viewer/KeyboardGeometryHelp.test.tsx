@@ -63,7 +63,7 @@ it("keeps help visible past notification timeout and dismisses only on explicit 
   render(true);
   expect(container.textContent).toBe("");
 });
-it("paints both viewer cursors above the help without intercepting its controls", () => {
+it("paints the keyboard cursor above the help without intercepting its controls", () => {
   const stylesheet = document.createElement("style");
   const tokens = readFileSync(resolve(import.meta.dirname, "../../styles/tokens.css"), "utf8");
   // jsdom does not resolve var(), so inline the z-index tokens the stylesheet references.
@@ -81,14 +81,13 @@ it("paints both viewer cursors above the help without intercepting its controls"
     container.append(help);
     const helpLayer = Number(getComputedStyle(help).zIndex);
     expect(getComputedStyle(help).cursor).toBe("auto");
-    for (const className of ["keyboardCursor", "softwareCursor"]) {
-      const cursor = document.createElement("div");
-      cursor.className = className;
-      container.append(cursor);
-      const style = getComputedStyle(cursor);
-      expect(Number(style.zIndex)).toBeGreaterThan(helpLayer);
-      expect(style.pointerEvents).toBe("none");
-    }
+
+    const cursor = document.createElement("div");
+    cursor.className = "keyboardCursor";
+    container.append(cursor);
+    const style = getComputedStyle(cursor);
+    expect(Number(style.zIndex)).toBeGreaterThan(helpLayer);
+    expect(style.pointerEvents).toBe("none");
   } finally {
     stylesheet.remove();
   }
