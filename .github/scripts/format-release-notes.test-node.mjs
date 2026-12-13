@@ -9,7 +9,7 @@ import {
 } from "./format-release-notes.mjs";
 import { checkTitle } from "./check-pr-title.mjs";
 
-const repository = "userfypp/plan-measure";
+const repository = "planispan/planispan";
 const sha = "a".repeat(40);
 const entry = (text, section = "Added") =>
   `## [3.0.0](https://example.com)\n\n### ${section}\n\n* ${text}\n`;
@@ -214,9 +214,9 @@ test("notes end with how to open the app and the install guide, plain and linked
       "",
       "## Use",
       "",
-      `Open [Plan Measure](https://userfypp.github.io/plan-measure/) in your browser. An open copy updates on its next reload. To install it as a web app or use it offline, see [Install and use offline](https://github.com/${repository}/blob/main/docs/user-guide.md#install-the-app-and-use-it-offline).`,
+      `Open [Planispan](https://planispan.github.io/planispan/) in your browser. An open copy updates on its next reload. To install it as a web app or use it offline, see [Install and use offline](https://github.com/${repository}/blob/main/docs/user-guide.md#install-the-app-and-use-it-offline).`,
       "",
-      `Desktop installers are attached under Assets below (unsigned; see [Desktop installation](https://github.com/${repository}/blob/main/docs/DESKTOP.md#installing-from-github-releases)). On macOS, drag Plan Measure.app to Applications and run \`xattr -cr "/Applications/Plan Measure.app"\` once in Terminal if Gatekeeper reports it as damaged. On Windows, choose More info and Run anyway if SmartScreen warns. Windows and Linux builds have not been tested on real hardware yet; if you try them and can confirm they work properly (or hit any issue), please let me know in [Issues](https://github.com/${repository}/issues).`,
+      `Desktop installers are attached under Assets below (unsigned; see [Desktop installation](https://github.com/${repository}/blob/main/docs/DESKTOP.md#installing-from-github-releases)). On macOS, drag Planispan.app to Applications and run \`xattr -cr "/Applications/Planispan.app"\` once in Terminal if Gatekeeper reports it as damaged. On Windows, choose More info and Run anyway if SmartScreen warns. Windows and Linux builds have not been tested on real hardware yet; if you try them and can confirm they work properly (or hit any issue), please let me know in [Issues](https://github.com/${repository}/issues).`,
       "",
     ].join("\n"),
   );

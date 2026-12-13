@@ -1,70 +1,57 @@
-<div align="center">
-  <p>
-    <a href="https://userfypp.github.io/plan-measure/">
-      <picture>
-        <source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="assets/readme/hero-narrow-dark.svg">
-        <source media="(max-width: 600px)" srcset="assets/readme/hero-narrow-light.svg">
-        <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-wide-dark.svg">
-        <img src="assets/readme/hero-wide-light.svg" alt="Plan Measure: quantity takeoffs from PDF plans, right in your browser.">
-      </picture>
-    </a>
-  </p>
-  <p><a href="https://userfypp.github.io/plan-measure/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/button-open-dark.svg"><img src="assets/readme/button-open-light.svg" alt="Open the app" height="32"></picture></a><a href="https://userfypp.github.io/plan-measure/?sample=1"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/button-sample-dark.svg"><img src="assets/readme/button-sample-light.svg" alt="Try the sample project" height="32"></picture></a></p>
-</div>
+<img src="assets/planispan-logo.svg" alt="" width="68" height="68" />
 
-![Plan Measure with a ground floor plan open: rooms measured as polygons, rectangles and an ellipse, wall and countertop lengths, a revision cloud, doors and windows counted, and every measurement listed with its perimeter and area](assets/screenshots/plan-measure-overview.webp)
+# Planispan
 
-Drop in a PDF, set the scale once, and measure lengths, perimeters, areas and counts directly on the drawing. Totals add up across every page and leave as the spreadsheet or annotated PDF you already work with.
+Free, private PDF plan measurement and quantity takeoff, in your browser or on desktop.
 
-There is no account, no upload and no subscription. Plans never leave your device, projects save themselves, and once installed the app keeps working offline. It is free and MIT licensed.
+**[Open Planispan (Web App)](https://planispan.github.io/planispan/)** · **[Try Interactive Sample](https://planispan.github.io/planispan/?sample=1)** · **[Download for desktop](https://github.com/planispan/planispan/releases)**
 
-<h3 id="what-you-can-do"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/section-features-dark.svg"><img src="assets/readme/section-features-light.svg" alt="What you can do" height="32"></picture></h3>
+![Planispan showing the Orchard House floor plan, measured rooms, and quantities in Takeoff](assets/screenshots/plan-measure-overview.webp)
 
-<p>
-  <picture>
-    <source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="assets/readme/features-narrow-dark.svg">
-    <source media="(max-width: 600px)" srcset="assets/readme/features-narrow-light.svg">
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/features-wide-dark.svg">
-    <img src="assets/readme/features-wide-light.svg" alt="Calibrate each page from a known distance, a ratio, or separate X and Y scales. Draw lines, polylines, polygons, rectangles, ellipses and clouds, with snapping. Count symbols one by one, or box one and let Find similar locate the rest. Organize the work with classifications, groups, notes and reusable templates. See the totals of every page in Takeoff, with optional prices. Compare revisions by overlaying a second PDF to see what was added or removed. Rebind any shortcut and tune how drawing behaves. Export CSV, XLSX, ODS, JSON, annotated PDFs and project backups.">
-  </picture>
-</p>
+## Why Planispan?
 
-<h3 id="quick-start"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/section-start-dark.svg"><img src="assets/readme/section-start-light.svg" alt="Your first measurement" height="32"></picture></h3>
+Measure a single room or take off a complete drawing set without setting up an account, buying a subscription, or uploading plans. Calibrate directly from a known dimension on the sheet, then group measurements and apply unit rates to put together a quick estimate.
 
-<p>
-  <picture>
-    <source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="assets/readme/steps-narrow-dark.svg">
-    <source media="(max-width: 600px)" srcset="assets/readme/steps-narrow-light.svg">
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/steps-wide-dark.svg">
-    <img src="assets/readme/steps-wide-light.svg" alt="1. Open a plan: drop a PDF on the workspace, or start from the sample. 2. Set the scale: in Scales, choose Add scale, mark a known distance and type its length. 3. Measure: pick a drawing tool, click to place points and press Enter to finish. 4. Take the numbers: open Takeoff for totals, or Export to take them with you.">
-  </picture>
-</p>
+PDFs and edits stay on your device. Install the web app for offline use, or use the macOS, Windows, or Linux desktop build. Planispan is free and open source under the [MIT license](LICENSE).
 
-The [user guide](docs/user-guide.md) covers scales, editing, settings, keyboard controls, exports, recovery and [offline use](docs/user-guide.md#install-the-app-and-use-it-offline).
+## What you can do
 
-<h3 id="good-to-know"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/section-notes-dark.svg"><img src="assets/readme/section-notes-light.svg" alt="Good to know" height="32"></picture></h3>
+- Calibrate each PDF sheet by a known distance, drawing ratio, or separate X and Y distances.
+- Snap to PDF vector geometry for precise points on vector drawings.
+- Draw lines, polylines, polygons with cutouts, rectangles, ellipses, and revision clouds.
+- Count symbols manually or use **Find similar** to find and review matching symbols.
+- Group quantities by classification and apply unit prices in **Takeoff**.
+- Compare drawing revisions visually with **Plan Compare**.
+- Use customizable keyboard shortcuts and export CSV, XLSX, ODS, JSON, or annotated PDF. Create a `.planispan` backup to keep the PDF and editable measurements together.
 
-- Projects live only in this browser, and clearing site data removes them. Keep a `.planmeasure` backup with the PDF and editable data from Export backup or Projects → Export; JSON and spreadsheet exports are not backups.
-- PDFs can be up to 100 MiB (104.9 MB). Password-protected files cannot be opened.
-- Drawing needs at least 480 × 360 px of viewer space and a mouse, trackpad or pen, unless keyboard authoring is on in Settings.
-- X/Y calibration corrects differing axis scales, not skew or perspective.
-- Offline use needs one online visit first and is not available in private windows.
+## Quick start
 
-Missing something? [Open an issue](https://github.com/userfypp/plan-measure/issues/new/choose).
+1. **Open a PDF** or [try the sample](https://planispan.github.io/planispan/?sample=1).
+2. **Set the scale** using a known distance or the sheet's printed scale.
+3. **Measure and count** on the drawing. Turn on vector snap when precise geometry is available.
+4. **Review Takeoff** for quantities and prices, then export your results or an editable backup.
 
-<h3 id="development"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/section-development-dark.svg"><img src="assets/readme/section-development-light.svg" alt="Development" height="32"></picture></h3>
+## Good to know
 
-[![CI](https://img.shields.io/github/actions/workflow/status/userfypp/plan-measure/ci.yml?label=CI)](https://github.com/userfypp/plan-measure/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/userfypp/plan-measure)](https://github.com/userfypp/plan-measure/releases)
+- Autosave stores projects in your current browser profile or desktop app. Export a backup before clearing site data or switching devices.
+- **Moving from Plan Measure?** [Export from the old app and import into Planispan](docs/user-guide.md#moving-from-plan-measure). Existing `.planmeasure` backups still open.
+- Open plans that need extra PDF resources once online before relying on them offline. See [the user guide](docs/user-guide.md#install-the-app-and-use-it-offline).
+- For installation and platform-specific notes, see [Desktop](docs/DESKTOP.md).
+
+## Development
+
+[![CI](https://github.com/planispan/planispan/actions/workflows/ci.yml/badge.svg)](https://github.com/planispan/planispan/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/planispan/planispan)](https://github.com/planispan/planispan/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2c5e6b)](LICENSE)
 
-Requires Node.js 24 (pinned in `.nvmrc`):
+Use Node.js 24:
 
-```bash
+```sh
 npm ci
 npm run dev
+npm test
 ```
 
-[Contributing](docs/CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Desktop](docs/DESKTOP.md) · [Performance](docs/PERFORMANCE.md) · [Roadmap](docs/ROADMAP.md) · [Issues](https://github.com/userfypp/plan-measure/issues?q=is%3Aissue%20state%3Aopen%20no%3Aparent-issue) · [Releasing](docs/RELEASING.md) · [JSON export contract](docs/export-json.md) · [Changelog](CHANGELOG.md) · [Credits](docs/CREDITS.md) · [Security](docs/SECURITY.md) · [Code of conduct](docs/CODE_OF_CONDUCT.md)
+[Architecture](docs/ARCHITECTURE.md) · [Contributing](docs/CONTRIBUTING.md) · [Performance](docs/PERFORMANCE.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md)
 
-<p align="center"><a href="https://userfypp.github.io/plan-measure/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/footer-dark.svg"><img src="assets/readme/footer-light.svg" alt="Open Plan Measure" height="36"></picture></a></p>
+Created and maintained by Álex. See [Credits](docs/CREDITS.md).

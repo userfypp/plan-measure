@@ -20,7 +20,7 @@ const [changelog, cargoToml] = await Promise.all([
   readFile("CHANGELOG.md", "utf8"),
   readFile("src-tauri/Cargo.toml", "utf8"),
 ]);
-const repository = process.env.GITHUB_REPOSITORY ?? "userfypp/plan-measure";
+const repository = process.env.GITHUB_REPOSITORY ?? "planispan/planispan";
 const { entries } = releaseMetadata(
   { manifest, pkg, lock, changelog, tauriConf, cargoToml },
   { title: `chore(main): release ${manifest["."]}` },

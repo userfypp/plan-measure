@@ -52,7 +52,7 @@ describe("portable project files", () => {
     expect(result.session).toEqual(session);
     expect(await result.pdfBlob.text()).toBe("%PDF-1.7");
     expect(result.pdfBlob.type).toBe("application/pdf");
-    expect(projectFileName(session.pdf.name)).toBe("Level 01.planmeasure");
+    expect(projectFileName(session.pdf.name)).toBe("Level 01.planispan");
   });
 
   it("keeps the label classification dimension", async () => {

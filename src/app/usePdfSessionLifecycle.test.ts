@@ -1181,7 +1181,7 @@ describe("workspace initialization", () => {
         await lifecycle!.exportProject();
       });
       expect(downloads).toHaveLength(1);
-      expect(downloadName).toBe("Current.planmeasure");
+      expect(downloadName).toBe("Current.planispan");
       expect((await readProjectFile(downloads[0]!)).session.settings.showLabels).toBe(false);
       expect((await loadSavedSession())?.session.settings.showLabels).toBe(true);
 

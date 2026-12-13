@@ -1,5 +1,5 @@
 // The "konva" entry bundles every shape and filter. vite.config.ts aliases it to this module, which
-// registers only the nodes Plan Measure renders through react-konva (Stage, Layer, Group and Shape
+// registers only the nodes Planispan renders through react-konva (Stage, Layer, Group and Shape
 // are part of the core). Register a new node here before using it.
 import Konva from "konva/lib/Core";
 import { Layer } from "konva/lib/Layer";
@@ -14,7 +14,7 @@ import { Util } from "konva/lib/Util";
 // pre-bundles react-konva with its own copy of this module next to the one the app imports, and a
 // second Label._sync wrapper saw the first one's guard and never sized any Tag: every label lost
 // its background. A later copy finds the marker and leaves the prototypes alone.
-const PATCHED = Symbol.for("plan-measure.konvaRuntime.patched");
+const PATCHED = Symbol.for("planispan.konvaRuntime.patched");
 type PatchedKonva = typeof Konva & { [PATCHED]?: true };
 
 // Every Text draw measures a sample "M" to place its baseline, which costs a font parse and a

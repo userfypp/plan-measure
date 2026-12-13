@@ -9,10 +9,10 @@ import {
   savedBump,
 } from "./release-bump.mjs";
 
-const repository = "userfypp/plan-measure";
+const repository = "planispan/planispan";
 const root = `/repos/${repository}`;
-const branch = "release-please--branches--main--components--plan-measure";
-const pullsPath = `${root}/pulls?state=open&base=main&head=${encodeURIComponent(`userfypp:${branch}`)}&per_page=100&page=1`;
+const branch = "release-please--branches--main--components--planispan";
+const pullsPath = `${root}/pulls?state=open&base=main&head=${encodeURIComponent(`planispan:${branch}`)}&per_page=100&page=1`;
 const releasePr = (labels) => ({
   number: 7,
   base: { ref: "main", repo: { full_name: repository } },

@@ -1,6 +1,6 @@
 # Security Policy
 
-Report suspected vulnerabilities through [GitHub private vulnerability reporting](https://github.com/userfypp/plan-measure/security/advisories/new).
+Report suspected vulnerabilities through [GitHub private vulnerability reporting](https://github.com/planispan/planispan/security/advisories/new).
 
 Include the affected version or commit, browser and platform, reproduction steps, and potential impact. Use a minimal, sanitized sample if needed.
 

@@ -13,7 +13,7 @@ export const SHEETS = [
 export const drawCover = (d) => {
   d.sheet({ size: "A3", no: "G-001", page: 1, total: 6, name: "Cover", scales: ["NTS"] });
   d.txt("ORCHARD HOUSE", 30, 60, { size: 28, f: "b", col: C.INK });
-  d.txt("Plan Measure sample project", 30, 70, { size: 12, col: C.TEXT2 });
+  d.txt("Planispan sample project", 30, 70, { size: 12, col: C.TEXT2 });
 
   const cols = [30, 60, 170, 230];
   const head = ["Sheet", "Title", "Scale", "Size"];

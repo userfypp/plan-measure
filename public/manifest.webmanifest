@@ -1,7 +1,7 @@
 {
-  "name": "Plan Measure",
-  "short_name": "Plan Measure",
-  "description": "Measure real-world distances, perimeters, and areas on PDF plans entirely in your browser.",
+  "name": "Planispan",
+  "short_name": "Planispan",
+  "description": "Free, offline PDF plan measurement and quantity takeoff. No accounts or uploads.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -21,7 +21,7 @@
     {
       "action": "./",
       "accept": {
-        "application/octet-stream": [".planmeasure"],
+        "application/octet-stream": [".planispan", ".planmeasure"],
         "application/pdf": [".pdf"]
       }
     }

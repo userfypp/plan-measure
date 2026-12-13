@@ -241,7 +241,7 @@ export const createCtx = (pg, H, fonts) => {
       cell(x, y + 27, "SHEET", [no], 32);
       cell(x + 32, y + 27, "SCALE", scales, 40);
       cell(x + 72, y + 27, "PAGE", [`${page} / ${total}`], 23);
-      txt("A3 · Plan Measure sample – not for construction", x + 3, y + 56, { size: 6 });
+      txt("A3 · Planispan sample – not for construction", x + 3, y + 56, { size: 6 });
     } else {
       rect(10, 10, 190, 277, { stroke: C.INK, w: LW.main });
       const x = 15;
@@ -256,7 +256,7 @@ export const createCtx = (pg, H, fonts) => {
       cell(x + 80, ry, "SHEET", [no], 30);
       cell(x + 110, ry, "SCALE", scales, 40);
       cell(x + 150, ry, "PAGE", [`${page} / ${total}`], 30);
-      txt("A4 · Plan Measure sample – not for construction", x + 3, y + 28, { size: 6 });
+      txt("A4 · Planispan sample – not for construction", x + 3, y + 28, { size: 6 });
     }
   };
 

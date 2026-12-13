@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: Security reporting
-    url: https://github.com/userfypp/plan-measure/security/policy
+    url: https://github.com/planispan/planispan/security/policy
     about: Read the security policy before reporting a vulnerability.

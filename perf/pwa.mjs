@@ -10,7 +10,7 @@ import { chromium } from "playwright";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.PWA_PORT || 4186);
-const url = `http://127.0.0.1:${port}/plan-measure/`;
+const url = `http://127.0.0.1:${port}/planispan/`;
 
 async function startPreview() {
   const vite = path.join(repo, "node_modules/vite/bin/vite.js");
@@ -124,7 +124,12 @@ try {
     );
     assert(manifestUrl === `${url}manifest.webmanifest`, `Manifest link is ${manifestUrl}`);
     const manifest = await (await fetch(manifestUrl)).json();
-    assert(manifest.name === "Plan Measure" && manifest.short_name, "Manifest has no name");
+    assert(manifest.name === "Planispan" && manifest.short_name, "Manifest has no name");
+    const projectExtensions = manifest.file_handlers?.[0]?.accept?.["application/octet-stream"];
+    assert(
+      projectExtensions?.includes(".planispan") && projectExtensions.includes(".planmeasure"),
+      "Manifest must accept both new and legacy project backups",
+    );
     assert(manifest.display === "standalone", "Manifest is not standalone");
     assert(new URL(manifest.start_url, manifestUrl).href === url, "start_url is not the app");
     assert(new URL(manifest.scope, manifestUrl).href === url, "scope is not the app");
@@ -159,7 +164,7 @@ try {
         }
         return missing;
       },
-      [`plan-measure-precache-${version}`, precache],
+      [`planispan-precache-${version}`, precache],
     );
     assert(missing.length === 0, `Not precached: ${missing.join(", ")}`);
   });

@@ -131,7 +131,7 @@ describe("AppBar", () => {
   it("owns document/global actions without reintroducing Viewer Dock responsibilities", () => {
     const callbacks = renderAppBar({ savedProjectCount: 2 });
 
-    expect(container?.textContent).toContain("Plan Measure");
+    expect(container?.textContent).toContain("Planispan");
     expect(container?.textContent).toContain("North Studio — Level 01.pdf");
     expect(container?.textContent).not.toContain("View");
     expect(container?.textContent).not.toContain("Active scale");
@@ -315,15 +315,12 @@ describe("AppBar", () => {
     expect(feedback.getAttribute("aria-controls")).toBe(menu?.id);
     const links = Array.from(menu!.querySelectorAll<HTMLAnchorElement>('a[role="menuitem"]'));
     expect(links.map((link) => [link.textContent, link.href])).toEqual([
-      ["Give feedback", "https://github.com/userfypp/plan-measure/discussions/1"],
+      ["Give feedback", "https://github.com/planispan/planispan/discussions/1"],
       [
         "Request a feature",
-        "https://github.com/userfypp/plan-measure/issues/new?template=feature_request.yml",
+        "https://github.com/planispan/planispan/issues/new?template=feature_request.yml",
       ],
-      [
-        "Report a bug",
-        "https://github.com/userfypp/plan-measure/issues/new?template=bug_report.yml",
-      ],
+      ["Report a bug", "https://github.com/planispan/planispan/issues/new?template=bug_report.yml"],
     ]);
     for (const link of links) {
       expect(link.target).toBe("_blank");

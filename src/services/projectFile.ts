@@ -1,14 +1,14 @@
 import type { CurrentSession } from "../types/domain";
+import { PROJECT_FILE_EXTENSION } from "./projectFileExtensions";
 import { MAX_PDF_SIZE_BYTES } from "./pdfValidation";
 import { deserializeSession, serializeSession } from "./persistenceCodec";
 
+// Keep the on-disk signature identical so both extensions use one compatible format.
 const MAGIC = "PLANMEASURE1";
 const HEADER_SIZE = MAGIC.length + 4;
 const MAX_SESSION_SIZE_BYTES = 100 * 1024 * 1024;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
-
-export const PROJECT_FILE_EXTENSION = ".planmeasure";
 
 export function projectFileName(pdfName: string): string {
   const baseName = pdfName.replace(/\.pdf$/i, "").replace(/[\\/]/g, "_");

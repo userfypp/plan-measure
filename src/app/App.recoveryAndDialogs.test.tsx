@@ -56,7 +56,7 @@ describe("App autosave recovery actions", () => {
       'button[aria-label="Couldn\'t save. Save status and backups"]',
     )!;
     act(() => trigger.click());
-    act(() => buttonByText("Export backup (.planmeasure)").click());
+    act(() => buttonByText("Export backup (.planispan)").click());
     expect(lifecycleHarness.exportProject).toHaveBeenCalledOnce();
     expect(lifecycleHarness.exportProject).toHaveBeenCalledWith();
     act(() => buttonByText("Retry saving").click());
