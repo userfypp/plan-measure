@@ -14,7 +14,10 @@ const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 export const isVersion = (value) => VERSION.test(value);
 
 const ISSUE_LINK = String.raw`\[#([1-9]\d*)\]\((https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/([1-9]\d*))\)`;
-const CLOSES_FOOTER = new RegExp(String.raw`,\s*(?:closes|refs)\s+((?:${ISSUE_LINK}[,\s]*)+)$`, "i");
+const CLOSES_FOOTER = new RegExp(
+  String.raw`,\s*(?:closes|refs)\s+((?:${ISSUE_LINK}[,\s]*)+)$`,
+  "i",
+);
 
 function splitMetadata(value) {
   let text = value.trim();
