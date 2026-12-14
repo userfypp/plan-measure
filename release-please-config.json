@@ -60,7 +60,7 @@
   "packages": {
     ".": {
       "release-type": "node",
-      "component": "plan-measure",
+      "component": "planispan",
       "extra-files": [
         {
           "type": "json",

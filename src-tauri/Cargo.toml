@@ -1,13 +1,13 @@
 [package]
-name = "plan-measure-desktop"
+name = "planispan-desktop"
 version = "2.15.1"
-description = "Plan Measure desktop shell built with Tauri v2"
-authors = ["Plan Measure Contributors"]
+description = "Planispan desktop shell built with Tauri v2"
+authors = ["Planispan Contributors"]
 license = "MIT"
 edition = "2021"
 
 [lib]
-name = "plan_measure_desktop_lib"
+name = "planispan_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

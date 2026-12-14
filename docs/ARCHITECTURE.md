@@ -4,24 +4,24 @@ A short map to get oriented. Stack: React 19 + TypeScript + Vite, Konva (canvas)
 
 ## Modules (`src/`)
 
-| Path                       | Contents                                                                                                             |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `app/`                     | Shell, bars, panels, session/workspace state (`sessionState.tsx`, `workspaceState.tsx`), autosave and PDF lifecycle. |
-| `components/`              | Generic UI components (`Modal`, `ui/`).                                                                              |
-| `features/viewer/`         | Konva canvas: PDF rendering, tools, snapping, geometry and dragging.                                                 |
-| `features/calibration/`    | Scales (uniform, X/Y, ratio) and scale check.                                                                        |
-| `features/measurements/`   | List, details, grouping, totals and Takeoff.                                                                         |
-| `features/classification/` | Classifications and templates.                                                                                       |
-| `features/pages/`          | Page browser and thumbnails.                                                                                         |
-| `features/symbolCount/`    | Find similar symbols for Count: session, template matching and worker (lazy).                                        |
-| `features/planCompare/`    | Compare two versions of a plan: session, overlay and diff worker (lazy).                                             |
-| `features/shortcuts/`      | Shortcuts panel, action catalog, presets and conflict rules (lazy).                                                  |
-| `features/export/`         | Export dialog and annotated PDF.                                                                                     |
-| `services/`                | Persistence (IndexedDB), `.planmeasure` project file, CSV/XLSX/ODS/JSON exports, PDF validation.                     |
-| `utils/`                   | Pure functions: coordinates, calibration, units, geometry, formatting.                                               |
-| `types/domain.ts`          | Shared domain types.                                                                                                 |
-| `performance/`             | Performance tests (contracts: do not raise budgets).                                                                 |
-| `styles/`                  | Global styles; components use CSS modules.                                                                           |
+| Path                       | Contents                                                                                                                                                               |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/`                     | Shell, bars, panels, session/workspace state (`sessionState.tsx`, `workspaceState.tsx`), autosave and PDF lifecycle.                                                   |
+| `components/`              | Generic UI components (`Modal`, `ui/`).                                                                                                                                |
+| `features/viewer/`         | Konva canvas: PDF rendering, tools, snapping, geometry and dragging.                                                                                                   |
+| `features/calibration/`    | Scales (uniform, X/Y, ratio) and scale check.                                                                                                                          |
+| `features/measurements/`   | List, details, grouping, totals and Takeoff.                                                                                                                           |
+| `features/classification/` | Classifications and templates.                                                                                                                                         |
+| `features/pages/`          | Page browser and thumbnails.                                                                                                                                           |
+| `features/symbolCount/`    | Find similar symbols for Count: session, template matching and worker (lazy).                                                                                          |
+| `features/planCompare/`    | Compare two versions of a plan: session, overlay and diff worker (lazy).                                                                                               |
+| `features/shortcuts/`      | Shortcuts panel, action catalog, presets and conflict rules (lazy).                                                                                                    |
+| `features/export/`         | Export dialog and annotated PDF.                                                                                                                                       |
+| `services/`                | Persistence (IndexedDB; the original database and preference keys remain for in-place upgrades), `.planispan` project file, CSV/XLSX/ODS/JSON exports, PDF validation. |
+| `utils/`                   | Pure functions: coordinates, calibration, units, geometry, formatting.                                                                                                 |
+| `types/domain.ts`          | Shared domain types.                                                                                                                                                   |
+| `performance/`             | Performance tests (contracts: do not raise budgets).                                                                                                                   |
+| `styles/`                  | Global styles; components use CSS modules.                                                                                                                             |
 
 Tests live next to the code (`*.test.ts(x)`).
 

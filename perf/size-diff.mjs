@@ -42,7 +42,7 @@ async function main(argv) {
   const baseSha = git("rev-parse", "--verify", `${baseRef}^{commit}`);
   const head = measureSize(dist);
 
-  const worktree = fs.mkdtempSync(path.join(os.tmpdir(), "plan-measure-size-base-"));
+  const worktree = fs.mkdtempSync(path.join(os.tmpdir(), "planispan-size-base-"));
   const modules = path.join(worktree, "node_modules");
   let base;
   git("worktree", "add", "--detach", worktree, baseSha);

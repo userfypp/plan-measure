@@ -619,7 +619,7 @@ describe("annotated PDF export", () => {
 
     await expect(createAnnotatedPdf(sessionFixture(), document)).rejects.toMatchObject({
       message:
-        "Annotated PDF export is not available for encrypted PDFs. Save an unencrypted copy in your PDF editor, then open that copy in Plan Measure to export an annotated PDF.",
+        "Annotated PDF export is not available for encrypted PDFs. Save an unencrypted copy in your PDF editor, then open that copy in Planispan to export an annotated PDF.",
       cause: expect.objectContaining({ message: new EncryptedPDFError().message }),
     });
     expect(document.getPage).not.toHaveBeenCalled();

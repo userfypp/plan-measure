@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../app/themeState";
 import { App } from "../app/App";
+
 import type { useSessionState } from "../app/sessionState";
 import { chooseSearchSelectOption } from "../components/ui/searchSelectTestUtils";
 import { chooseSelectOption } from "../components/ui/selectTestUtils";
@@ -130,10 +131,15 @@ describe("annotation layer prop stability in App", () => {
     await act(async () => {
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await vi.waitFor(async () => {
-      await act(async () => undefined);
-      expect(container.querySelector("canvas")).not.toBeNull();
-    });
+    // The viewer and tool rail are independent lazy chunks. The canvas can render first.
+    await vi.waitFor(
+      async () => {
+        await act(async () => undefined);
+        expect(container.querySelector("canvas")).not.toBeNull();
+        expect(button("Line, shortcut L")).toBeTruthy();
+      },
+      { timeout: 5000 },
+    );
   }
 
   function button(label: string) {

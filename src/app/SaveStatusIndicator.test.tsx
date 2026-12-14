@@ -147,7 +147,7 @@ describe("save status and backups", () => {
     expect(onExport).not.toHaveBeenCalled();
     act(() => button("Reload saved projects").click());
     expect(onReload).toHaveBeenCalledOnce();
-    act(() => button("Export backup (.planmeasure)").click());
+    act(() => button("Export backup (.planispan)").click());
     expect(onExport).toHaveBeenCalledOnce();
     expect(onRetry).toHaveBeenCalledOnce();
     expect(onReload).toHaveBeenCalledOnce();
