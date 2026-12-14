@@ -49,11 +49,11 @@ function ccittImagePdf(): Uint8Array {
 
 describe("pdf.js resources", () => {
   it("builds one URL per resource folder from the base", () => {
-    expect(pdfResourceOptions("/plan-measure/pdfjs/1.2.3/")).toEqual({
-      cMapUrl: "/plan-measure/pdfjs/1.2.3/cmaps/",
-      standardFontDataUrl: "/plan-measure/pdfjs/1.2.3/standard_fonts/",
-      wasmUrl: "/plan-measure/pdfjs/1.2.3/wasm/",
-      iccUrl: "/plan-measure/pdfjs/1.2.3/iccs/",
+    expect(pdfResourceOptions("/planispan/pdfjs/1.2.3/")).toEqual({
+      cMapUrl: "/planispan/pdfjs/1.2.3/cmaps/",
+      standardFontDataUrl: "/planispan/pdfjs/1.2.3/standard_fonts/",
+      wasmUrl: "/planispan/pdfjs/1.2.3/wasm/",
+      iccUrl: "/planispan/pdfjs/1.2.3/iccs/",
     });
   });
 

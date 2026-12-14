@@ -7,7 +7,7 @@ use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
-/// Generous upper bound for `.planmeasure` (PDF up to 100 MiB + session JSON).
+/// Generous upper bound for a project file (PDF up to 100 MiB + session JSON).
 const MAX_FILE_BYTES: usize = 200 * 1024 * 1024;
 
 #[derive(Default)]
@@ -25,7 +25,11 @@ struct PickedFile {
 fn is_supported_launch_path(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
-        .map(|ext| ext.eq_ignore_ascii_case("planmeasure") || ext.eq_ignore_ascii_case("pdf"))
+        .map(|ext| {
+            ext.eq_ignore_ascii_case("planispan")
+                || ext.eq_ignore_ascii_case("planmeasure")
+                || ext.eq_ignore_ascii_case("pdf")
+        })
         .unwrap_or(false)
 }
 
@@ -33,7 +37,7 @@ fn file_name_for_path(path: &Path) -> String {
     path.file_name()
         .and_then(|name| name.to_str())
         .filter(|name| !name.is_empty())
-        .unwrap_or("project.planmeasure")
+        .unwrap_or("project.planispan")
         .to_string()
 }
 
@@ -127,7 +131,7 @@ async fn open_project_file(
     let picked = tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
             .file()
-            .add_filter("Plan Measure project", &["planmeasure"])
+            .add_filter("Planispan project", &["planispan", "planmeasure"])
             .blocking_pick_file()
     })
     .await
@@ -149,7 +153,7 @@ async fn pick_save_project_path(
     let picked = tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
             .file()
-            .add_filter("Plan Measure project", &["planmeasure"])
+            .add_filter("Planispan project", &["planispan"])
             .set_file_name(suggested_name)
             .blocking_save_file()
     })
@@ -164,10 +168,7 @@ async fn pick_save_project_path(
 }
 
 #[tauri::command]
-fn read_allowed_file(
-    state: State<'_, DesktopFileState>,
-    path: String,
-) -> Result<Response, String> {
+fn read_allowed_file(state: State<'_, DesktopFileState>, path: String) -> Result<Response, String> {
     let allowed_path = ensure_allowed(&state, &path)?;
     let metadata =
         fs::metadata(&allowed_path).map_err(|err| format!("Could not inspect file: {err}"))?;
@@ -233,7 +234,7 @@ pub fn run() {
             take_launched_file,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building Plan Measure desktop shell");
+        .expect("error while building Planispan desktop shell");
 
     app.run(|_app_handle, _event| {
         #[cfg(target_os = "macos")]
@@ -250,7 +251,7 @@ pub fn run() {
             }
             if opened {
                 if let Some(window) = _app_handle.get_webview_window("main") {
-                    let _ = window.eval("window.dispatchEvent(new Event('plan-measure:open-file'))");
+                    let _ = window.eval("window.dispatchEvent(new Event('planispan:open-file'))");
                 }
             }
         }
@@ -262,8 +263,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn accepts_only_planmeasure_and_pdf_extensions() {
+    fn accepts_only_project_and_pdf_extensions() {
         assert!(is_supported_launch_path(Path::new("site.planmeasure")));
+        assert!(is_supported_launch_path(Path::new("site.PLANISPAN")));
         assert!(is_supported_launch_path(Path::new("FLOOR.PDF")));
         assert!(!is_supported_launch_path(Path::new("notes.txt")));
         assert!(!is_supported_launch_path(Path::new("README")));
@@ -281,7 +283,7 @@ mod tests {
 
     #[test]
     fn enforces_explicit_path_allowlist() {
-        let dir = std::env::temp_dir().join(format!("plan-measure-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("planispan-test-{}", std::process::id()));
         let _ = fs::create_dir_all(&dir);
         let allowed_file = dir.join("house.planmeasure");
         let blocked_file = dir.join("secret.planmeasure");

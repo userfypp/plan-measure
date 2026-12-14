@@ -8,12 +8,12 @@ Search first, then use the bug or feature request template. Keep each issue to o
 
 Each issue has one type (`bug`, `enhancement`, `documentation` or `test`), at least one `area:` label and, once planned, a priority from `P0` to `P3`. The areas follow the code: `viewer` (pan, zoom, Pages, Find similar, Compare), `drawing` (tools, markups, snapping), `measurements` (values, units, Takeoff, exports), `classifications`, `ui` (design, accessibility, dialogs, shortcuts, layout, translations), `projects` (project files, autosave, tabs, updates, offline), `ci` and `docs`. An issue that touches two areas gets both.
 
-There are no parent issues, except [#487](https://github.com/userfypp/plan-measure/issues/487), which tracks the test work. To see a slice, filter by label, for example [open bugs in the viewer](https://github.com/userfypp/plan-measure/issues?q=is%3Aissue+is%3Aopen+label%3Abug+label%3A%22area%3A+viewer%22).
+There are no parent issues, except [#487](https://github.com/planispan/planispan/issues/487), which tracks the test work. To see a slice, filter by label, for example [open bugs in the viewer](https://github.com/planispan/planispan/issues?q=is%3Aissue+is%3Aopen+label%3Abug+label%3A%22area%3A+viewer%22).
 
 ### Where to start
 
-- [`good first issue`](https://github.com/userfypp/plan-measure/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22): small and self-contained. Start here.
-- [`help wanted`](https://github.com/userfypp/plan-measure/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22): well specified. Most are test checklists under #487: pick an item or two per pull request, `P1` and `P2` first.
+- [`good first issue`](https://github.com/planispan/planispan/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22): small and self-contained. Start here.
+- [`help wanted`](https://github.com/planispan/planispan/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22): well specified. Most are test checklists under #487: pick an item or two per pull request, `P1` and `P2` first.
 - Anything else: say so on the issue before you start, because the approach may not be settled.
 
 Comment on the issue you pick and wait for the assignment. The [roadmap](ROADMAP.md) lists the ones already taken.

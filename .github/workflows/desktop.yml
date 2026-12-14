@@ -101,7 +101,7 @@ jobs:
       - name: Upload desktop installers
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: plan-measure-${{ matrix.label }}
+          name: planispan-${{ matrix.label }}
           path: src-tauri/target/${{ matrix.target }}/release/bundle/
           if-no-files-found: error
 
@@ -118,7 +118,7 @@ jobs:
       - name: Download desktop artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: plan-measure-*
+          pattern: planispan-*
           path: desktop-artifacts
 
       - name: Upload installers to GitHub Release

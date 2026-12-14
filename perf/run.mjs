@@ -67,7 +67,7 @@ const environment = {
   })),
 };
 const port = Number(process.env.PERF_PORT || 4183);
-const url = process.env.PERF_URL || `http://127.0.0.1:${port}/plan-measure/`;
+const url = process.env.PERF_URL || `http://127.0.0.1:${port}/planispan/`;
 let server;
 if (!process.env.PERF_URL) {
   server = spawn(

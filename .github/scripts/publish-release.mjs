@@ -4,10 +4,10 @@ import { setTimeout as delay } from "node:timers/promises";
 import { githubApi, isMain, pages, workflowContext } from "./github-api.mjs";
 import { isVersion, parseChangelog, renderNotes } from "./format-release-notes.mjs";
 
-const RELEASE_BRANCH = "release-please--branches--main--components--plan-measure";
+const RELEASE_BRANCH = "release-please--branches--main--components--planispan";
 const PENDING = "autorelease: pending";
 const TAGGED = "autorelease: tagged";
-const RELEASE_SUBJECT = /^chore(?:\(main\))?: release(?: plan-measure)? \d+\.\d+\.\d+ \(#\d+\)$/;
+const RELEASE_SUBJECT = /^chore(?:\(main\))?: release(?: planispan)? \d+\.\d+\.\d+ \(#\d+\)$/;
 
 // A skipped result is normal for ordinary commits, but never for a release commit.
 export const looksLikeReleaseCommit = (subject) => RELEASE_SUBJECT.test(subject);
@@ -63,14 +63,14 @@ export function releaseMetadata({ manifest, pkg, lock, changelog, tauriConf, car
     throw new Error("Release manifest and src-tauri/Cargo.toml versions must agree.");
   }
   const expectedTitle = new RegExp(
-    `^chore(?:\\(main\\))?: release(?: plan-measure)? ${version.replaceAll(".", "\\.")}$`,
+    `^chore(?:\\(main\\))?: release(?: planispan)? ${version.replaceAll(".", "\\.")}$`,
   );
   if (!expectedTitle.test(pr.title))
     throw new Error("Release PR title does not match the version being published.");
   return {
     version,
     tag: `v${version}`,
-    title: `Plan Measure v${version}`,
+    title: `Planispan v${version}`,
     entries: parseChangelog(changelog, version),
   };
 }

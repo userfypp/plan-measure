@@ -105,7 +105,7 @@ export function releaseNotes(changelogPath: string): Plugin {
     }
   };
   return {
-    name: "plan-measure:release-notes",
+    name: "planispan:release-notes",
     resolveId(id) {
       if (id === VIRTUAL_ID) return RESOLVED_ID;
       if (id === LATEST_VIRTUAL_ID) return LATEST_RESOLVED_ID;

@@ -52,7 +52,7 @@ Start with **Actions → CI → the affected main run → Re-run failed jobs**. 
 - Tags must match the validated SHA; automation never moves or deletes them.
 - Retries finish missing releases or incomplete drafts and repair state labels. Published notes are preserved, and older releases do not replace a newer **Latest** release.
 - An older run can publish if its exact SHA previously deployed. If it never deployed and a newer deployment exists, automation cannot publish it; follow [Publish by hand](#publish-by-hand). Do not remove the newer deployment or move tags.
-- A publish run that finds a commit titled like a release (`chore(main): release X.Y.Z (#N)`) but no matching merged release PR fails on purpose instead of finishing green with nothing published. Re-run it once, since GitHub can lag in linking the commit to its PR; if it persists, check that the PR's branch is `release-please--branches--main--components--plan-measure`.
+- A publish run that finds a commit titled like a release (`chore(main): release X.Y.Z (#N)`) but no matching merged release PR fails on purpose instead of finishing green with nothing published. Re-run it once, since GitHub can lag in linking the commit to its PR; if it persists, check that the PR's branch is `release-please--branches--main--components--planispan`.
 - API failures report status, GitHub message when available, and request ID. Check permissions or token expiry, or retry transient failures. Writes are not automatically retried.
 
 If a workflow fix was merged after the failed run, its rerun still uses the original permissions. Instead:
@@ -81,7 +81,7 @@ These stop the publisher before it writes anything. Fix the cause, then **Re-run
 Only when automation cannot, for example because the release commit never deployed and later work has. The release commit's code is already live through the newer deployment, so no redeploy is needed.
 
 1. Create tag `vX.Y.Z` at the release commit, from its page on GitHub.
-2. Create the GitHub Release from that tag, titled `Plan Measure vX.Y.Z`, with the changelog section as notes. Set it as **Latest** only if it is the newest version.
+2. Create the GitHub Release from that tag, titled `Planispan vX.Y.Z`, with the changelog section as notes. Set it as **Latest** only if it is the newest version.
 3. On the merged release PR, replace `autorelease: pending` with `autorelease: tagged`, so the next Release Please run opens the following release PR.
 
 ## Repository configuration

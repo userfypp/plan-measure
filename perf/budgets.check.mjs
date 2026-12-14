@@ -244,7 +244,7 @@ test("The startup graph follows static imports and excludes import()", () => {
     fs.writeFileSync(path.join(tmp, "assets/PdfViewer-ABCD.js"), "export const viewer=1");
     fs.writeFileSync(
       path.join(tmp, "index.html"),
-      '<script type="module" src="/plan-measure/assets/index.js"></script>',
+      '<script type="module" src="/planispan/assets/index.js"></script>',
     );
     fs.writeFileSync(
       path.join(tmp, "assets/index.js"),
@@ -401,7 +401,7 @@ test("The comparison fails at +31 % and with incomplete samples; absolute FPS on
 });
 
 test("The startup probe rejects PDF requests and workers, even blob:", () => {
-  checkStartup(["http://localhost/plan-measure/assets/index.js"]);
-  assert.throws(() => checkStartup(["http://localhost/plan-measure/assets/es-BOjZJYv9.js"]));
+  checkStartup(["http://localhost/planispan/assets/index.js"]);
+  assert.throws(() => checkStartup(["http://localhost/planispan/assets/es-BOjZJYv9.js"]));
   assert.throws(() => checkStartup([], ["blob:http://localhost/worker-pdf"]));
 });

@@ -65,6 +65,16 @@ describe("platformFile adapter", () => {
 
     const opened = await openDirectProjectFile();
     expect(opened).toEqual({ file, handle });
+    expect(win.showOpenFilePicker).toHaveBeenCalledWith(
+      expect.objectContaining({
+        types: [
+          {
+            description: "Planispan project",
+            accept: { "application/octet-stream": [".planispan", ".planmeasure"] },
+          },
+        ],
+      }),
+    );
 
     win.showOpenFilePicker = vi.fn(async () => {
       throw new DOMException("Cancelled", "AbortError");
@@ -75,24 +85,32 @@ describe("platformFile adapter", () => {
   it("writes directly to an existing handle and prompts when unlinked", async () => {
     const existing = makeHandle("existing.planmeasure");
     const blob = new Blob(["content"]);
-    const savedExisting = await saveDirectProjectFile(blob, "plan.planmeasure", existing);
+    const savedExisting = await saveDirectProjectFile(blob, "plan.planispan", existing);
     expect(savedExisting).toBe(existing);
     expect(existing.write).toHaveBeenCalledWith(blob);
     expect(existing.close).toHaveBeenCalledOnce();
 
-    const picked = makeHandle("picked.planmeasure");
+    const picked = makeHandle("picked.planispan");
     win.showSaveFilePicker = vi.fn(async () => picked);
-    const savedNew = await saveDirectProjectFile(blob, "plan.planmeasure", null);
+    const savedNew = await saveDirectProjectFile(blob, "plan.planispan", null);
     expect(savedNew).toBe(picked);
     expect(win.showSaveFilePicker).toHaveBeenCalledWith(
-      expect.objectContaining({ suggestedName: "plan.planmeasure" }),
+      expect.objectContaining({
+        suggestedName: "plan.planispan",
+        types: [
+          {
+            description: "Planispan project",
+            accept: { "application/octet-stream": [".planispan"] },
+          },
+        ],
+      }),
     );
     expect(picked.write).toHaveBeenCalledWith(blob);
 
     win.showSaveFilePicker = vi.fn(async () => {
       throw new DOMException("Cancelled", "AbortError");
     });
-    expect(await saveDirectProjectFile(blob, "plan.planmeasure", null)).toBeNull();
+    expect(await saveDirectProjectFile(blob, "plan.planispan", null)).toBeNull();
   });
 
   it("rejects saving when write permission is denied", async () => {
@@ -102,28 +120,31 @@ describe("platformFile adapter", () => {
     ).rejects.toThrow("Permission to write");
   });
 
-  it("routes launchQueue files by extension", async () => {
-    let consumer: ((params: { files?: readonly PlatformProjectFileHandle[] }) => void) | null =
-      null;
-    win.launchQueue = {
-      setConsumer: vi.fn((fn) => {
-        consumer = fn;
-      }),
-    };
-    const onProject = vi.fn();
-    const onPdf = vi.fn();
-    expect(installLaunchQueueConsumer(onProject, onPdf)).toBe(true);
+  it.each(["site.PLANMEASURE", "site.PLANISPAN"])(
+    "routes launchQueue project %s and PDF files by extension",
+    async (projectName) => {
+      let consumer: ((params: { files?: readonly PlatformProjectFileHandle[] }) => void) | null =
+        null;
+      win.launchQueue = {
+        setConsumer: vi.fn((fn) => {
+          consumer = fn;
+        }),
+      };
+      const onProject = vi.fn();
+      const onPdf = vi.fn();
+      expect(installLaunchQueueConsumer(onProject, onPdf)).toBe(true);
 
-    const projectFile = new File(["p"], "site.PLANMEASURE");
-    const projectHandle = makeHandle("site.PLANMEASURE", projectFile);
-    consumer!({ files: [projectHandle] });
-    await vi.waitFor(() => expect(onProject).toHaveBeenCalledWith(projectFile, projectHandle));
+      const projectFile = new File(["p"], projectName);
+      const projectHandle = makeHandle(projectName, projectFile);
+      consumer!({ files: [projectHandle] });
+      await vi.waitFor(() => expect(onProject).toHaveBeenCalledWith(projectFile, projectHandle));
 
-    const pdfFile = new File(["%PDF"], "floor.pdf", { type: "application/pdf" });
-    const pdfHandle = makeHandle("floor.pdf", pdfFile);
-    consumer!({ files: [pdfHandle] });
-    await vi.waitFor(() => expect(onPdf).toHaveBeenCalledWith(pdfFile));
-  });
+      const pdfFile = new File(["%PDF"], "floor.pdf", { type: "application/pdf" });
+      const pdfHandle = makeHandle("floor.pdf", pdfFile);
+      consumer!({ files: [pdfHandle] });
+      await vi.waitFor(() => expect(onPdf).toHaveBeenCalledWith(pdfFile));
+    },
+  );
 
   it("uses Tauri IPC for open, save, save-as, and OS file launches when available", async () => {
     const invoke = vi.fn(async (cmd: string) => {
@@ -131,7 +152,7 @@ describe("platformFile adapter", () => {
         return { path: "/plans/site.planmeasure", name: "site.planmeasure" };
       }
       if (cmd === "pick_save_project_path") {
-        return { path: "/plans/saved.planmeasure", name: "saved.planmeasure" };
+        return { path: "/plans/saved.planispan", name: "saved.planispan" };
       }
       if (cmd === "read_allowed_file") {
         return new TextEncoder().encode("PLANMEASURE1").buffer;
@@ -151,16 +172,16 @@ describe("platformFile adapter", () => {
     expect(opened?.handle.name).toBe("site.planmeasure");
     expect(await opened?.file.text()).toBe("PLANMEASURE1");
 
-    const saved = await saveDirectProjectFile(new Blob(["updated"]), "site.planmeasure", null);
-    expect(saved?.name).toBe("saved.planmeasure");
+    const saved = await saveDirectProjectFile(new Blob(["updated"]), "site.planispan", null);
+    expect(saved?.name).toBe("saved.planispan");
     expect(invoke).toHaveBeenCalledWith("pick_save_project_path", {
-      suggestedName: "site.planmeasure",
+      suggestedName: "site.planispan",
     });
     expect(invoke).toHaveBeenCalledWith(
       "write_allowed_file",
       expect.any(Uint8Array),
       expect.objectContaining({
-        headers: { "x-file-path": encodeURIComponent("/plans/saved.planmeasure") },
+        headers: { "x-file-path": encodeURIComponent("/plans/saved.planispan") },
       }),
     );
 

@@ -10,7 +10,7 @@ import { chromium } from "playwright";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.SMOKE_PORT || 4184);
-const url = `http://127.0.0.1:${port}/plan-measure/`;
+const url = `http://127.0.0.1:${port}/planispan/`;
 
 async function startPreview() {
   const vite = path.join(repo, "node_modules/vite/bin/vite.js");
@@ -79,6 +79,28 @@ try {
     );
     const response = await fetch(`${url}pdfjs/${version}/wasm/jbig2.wasm`);
     if (!response.ok) throw new Error(`pdf.js WASM decoder not served (${response.status})`);
+  });
+
+  await check("Legacy project import and new backup extension", async () => {
+    // Exercise the real file input path, which browsers without a native file picker use.
+    await page.evaluate(() => {
+      Reflect.deleteProperty(window, "showOpenFilePicker");
+      Reflect.deleteProperty(Object.getPrototypeOf(window), "showOpenFilePicker");
+    });
+    await page.getByRole("button", { name: /^Projects/ }).click();
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page.getByRole("button", { name: "Import project" }).click(),
+    ]);
+    await chooser.setFiles(path.join(repo, "assets/orchard-house-sample.planmeasure"));
+    await page.locator('canvas[aria-label^="PDF page"]').first().waitFor();
+    await page.locator("[data-measurement-id]").first().waitFor({ state: "attached" });
+    await page.getByRole("button", { name: /Save status and backups/ }).click();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Export backup (.planispan)" }).click(),
+    ]);
+    assert.equal(download.suggestedFilename(), "orchard-house-sample.planispan");
   });
 
   await check("Sample project", async () => {
