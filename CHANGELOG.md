@@ -4,6 +4,18 @@ All notable changes to Plan Measure are documented in this file.
 
 This changelog starts with v2.3.0. Earlier releases are documented in GitHub Releases.
 
+## [2.16.0](https://github.com/planispan/planispan/compare/v2.15.1...v2.16.0) (2026-12-14)
+
+
+### Added
+
+* rebrand Plan Measure as Planispan ([#663](https://github.com/planispan/planispan/issues/663)) ([9afca2d](https://github.com/planispan/planispan/commit/9afca2d76df5acb3eeb523d0ac52809826077baf))
+
+
+### Fixed
+
+* show Planispan in the browser tab with app icon fallbacks ([#664](https://github.com/planispan/planispan/issues/664)) ([a5120ec](https://github.com/planispan/planispan/commit/a5120ec830ab18c4006c1037f59fdc28b63ddddf))
+
 ## [2.15.1](https://github.com/userfypp/plan-measure/compare/v2.15.0...v2.15.1) (2026-12-13)
 
 
