@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>Planispan</title>
+  <style>
+    .ring {
+      fill: #2c5e6b;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .ring {
+        fill: #86b6c4;
+      }
+    }
+  </style>
+
+  <circle class="ring" cx="16" cy="16" r="16" />
+  <circle cx="16" cy="16" r="8" fill="#ffffff" />
+</svg>

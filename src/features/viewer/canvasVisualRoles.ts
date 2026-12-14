@@ -34,6 +34,7 @@ export interface CanvasVisualRoles {
 }
 
 const DOCUMENT_OVERLAY_ROLES = {
+  // The drawing keeps its own palette across themes: PDF paper does not change with app chrome.
   measurementDefaultStroke: "#258a88",
   measurementDefaultFill: "#258a8810",
   measurementSelectedStroke: "#2465c7",

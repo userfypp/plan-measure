@@ -12,7 +12,7 @@ import { githubApi, pages, workflowContext } from "./github-api.mjs";
 import { planDeployment } from "./plan-pages-deployment.mjs";
 import { recoverRelease, recoveryContext } from "./recover-release.mjs";
 
-const repository = "userfypp/plan-measure";
+const repository = "planispan/planispan";
 const root = `/repos/${repository}`;
 const sha = "a".repeat(40);
 const sourceSha = "b".repeat(40);
@@ -27,7 +27,7 @@ const pr = {
   merge_commit_sha: sha,
   base: { ref: "main", repo: { full_name: repository } },
   head: {
-    ref: "release-please--branches--main--components--plan-measure",
+    ref: "release-please--branches--main--components--planispan",
     repo: { full_name: repository },
   },
   labels: [{ name: pending }, { name: "unrelated" }],
@@ -118,7 +118,7 @@ function assertPublished(state) {
   assert.equal(state.tagSha, sha);
   assert.equal(state.release.draft, false);
   assert.equal(state.release.target_commitish, sha);
-  assert.equal(state.release.name, "Plan Measure v3.0.0");
+  assert.equal(state.release.name, "Planispan v3.0.0");
   assert.match(state.release.body, /^- Export PDF with visible measurements\. \(/m);
   assert.doesNotMatch(state.release.body, /Summary text/);
   assert.match(state.release.body, /\/pull\/40/);
@@ -126,7 +126,7 @@ function assertPublished(state) {
   assert.doesNotMatch(state.release.body, /Validation|actions\/runs|\*\*|^---$/m);
   assert.match(
     state.release.body,
-    /## Use\n\nOpen \[Plan Measure\]\(https:\/\/userfypp\.github\.io\/plan-measure\/\) in your browser\..*\[Install and use offline\]\(https:\/\/github\.com\/userfypp\/plan-measure\/blob\/main\/docs\/user-guide\.md#install-the-app-and-use-it-offline\)\.\n\nDesktop installers are attached under Assets below \(unsigned; see \[Desktop installation\]\(https:\/\/github\.com\/userfypp\/plan-measure\/blob\/main\/docs\/DESKTOP\.md#installing-from-github-releases\)\)\..*\[Issues\]\(https:\/\/github\.com\/userfypp\/plan-measure\/issues\)\.\n$/,
+    /## Use\n\nOpen \[Planispan\]\(https:\/\/planispan\.github\.io\/planispan\/\) in your browser\..*\[Install and use offline\]\(https:\/\/github\.com\/planispan\/planispan\/blob\/main\/docs\/user-guide\.md#install-the-app-and-use-it-offline\)\.\n\nDesktop installers are attached under Assets below \(unsigned; see \[Desktop installation\]\(https:\/\/github\.com\/planispan\/planispan\/blob\/main\/docs\/DESKTOP\.md#installing-from-github-releases\)\)\..*\[Issues\]\(https:\/\/github\.com\/planispan\/planispan\/issues\)\.\n$/,
   );
   assert.deepEqual(state.labels.map(({ name }) => name).sort(), [tagged, "unrelated"].sort());
 }
@@ -760,7 +760,7 @@ const stable = (patch = {}) => ({
   target_commitish: sha,
   draft: false,
   prerelease: false,
-  name: "Plan Measure v3.0.0",
+  name: "Planispan v3.0.0",
   body: "notes",
   ...patch,
 });
@@ -837,7 +837,7 @@ test("only a squash release commit is expected to publish", () => {
   for (const subject of [
     "chore(main): release 2.11.2 (#347)",
     "chore: release 3.0.0 (#1)",
-    "chore(main): release plan-measure 3.0.0 (#12)",
+    "chore(main): release planispan 3.0.0 (#12)",
   ])
     assert.ok(looksLikeReleaseCommit(subject), subject);
   for (const subject of [
@@ -891,7 +891,7 @@ test("the release branch matches the Release Please component and CI orders the 
 });
 
 test("desktop manifest versions must agree with the release manifest", () => {
-  const cargoToml = `[package]\nname = "plan-measure-desktop"\nversion = "3.0.0"\n\n[dependencies]\ntauri = { version = "2", features = [] }\n`;
+  const cargoToml = `[package]\nname = "planispan-desktop"\nversion = "3.0.0"\n\n[dependencies]\ntauri = { version = "2", features = [] }\n`;
   assert.equal(cargoPackageVersion(cargoToml), "3.0.0");
   assert.equal(
     releaseMetadata({ ...metadata, tauriConf: { version: "3.0.0" }, cargoToml }, pr).version,

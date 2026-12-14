@@ -16,7 +16,7 @@ import { chromium, webkit } from "playwright";
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.KEYBOARD_PORT || 4185);
 // "localhost", not 127.0.0.1: WebKit only treats the former as a secure context, and IndexedDB needs one.
-const url = `http://localhost:${port}/plan-measure/`;
+const url = `http://localhost:${port}/planispan/`;
 const engines = { chromium, webkit };
 const requested = (process.env.KEYBOARD_ENGINES || "chromium,webkit").split(",");
 

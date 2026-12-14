@@ -22,7 +22,7 @@ interface UndoHistoryRevisionRecord {
   revision: string;
 }
 
-// The history records share the `sessions` store but are not part of `PlanMeasureDb`'s value
+// The history records share the `sessions` store but are not part of `PlanispanDb`'s value
 // union: widening it would make every `record.serialized` and `"projectId" in record` check in
 // `persistence.ts` handle them. They carry neither `serialized` nor `activeRevision`, so those
 // guards already skip them, and every flow that replaces the active session deletes them.

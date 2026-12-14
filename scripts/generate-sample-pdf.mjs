@@ -33,9 +33,9 @@ const A4 = [210 * PT, 297 * PT];
 // Builds the document in memory; returns it with the text boxes per page.
 export const buildSamplePdf = async () => {
   const pdf = await PDFDocument.create({ updateMetadata: false });
-  pdf.setTitle("Orchard House – Plan Measure sample");
-  pdf.setAuthor("Plan Measure");
-  pdf.setCreator("Plan Measure sample generator");
+  pdf.setTitle("Orchard House – Planispan sample");
+  pdf.setAuthor("Planispan");
+  pdf.setCreator("Planispan sample generator");
   pdf.setProducer("pdf-lib");
   pdf.setSubject("Sample drawing set");
   pdf.setCreationDate(new Date(Date.UTC(2025, 0, 1)));

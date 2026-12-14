@@ -268,7 +268,7 @@ export function SettingsDialog({
         confirmScaleDeletion,
         recoveredPlanStartupWorkspace,
       }),
-      "plan-measure-settings.json",
+      "planispan-settings.json",
       "application/json;charset=utf-8",
     );
   }

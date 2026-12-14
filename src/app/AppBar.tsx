@@ -18,21 +18,21 @@ const FEEDBACK_ITEMS: readonly AnchoredMenuItem[] = [
   {
     id: "feedback",
     label: "Give feedback",
-    href: "https://github.com/userfypp/plan-measure/discussions/1",
+    href: "https://github.com/planispan/planispan/discussions/1",
     target: "_blank",
     rel: "noopener noreferrer",
   },
   {
     id: "feature-request",
     label: "Request a feature",
-    href: "https://github.com/userfypp/plan-measure/issues/new?template=feature_request.yml",
+    href: "https://github.com/planispan/planispan/issues/new?template=feature_request.yml",
     target: "_blank",
     rel: "noopener noreferrer",
   },
   {
     id: "bug-report",
     label: "Report a bug",
-    href: "https://github.com/userfypp/plan-measure/issues/new?template=bug_report.yml",
+    href: "https://github.com/planispan/planispan/issues/new?template=bug_report.yml",
     target: "_blank",
     rel: "noopener noreferrer",
   },
@@ -178,7 +178,7 @@ export function AppBar({
   return (
     <header className={styles.appBar} aria-label="Application bar">
       <div className={styles.identityGroup} data-document={documentName ? "" : undefined}>
-        <div className={styles.brand}>Plan Measure</div>
+        <div className={styles.brand}>Planispan</div>
         <span className={styles.identityDivider} aria-hidden="true" />
         <div className={styles.documentName} title={documentName ?? undefined}>
           {documentName ?? "No PDF loaded"}

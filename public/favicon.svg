@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <title>Plan Measure</title>
+  <title>Planispan</title>
   <style>
     .ring {
-      fill: #258a88;
+      fill: #2c5e6b;
     }
 
     @media (prefers-color-scheme: dark) {
       .ring {
-        fill: #4fb0ac;
+        fill: #86b6c4;
       }
     }
   </style>

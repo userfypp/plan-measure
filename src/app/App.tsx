@@ -1,3 +1,4 @@
+import { PROJECT_FILE_EXTENSIONS } from "../services/projectFileExtensions";
 import {
   Suspense,
   useCallback,
@@ -169,7 +170,7 @@ export function App() {
       <SessionProvider>
         <WorkspaceProvider>
           <OverlayProvider>
-            <PlanMeasureApp />
+            <PlanispanApp />
           </OverlayProvider>
         </WorkspaceProvider>
       </SessionProvider>
@@ -177,7 +178,7 @@ export function App() {
   );
 }
 
-function PlanMeasureApp() {
+function PlanispanApp() {
   const { state: appState, setError, clearError, dismissError } = useAppState();
   const {
     session,
@@ -1364,7 +1365,7 @@ function PlanMeasureApp() {
           className={styles.hiddenInput}
           type="file"
           tabIndex={-1}
-          accept=".planmeasure"
+          accept={PROJECT_FILE_EXTENSIONS.join(",")}
           onChange={(event) => {
             const file = event.target.files?.[0];
             if (file) {
