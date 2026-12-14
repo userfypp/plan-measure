@@ -1,45 +1,43 @@
-<img src="assets/planispan-logo.svg" alt="" width="68" height="68" />
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/planispan-logo-dark.svg" />
+    <img align="right" src="assets/planispan-logo.png" alt="" width="40" height="40" />
+  </picture>
+  Planispan
+</h1>
 
-# Planispan
+Planispan is a free, open-source tool for measuring PDF plans and estimating costs. Your drawings stay on your device. No account required.
 
-Free, private PDF plan measurement and quantity takeoff, in your browser or on desktop.
-
-**[Open Planispan (Web App)](https://planispan.github.io/planispan/)** · **[Try Interactive Sample](https://planispan.github.io/planispan/?sample=1)** · **[Download for desktop](https://github.com/planispan/planispan/releases)**
+[Open Planispan](https://planispan.github.io/planispan/) · [Try the sample](https://planispan.github.io/planispan/?sample=1) · [Download for desktop](https://github.com/planispan/planispan/releases)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/planispan-overview-dark.webp" />
-  <img src="assets/screenshots/planispan-overview.webp" alt="Planispan showing Orchard House with Measurements filtered to This page on the ground floor plan" />
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="assets/screenshots/planispan-overview-dark.webp" />
+  <source media="(prefers-reduced-motion: reduce)" srcset="assets/screenshots/planispan-overview.webp" />
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/planispan-demo-dark.webp" />
+  <img src="assets/screenshots/planispan-demo.webp" alt="Tracing the L-shaped living room in Orchard House. Measurements lists the area and perimeter for the current floor plan." />
 </picture>
 
-## Why Planispan?
+## Measure your first room
 
-Measure a single room or take off a complete drawing set without setting up an account, buying a subscription, or uploading plans. Calibrate directly from a known dimension on the sheet, then group measurements and apply unit rates to put together a quick estimate.
+1. Open a PDF and set the scale using a known distance or the printed drawing scale. The [sample project](https://planispan.github.io/planispan/?sample=1) is already calibrated.
+2. Press `P` for Polygon. Click each corner, then click the first one again to close the outline.
+3. Give the room a name. In Measurements, choose the “This page” filter to see the area and perimeter of each room on the sheet.
 
-PDFs and edits stay on your device. Install the web app for offline use, or use the macOS, Windows, or Linux desktop build. Planispan is free and open source under the [MIT license](LICENSE).
+## Build a quantity takeoff
 
-## What you can do
+- Measure lengths, trace areas and subtract openings. Snap to lines in vector PDFs or set separate horizontal and vertical scales for distorted scans.
+- Count symbols individually or use Find similar to review matches across a drawing.
+- Group measurements by classification in Takeoff and enter unit prices to estimate costs.
+- Compare revisions in Plan Compare and mark changes with revision clouds.
+- Export quantities to CSV, XLSX, ODS or JSON. Share an annotated PDF with your team.
 
-- Calibrate each PDF sheet by a known distance, drawing ratio, or separate X and Y distances.
-- Snap to PDF vector geometry for precise points on vector drawings.
-- Draw lines, polylines, polygons with cutouts, rectangles, ellipses, and revision clouds.
-- Count symbols manually or use **Find similar** to find and review matching symbols.
-- Group quantities by classification and apply unit prices in **Takeoff**.
-- Compare drawing revisions visually with **Plan Compare**.
-- Use customizable keyboard shortcuts and export CSV, XLSX, ODS, JSON, or annotated PDF. Create a `.planispan` backup to keep the PDF and editable measurements together.
+## Keep your work
 
-## Quick start
+Planispan saves projects in the current browser profile or desktop app. Before switching devices or clearing site data, export a `.planispan` backup. It includes the PDF and your editable measurements.
 
-1. **Open a PDF** or [try the sample](https://planispan.github.io/planispan/?sample=1).
-2. **Set the scale** using a known distance or the sheet's printed scale.
-3. **Measure and count** on the drawing. Turn on vector snap when precise geometry is available.
-4. **Review Takeoff** for quantities and prices, then export your results or an editable backup.
+[Moving from Plan Measure?](docs/user-guide.md#moving-from-plan-measure) You can still open `.planmeasure` backups.
 
-## Good to know
-
-- Autosave stores projects in your current browser profile or desktop app. Export a backup before clearing site data or switching devices.
-- **Moving from Plan Measure?** [Export from the old app and import into Planispan](docs/user-guide.md#moving-from-plan-measure). Existing `.planmeasure` backups still open.
-- Open plans that need extra PDF resources once online before relying on them offline. See [the user guide](docs/user-guide.md#install-the-app-and-use-it-offline).
-- For installation and platform-specific notes, see [Desktop](docs/DESKTOP.md).
+To [work offline](docs/user-guide.md#install-the-app-and-use-it-offline), open each PDF once while connected so Planispan can cache any extra resources it needs. You can also [install the desktop app](docs/DESKTOP.md) on macOS, Windows or Linux.
 
 ## Development
 
@@ -47,7 +45,7 @@ PDFs and edits stay on your device. Install the web app for offline use, or use 
 [![Latest release](https://img.shields.io/github/v/release/planispan/planispan)](https://github.com/planispan/planispan/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2c5e6b)](LICENSE)
 
-Use Node.js 24:
+Use Node.js 24.
 
 ```sh
 npm ci
@@ -57,4 +55,4 @@ npm test
 
 [Architecture](docs/ARCHITECTURE.md) · [Contributing](docs/CONTRIBUTING.md) · [Performance](docs/PERFORMANCE.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md)
 
-Created and maintained by Álex. See [Credits](docs/CREDITS.md).
+Created and maintained by [Álex](docs/CREDITS.md).
