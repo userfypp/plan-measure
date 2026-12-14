@@ -7,7 +7,7 @@ import { isValidPageCalibration, measurementResultsMm } from "../utils/geometry"
 import { isSessionPersistable } from "./autosave";
 
 const SAMPLE_PDF = new URL("../../assets/orchard-house-sample.pdf", import.meta.url);
-const SAMPLE_PROJECT = new URL("../../assets/orchard-house-sample.planmeasure", import.meta.url);
+const SAMPLE_PROJECT = new URL("../../assets/orchard-house-sample.planispan", import.meta.url);
 
 // Reference values come from the sample PDF's own geometry (scripts/sample/geometry.mjs). The
 // bundled measurements were drawn by hand, so they only agree within a small tolerance.
@@ -48,6 +48,16 @@ describe("bundled sample project", () => {
     const { session, pdfBlob } = await readProjectFile(new Blob([new Uint8Array(bytes)]));
     return { session, pdfBlob };
   }
+
+  it("still opens the original pre-rebrand .planmeasure sample", async () => {
+    const bytes = await readFile(
+      new URL("../../assets/orchard-house-sample.planmeasure", import.meta.url),
+    );
+    const legacy = await readProjectFile(new File([new Uint8Array(bytes)], "orchard.planmeasure"));
+    expect(legacy.session.pageCount).toBe(6);
+    expect(legacy.session.pages[4]?.measurements).toHaveLength(10);
+    expect(legacy.pdfBlob.size).toBe(legacy.session.pdf.size);
+  });
 
   it("embeds the original sample PDF and a consistent session", async () => {
     const { session, pdfBlob } = await loadSample();

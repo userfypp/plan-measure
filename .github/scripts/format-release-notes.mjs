@@ -158,9 +158,9 @@ function useSection(repository) {
   return [
     "## Use",
     "",
-    `Open [Plan Measure](${app}) in your browser. An open copy updates on its next reload. To install it as a web app or use it offline, see [Install and use offline](${guide}).`,
+    `Open [Planispan](${app}) in your browser. An open copy updates on its next reload. To install it as a web app or use it offline, see [Install and use offline](${guide}).`,
     "",
-    `Desktop installers are attached under Assets below (unsigned; see [Desktop installation](${desktop})). On macOS, drag Plan Measure.app to Applications and run \`xattr -cr "/Applications/Plan Measure.app"\` once in Terminal if Gatekeeper reports it as damaged. On Windows, choose More info and Run anyway if SmartScreen warns. Windows and Linux builds have not been tested on real hardware yet; if you try them and can confirm they work properly (or hit any issue), please let me know in [Issues](${issues}).`,
+    `Desktop installers are attached under Assets below (unsigned; see [Desktop installation](${desktop})). On macOS, drag Planispan.app to Applications and run \`xattr -cr "/Applications/Planispan.app"\` once in Terminal if Gatekeeper reports it as damaged. On Windows, choose More info and Run anyway if SmartScreen warns. Windows and Linux builds have not been tested on real hardware yet; if you try them and can confirm they work properly (or hit any issue), please let me know in [Issues](${issues}).`,
   ].join("\n");
 }
 
@@ -225,7 +225,7 @@ if (isMain(import.meta.url)) {
       throw new Error("Expected --changelog <path> --version <X.Y.Z> --output <path>.");
     const changelog = await readFile(values.get("--changelog"), "utf8");
     const version = values.get("--version");
-    const repository = process.env.GITHUB_REPOSITORY ?? "userfypp/plan-measure";
+    const repository = process.env.GITHUB_REPOSITORY ?? "planispan/planispan";
     await writeFile(
       values.get("--output"),
       renderNotes(parseChangelog(changelog, version), new Map(), repository),

@@ -8,6 +8,7 @@ import {
   type SessionCompatibility,
 } from "./persistenceCodec";
 
+// Keep the pre-rebrand database name: changing it hides local autosaves and history.
 const DATABASE_NAME = "plan-measure";
 const LEGACY_ACTIVE_KEY = "active";
 const ACTIVE_KEY = "active-v2";
@@ -46,7 +47,7 @@ interface PdfRecord {
   revision?: string;
 }
 
-interface PlanMeasureDb extends DBSchema {
+interface PlanispanDb extends DBSchema {
   sessions: {
     key: string;
     value: SessionRecord | ProjectRecord | PersistenceStateRecord;
@@ -57,21 +58,21 @@ interface PlanMeasureDb extends DBSchema {
   };
 }
 
-type PersistenceTransaction = IDBPTransaction<PlanMeasureDb, ["sessions", "pdfs"], "readwrite">;
+type PersistenceTransaction = IDBPTransaction<PlanispanDb, ["sessions", "pdfs"], "readwrite">;
 
-let databasePromise: Promise<IDBPDatabase<PlanMeasureDb>> | null = null;
-let databaseInstance: IDBPDatabase<PlanMeasureDb> | null = null;
+let databasePromise: Promise<IDBPDatabase<PlanispanDb>> | null = null;
+let databaseInstance: IDBPDatabase<PlanispanDb> | null = null;
 
-function getDatabase(): Promise<IDBPDatabase<PlanMeasureDb>> {
+function getDatabase(): Promise<IDBPDatabase<PlanispanDb>> {
   if (databasePromise) return databasePromise;
-  let connection: IDBPDatabase<PlanMeasureDb> | null = null;
+  let connection: IDBPDatabase<PlanispanDb> | null = null;
   const invalidate = () => {
     // A late callback from an old connection must not clear its replacement.
     if (databasePromise !== opening) return;
     databasePromise = null;
     databaseInstance = null;
   };
-  const opening: Promise<IDBPDatabase<PlanMeasureDb>> = openDB<PlanMeasureDb>(DATABASE_NAME, 1, {
+  const opening: Promise<IDBPDatabase<PlanispanDb>> = openDB<PlanispanDb>(DATABASE_NAME, 1, {
     upgrade(database) {
       database.createObjectStore("sessions", { keyPath: "key" });
       database.createObjectStore("pdfs", { keyPath: "key" });

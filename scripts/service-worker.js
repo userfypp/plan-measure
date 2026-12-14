@@ -1,4 +1,4 @@
-// Plan Measure service worker. The build (scripts/serviceWorker.ts) fills the three constants
+// Planispan service worker. The build (scripts/serviceWorker.ts) fills the three constants
 // below and emits the result as `sw.js` at the root of the output.
 //
 // - Navigations: network first with a short timeout, then the `index.html` precached by THIS
@@ -11,7 +11,7 @@ const VERSION = "__VERSION__";
 const PRECACHE_URLS = /*PRECACHE_URLS*/ [];
 const PDFJS_PREFIX = "__PDFJS_PREFIX__";
 
-const PREFIX = "plan-measure-";
+const PREFIX = "planispan-";
 const PRECACHE = `${PREFIX}precache-${VERSION}`;
 const RUNTIME = `${PREFIX}runtime-${VERSION}`;
 const PDFJS = `${PREFIX}pdfjs`;

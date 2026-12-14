@@ -2,7 +2,7 @@ import { appendFile } from "node:fs/promises";
 import { githubApi, isMain, pages } from "./github-api.mjs";
 import { isVersion } from "./format-release-notes.mjs";
 
-const RELEASE_BRANCH = "release-please--branches--main--components--plan-measure";
+const RELEASE_BRANCH = "release-please--branches--main--components--planispan";
 const MANIFEST = ".release-please-manifest.json";
 export const BUMPS = ["patch", "minor", "major"];
 export const CHOICES = ["keep", "auto", ...BUMPS];

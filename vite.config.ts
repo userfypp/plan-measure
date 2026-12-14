@@ -1,9 +1,9 @@
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import { withContentSecurityPolicy } from "./scripts/contentSecurityPolicy";
-import { releaseNotes } from "./scripts/releaseNotes";
-import { listPrecacheFiles, serviceWorkerSource } from "./scripts/serviceWorker";
+import { withContentSecurityPolicy } from "./scripts/contentSecurityPolicy.ts";
+import { releaseNotes } from "./scripts/releaseNotes.ts";
+import { listPrecacheFiles, serviceWorkerSource } from "./scripts/serviceWorker.ts";
 
 const pdfjsDirectory = `${import.meta.dirname}/node_modules/pdfjs-dist`;
 const pdfjsVersion = (
@@ -17,7 +17,7 @@ const pdfjsVersion = (
  */
 function pdfjsResources(): Plugin {
   return {
-    name: "plan-measure:pdfjs-resources",
+    name: "planispan:pdfjs-resources",
     apply: "build",
     writeBundle({ dir }) {
       const target = `${dir}/pdfjs/${pdfjsVersion}`;
@@ -38,9 +38,24 @@ function pdfjsResources(): Plugin {
 /** Build only: the dev server injects an inline script that a strict policy would block. */
 function contentSecurityPolicy(): Plugin {
   return {
-    name: "plan-measure:content-security-policy",
+    name: "planispan:content-security-policy",
     apply: "build",
     transformIndexHtml: { order: "post", handler: withContentSecurityPolicy },
+  };
+}
+
+/** Serves the Open Graph image without making offline clients download it. */
+function socialPreview(): Plugin {
+  return {
+    name: "planispan:social-preview",
+    apply: "build",
+    generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: "planispan-social.png",
+        source: readFileSync(`${import.meta.dirname}/assets/planispan-social.png`),
+      });
+    },
   };
 }
 
@@ -50,7 +65,7 @@ function contentSecurityPolicy(): Plugin {
  */
 function serviceWorker(): Plugin {
   return {
-    name: "plan-measure:service-worker",
+    name: "planispan:service-worker",
     apply: "build",
     enforce: "post",
     writeBundle: {
@@ -71,10 +86,11 @@ function serviceWorker(): Plugin {
 export default defineConfig(({ mode }) => {
   const isDesktop = mode === "desktop";
   return {
-    base: mode === "production" ? "/plan-measure/" : "/",
+    base: mode === "production" ? "/planispan/" : "/",
     plugins: [
       react(),
       pdfjsResources(),
+      ...(mode === "production" ? [socialPreview()] : []),
       // Desktop builds serve assets from the Tauri bundle and enforce CSP via src-tauri/tauri.conf.json.
       ...(isDesktop ? [] : [contentSecurityPolicy(), serviceWorker()]),
       releaseNotes(`${import.meta.dirname}/CHANGELOG.md`),
@@ -82,7 +98,7 @@ export default defineConfig(({ mode }) => {
     define: {
       __PDFJS_ASSETS__: JSON.stringify(
         mode === "production"
-          ? `/plan-measure/pdfjs/${pdfjsVersion}/`
+          ? `/planispan/pdfjs/${pdfjsVersion}/`
           : isDesktop
             ? `/pdfjs/${pdfjsVersion}/`
             : "/node_modules/pdfjs-dist/",
@@ -96,7 +112,7 @@ export default defineConfig(({ mode }) => {
             // as a string, so its declarations have no source file and Vite warned that a PostCSS
             // plugin did not pass `from`. They take the importing file as their source; one with a
             // url() keeps the warning, since its relative path would resolve from the wrong folder.
-            postcssPlugin: "plan-measure:composed-css-source",
+            postcssPlugin: "planispan:composed-css-source",
             OnceExit(root) {
               const input = root.source?.input;
               if (!input?.file) return;

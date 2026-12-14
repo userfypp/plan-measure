@@ -1,6 +1,6 @@
 # User guide
 
-[Open Plan Measure](https://userfypp.github.io/plan-measure/) · [Quick start](../README.md#quick-start)
+[Open Planispan](https://planispan.github.io/planispan/) · [Quick start](../README.md#quick-start)
 
 On this page: [Scales](#scales) · [Measurements and totals](#measurements-and-totals) · [View and settings](#view-and-settings) · [Install and offline](#install-the-app-and-use-it-offline) · [Projects and recovery](#projects-and-recovery) · [Exports](#exports) · [Keyboard controls](#keyboard-controls)
 
@@ -74,33 +74,33 @@ Use the controls below the plan for previous/next pages, zoom, **Fit**, active s
 
 ## Install the app and use it offline
 
-Plan Measure can be installed from the browser (the install icon in the address bar of Chrome and Edge, **Add to Dock** or **Add to Home Screen** in Safari) and then opens in its own window. After one visit online, the app also starts without a connection, including the sample project; projects are stored in the browser either way. When you are online, a reload loads the latest version; offline, you get the last version your browser fully downloaded. Some PDF decoders (scanned plans, extra fonts) download the first time a plan needs them, so open such a plan once online before relying on it offline. Private windows and browsers without service worker support skip offline use and work as before.
+Planispan can be installed from the browser (the install icon in the address bar of Chrome and Edge, **Add to Dock** or **Add to Home Screen** in Safari) and then opens in its own window. After one visit online, the app also starts without a connection, including the sample project; projects are stored in the browser either way. When you are online, a reload loads the latest version; offline, you get the last version your browser fully downloaded. Some PDF decoders (scanned plans, extra fonts) download the first time a plan needs them, so open such a plan once online before relying on it offline. Private windows and browsers without service worker support skip offline use and work as before.
 
 To check it, open the app once online, turn the connection off and reload: the start screen and **Try a sample** still open. Edits made offline autosave in the browser like any other, so keep exporting backups as described in [Projects and recovery](#projects-and-recovery). Contributors: the caching rules are in [Architecture](ARCHITECTURE.md#build-output).
 
 ## Projects and recovery
 
-**Projects** opens, imports, exports, and deletes local projects. Opening another PDF or importing a project keeps existing saved projects. Editing is temporarily blocked while a project loads. If the current project exists only in memory, cancel and export it first, or confirm **Discard and open** to open another PDF. Click the save status in the application bar → **Export backup (.planmeasure)**, or use **Projects → Export**, to download a file with the PDF and editable data. In browsers that support direct file access, **Projects → Import project** links the `.planmeasure` file on disk and the save status menu offers **Save to…** to write back to the same file without downloading a copy. A project marked **PDF unavailable** lost its copy of the PDF and can only be discarded.
+**Projects** opens, imports, exports, and deletes local projects. Opening another PDF or importing a project keeps existing saved projects. Editing is temporarily blocked while a project loads. If the current project exists only in memory, cancel and export it first, or confirm **Discard and open** to open another PDF. Click the save status in the application bar → **Export backup (.planispan)**, or use **Projects → Export**, to download a file with the PDF and editable data. In browsers that support direct file access, **Projects → Import project** links the project file on disk and the save status menu offers **Save to…** to write back to the same file without downloading a copy. A project marked **PDF unavailable** lost its copy of the PDF and can only be discarded.
 
 The save status shows **Saving…**, **Saved on this device** after confirmation, or **Couldn't save**; repair, another-tab, and storage problems have their own labels. Completed edits autosave in IndexedDB only in this browser. Drafts, Snap, Ortho, zoom and pan are not saved. The undo history of the open project is kept separately and best-effort, so reloading right after an edit can lose it. The app requests persistent storage after a confirmed save when supported; the browser may deny it or ask for permission. Clearing site data still removes saved projects, so keep downloaded backups.
 
 If saving fails:
 
 1. Use **Retry saving** when available.
-2. Use **Export backup (.planmeasure)** in the save status, or **Export project** in the warning, to preserve your current edits.
+2. Use **Export backup (.planispan)** in the save status, or **Export project** in the warning, to preserve your current edits.
 3. If another tab changed the project, use **Reload saved projects** after exporting. Reloading discards unsaved edits.
 
 Older data is migrated when possible. If repair is required, autosave stays paused until the reported problems are resolved. Repair the project before opening another one if it has unsaved changes.
 
 ## Exports
 
-| Format         | Contents                                                                                                                                                           |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| CSV            | Measurements from all pages, including hidden ones, classification assignments, or Count items linked by `measurement_id`.                                         |
-| XLSX / ODS     | Measurements and classification assignments in separate sheets (plus Count items when any count item is named); quantities are numeric cells.                      |
-| JSON           | All pages, geometry, scales, and classifications, including hidden measurements, archived entries, and Count item names. No PDF; see the [schema](export-json.md). |
-| Annotated PDF  | Original pages with visible measurements; labels (including named Count items) follow the Labels setting. The source PDF is unchanged.                             |
-| `.planmeasure` | PDF and editable project data, via **Projects → Export**.                                                                                                          |
+| Format        | Contents                                                                                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| CSV           | Measurements from all pages, including hidden ones, classification assignments, or Count items linked by `measurement_id`.                                         |
+| XLSX / ODS    | Measurements and classification assignments in separate sheets (plus Count items when any count item is named); quantities are numeric cells.                      |
+| JSON          | All pages, geometry, scales, and classifications, including hidden measurements, archived entries, and Count item names. No PDF; see the [schema](export-json.md). |
+| Annotated PDF | Original pages with visible measurements; labels (including named Count items) follow the Labels setting. The source PDF is unchanged.                             |
+| `.planispan`  | PDF and editable project data, via **Projects → Export**.                                                                                                          |
 
 **Takeoff summaries:** select project totals, page/type breakdowns, or classification dimensions in Export. Use **Data → Takeoff summary** for a standalone CSV/XLSX/ODS; otherwise add them to the dataset. CSV bundles separate files in a ZIP; workbooks add sheets. Summaries include hidden measurements, excluded counts and quantity statuses. JSON uses mm/mm²/mm³; other formats use display units (decimal feet for ft-in). Derived area follows the area unit, derived volume uses cubic linear units (`volume_unit`), and cost is in the project `currency`; their columns (`derived_area`, `derived_volume`, `cost` and their statuses) come last and are blank when not applicable.
 
@@ -150,3 +150,14 @@ For keyboard authoring, enable **Settings → Keyboard drawing and editing** and
 - While editing a scale reference, choose an endpoint with the selector or `N`, adjust with arrows, and press Enter to use the Save workflow.
 
 Navigation, pointer interaction, selection changes, or loss of focus cancel pending keyboard edits.
+
+## Moving from Plan Measure
+
+The former web app and Planispan use different web addresses. A browser cannot give the new site access to the old site's local projects and settings. The renamed desktop app also has a different app identifier; do not assume its local storage carries over.
+
+1. Before replacing or uninstalling the old app, open it in the same browser profile or desktop installation that holds your projects.
+2. In **Projects**, export a backup of each project you want to keep. To carry over supported preferences, export them separately from **Settings**.
+3. In Planispan, open **Projects → Import project** and select each backup. Import preferences in **Settings** if you exported them.
+4. Confirm that your plans and measurements open before removing the old app, PWA, or its site data. Keep the backup files as a separate copy.
+
+Both `.planmeasure` and `.planispan` backups work. New exports use `.planispan`. If you open a legacy backup with direct file access, saving back to that linked file leaves its filename unchanged.

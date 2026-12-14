@@ -1,3 +1,9 @@
+import {
+  isProjectFileName,
+  PROJECT_FILE_EXTENSION,
+  PROJECT_FILE_EXTENSIONS,
+} from "./projectFileExtensions";
+
 export interface PlatformFileWritable {
   write(data: Blob): Promise<void>;
   close(): Promise<void>;
@@ -41,10 +47,17 @@ interface FilePickerWindow extends Window {
   __TAURI_INTERNALS__?: TauriInternals;
 }
 
-const PROJECT_FILE_TYPES = [
+const OPEN_PROJECT_FILE_TYPES = [
   {
-    description: "Plan Measure project",
-    accept: { "application/octet-stream": [".planmeasure"] },
+    description: "Planispan project",
+    accept: { "application/octet-stream": [...PROJECT_FILE_EXTENSIONS] },
+  },
+];
+
+const SAVE_PROJECT_FILE_TYPES = [
+  {
+    description: "Planispan project",
+    accept: { "application/octet-stream": [PROJECT_FILE_EXTENSION] },
   },
 ];
 
@@ -110,7 +123,7 @@ export function supportsDirectFileSave(): boolean {
   return tauriInternals() !== null || typeof pickerWindow()?.showSaveFilePicker === "function";
 }
 
-/** Opens a `.planmeasure` file via the native picker and returns both File and writable handle. */
+/** Opens a new or legacy project file via the native picker and returns both File and writable handle. */
 export async function openDirectProjectFile(): Promise<{
   file: File;
   handle: PlatformProjectFileHandle;
@@ -128,7 +141,7 @@ export async function openDirectProjectFile(): Promise<{
     const [handle] = await showOpen({
       multiple: false,
       excludeAcceptAllOption: false,
-      types: PROJECT_FILE_TYPES,
+      types: OPEN_PROJECT_FILE_TYPES,
     });
     if (!handle) return null;
     return { file: await handle.getFile(), handle };
@@ -151,7 +164,7 @@ async function ensureWritePermission(handle: PlatformProjectFileHandle): Promise
   }
 }
 
-/** Writes a `.planmeasure` blob directly to an existing handle or prompts for a destination file. */
+/** Writes a project blob directly to an existing handle or prompts for a destination file. */
 export async function saveDirectProjectFile(
   blob: Blob,
   suggestedName: string,
@@ -173,7 +186,7 @@ export async function saveDirectProjectFile(
         target = await showSave({
           suggestedName,
           excludeAcceptAllOption: false,
-          types: PROJECT_FILE_TYPES,
+          types: SAVE_PROJECT_FILE_TYPES,
         });
       } catch (error) {
         if (isAbortError(error)) return null;
@@ -191,7 +204,7 @@ export async function saveDirectProjectFile(
   return target;
 }
 
-/** Connects PWA `launchQueue` or Tauri desktop OS file launches (`.planmeasure` and `.pdf`). */
+/** Connects PWA `launchQueue` or Tauri desktop OS file launches (current and legacy projects, plus PDFs). */
 export function installLaunchQueueConsumer(
   onProjectFile: (file: File, handle: PlatformProjectFileHandle) => void,
   onPdfFile: (file: File) => void,
@@ -205,14 +218,14 @@ export function installLaunchQueueConsumer(
           if (!picked) return;
           const handle = createTauriFileHandle(tauri, picked);
           const file = await handle.getFile();
-          if (/\.planmeasure$/i.test(file.name)) onProjectFile(file, handle);
+          if (isProjectFileName(file.name)) onProjectFile(file, handle);
           else onPdfFile(file);
         })
         .catch((error) => {
           console.error("Could not open launched desktop file.", error);
         });
     };
-    window.addEventListener("plan-measure:open-file", consumePending);
+    window.addEventListener("planispan:open-file", consumePending);
     consumePending();
     return true;
   }
@@ -224,7 +237,7 @@ export function installLaunchQueueConsumer(
     void handle
       .getFile()
       .then((file) => {
-        if (/\.planmeasure$/i.test(file.name)) onProjectFile(file, handle);
+        if (isProjectFileName(file.name)) onProjectFile(file, handle);
         else onPdfFile(file);
       })
       .catch((error) => {

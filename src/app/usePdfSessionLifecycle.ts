@@ -45,7 +45,7 @@ import type { PlatformProjectFileHandle } from "../services/platformFile";
 import { createProjectFile, projectFileName, readProjectFile } from "../services/projectFile";
 import type { RecoveredPlanStartupWorkspace } from "./recoveredPlanStartupPreference";
 import type { WorkspaceModule } from "./workspaceState";
-import sampleProjectUrl from "../../assets/orchard-house-sample.planmeasure?url";
+import sampleProjectUrl from "../../assets/orchard-house-sample.planispan?url";
 
 const importPdfRuntime = () => import("../services/pdf");
 

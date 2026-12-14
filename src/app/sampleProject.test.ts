@@ -8,7 +8,7 @@ import { readProjectFile } from "../services/projectFile";
 describe("orchard-house sample project", () => {
   it("calibrates every scale to the exact ratio printed on its scale bar", async () => {
     const file = new Blob([
-      readFileSync(new URL("../../assets/orchard-house-sample.planmeasure", import.meta.url)),
+      readFileSync(new URL("../../assets/orchard-house-sample.planispan", import.meta.url)),
     ]);
     const { session } = await readProjectFile(file);
 

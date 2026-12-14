@@ -117,7 +117,7 @@ export function SaveStatusIndicator({
             disabled={pending}
             onClick={onExport}
           >
-            Export backup (.planmeasure)
+            Export backup (.planispan)
           </Button>
           <p>A downloaded file with the PDF and editable project data.</p>
         </div>

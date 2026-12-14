@@ -1,6 +1,6 @@
 import { scaleByRatio } from "./units";
 
-// Plan Measure stores geometry in PDF.js viewport units at scale: 1. PDF.js folds
+// Planispan stores geometry in PDF.js viewport units at scale: 1. PDF.js folds
 // UserUnit into that viewport, so one stored logical unit represents one 1/72 in point.
 const PDF_POINT_MM_NUMERATOR = 127;
 const PDF_POINT_MM_DENOMINATOR = 360;

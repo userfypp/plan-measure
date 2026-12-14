@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Plan Measure",
+  "productName": "Planispan",
   "version": "2.15.1",
-  "identifier": "io.github.userfypp.planmeasure",
+  "identifier": "io.github.planispan.planispan",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:5173",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Plan Measure",
+        "title": "Planispan",
         "width": 1360,
         "height": 860,
         "minWidth": 900,
@@ -37,17 +37,19 @@
     ],
     "fileAssociations": [
       {
-        "ext": [
-          "planmeasure"
-        ],
-        "name": "Plan Measure Project",
+        "ext": ["planispan"],
+        "name": "Planispan Project",
+        "mimeType": "application/x-planispan",
+        "role": "Editor"
+      },
+      {
+        "ext": ["planmeasure"],
+        "name": "Planispan Project (legacy extension)",
         "mimeType": "application/x-plan-measure",
         "role": "Editor"
       },
       {
-        "ext": [
-          "pdf"
-        ],
+        "ext": ["pdf"],
         "name": "PDF Document",
         "mimeType": "application/pdf",
         "role": "Viewer"

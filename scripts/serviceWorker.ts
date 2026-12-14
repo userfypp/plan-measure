@@ -20,7 +20,7 @@ export function listPrecacheFiles(directory: string): PrecacheFile[] {
       const path = posix.join(relative, entry.name);
       if (entry.isDirectory()) {
         if (path !== "pdfjs") visit(path);
-      } else if (path !== "sw.js" && !path.endsWith(".map")) {
+      } else if (path !== "sw.js" && path !== "planispan-social.png" && !path.endsWith(".map")) {
         const hash = createHash("sha256")
           .update(readFileSync(join(directory, path)))
           .digest("hex");
