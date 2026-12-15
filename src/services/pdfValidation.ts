@@ -1,4 +1,4 @@
-export const MAX_PDF_SIZE_BYTES = 100 * 1024 * 1024;
+export const MAX_PDF_SIZE_BYTES = 256 * 1024 * 1024;
 
 export class PdfUserError extends Error {
   constructor(message: string) {
@@ -14,6 +14,6 @@ export function validatePdfFile(file: File): void {
     throw new PdfUserError("Unsupported file type. Choose a PDF file.");
   }
   if (file.size > MAX_PDF_SIZE_BYTES) {
-    throw new PdfUserError("This PDF is larger than the 100 MiB limit.");
+    throw new PdfUserError("This PDF is larger than the 256 MiB limit.");
   }
 }

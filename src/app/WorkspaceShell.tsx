@@ -71,7 +71,7 @@ export function WorkspaceShell({
   logicalPageBounds = null,
   keyboardAuthoringEnabled = false,
   emptyState,
-  dropOverlay = "Drop PDF to open as a new project",
+  dropOverlay = "Drop a PDF or backup (.planispan or .planmeasure)",
   onAuthoringCapabilityChange,
   authoringIntentScopeKey = "default",
 }: WorkspaceShellProps) {

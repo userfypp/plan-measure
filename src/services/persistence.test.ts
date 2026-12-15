@@ -3717,6 +3717,17 @@ describe("prepared autosave snapshots", () => {
     },
   );
 
+  it("snapshots large files in bounded reads even across a block boundary", async () => {
+    const block = new Blob([new Uint8Array(8 * 1024 * 1024)]);
+    const source = new Blob([...Array<Blob>(13).fill(block), "end"], { type: "application/pdf" });
+    const readAll = vi.spyOn(source, "arrayBuffer");
+    const copy = await copyPdfBlob(source);
+    expect(readAll).not.toHaveBeenCalled();
+    expect(copy.type).toBe(source.type);
+    expect(copy.size).toBe(source.size);
+    expect(await copy.slice(-4).text()).toBe("\0end");
+  });
+
   it("reuses an already-copied in-memory PDF blob without copying its bytes again", async () => {
     const source = new Blob(["%PDF-1.7 test"], { type: "application/pdf" });
     const firstCopy = await copyPdfBlob(source);
