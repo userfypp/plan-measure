@@ -1,6 +1,6 @@
 [package]
 name = "planispan-desktop"
-version = "2.15.1"
+version = "2.16.0"
 description = "Planispan desktop shell built with Tauri v2"
 authors = ["Planispan Contributors"]
 license = "MIT"

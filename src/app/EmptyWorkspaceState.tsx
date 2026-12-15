@@ -30,7 +30,9 @@ export function EmptyWorkspaceState({
           <h1 id="start-title" className={styles.title}>
             Open a plan to start measuring
           </h1>
-          <p className={styles.note}>Drop a PDF anywhere. Files stay in this browser.</p>
+          <p className={styles.note}>
+            Drop a PDF or backup (.planispan or .planmeasure). Files stay in this browser.
+          </p>
         </div>
         <div className={styles.actions}>
           <Button size="compact" onClick={onOpenPdf} disabled={disabled}>

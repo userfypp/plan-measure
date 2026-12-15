@@ -4,6 +4,8 @@
 
 On this page: [Scales](#scales) · [Measurements and totals](#measurements-and-totals) · [View and settings](#view-and-settings) · [Install and offline](#install-the-app-and-use-it-offline) · [Projects and recovery](#projects-and-recovery) · [Exports](#exports) · [Keyboard controls](#keyboard-controls)
 
+Open **?** next to Settings for six short walkthroughs, from setting a scale to exporting a takeoff. Select a step to play that part of the video. Recordings follow your light or dark theme. The installed web app caches each video after you play it online.
+
 ## Scales
 
 Each page supports multiple named scales. In **Scales → Add scale**, choose:
@@ -43,7 +45,7 @@ Expand a scale to rename it or edit its calibration. Choose the **Check scale** 
 
 **Find similar symbols.** With a count selected (or none), choose **Find similar** (`Y` by default) in the Count toolbar and drag a box around one symbol. The app searches the current page on your device, nothing is uploaded, and outlines every similar symbol it finds. Choose a **Similarity** level (Exact, High, Balanced, Loose) to show fewer or more matches, turn **Any orientation** off to ignore rotated and mirrored copies (both start from your choices in **Settings > Drawing**), and click an outline to exclude it or include it again. **Add N items** adds the accepted matches to the selected count, or starts a new one, as a single undo step. Escape or **Cancel** leaves without adding anything.
 
-**Compare two versions.** Choose **View → Compare with another PDF…** and pick a second revision of the plan. The app overlays one of its pages on the current page on your device, nothing is uploaded, and the file is not saved with the project. Ink in both versions is gray, ink only in the current version is **Added** and ink only in the other one is **Removed**. By default the other PDF's page with the same number is used (change it with the page selector), and pages of the same format line up at their origin. If they do not, choose **Align**, click a reference point on the other version and then the same point on the current one; **Reset alignment** undoes it. Your measurements stay on the current version. Escape or **Close** ends the comparison.
+**Compare two versions.** Choose **View → Compare with another PDF…** and pick a second revision of the plan. The app overlays one of its pages on the current page on your device, nothing is uploaded, and the file is not saved with the project. Ink in both versions is gray, ink only in the current version is **Added** and ink only in the other one is **Removed**. By default the other PDF's page with the same number is used (change it with the page selector), and pages of the same format line up at their origin. If they do not, choose **Align**, click a reference point on the other version and then the same point on the current one; **Reset alignment** undoes it. If either dimension differs by more than 1%, check the page sizes in points. **Fit to width** scales the other page proportionally and resets alignment. **Original size** restores its scale. A different crop can still prevent an exact match. Your measurements stay on the current version. Escape or **Close** ends the comparison.
 
 ### Editing and selecting
 
@@ -80,7 +82,9 @@ To check it, open the app once online, turn the connection off and reload: the s
 
 ## Projects and recovery
 
-**Projects** opens, imports, exports, and deletes local projects. Opening another PDF or importing a project keeps existing saved projects. Editing is temporarily blocked while a project loads. If the current project exists only in memory, cancel and export it first, or confirm **Discard and open** to open another PDF. Click the save status in the application bar → **Export backup (.planispan)**, or use **Projects → Export**, to download a file with the PDF and editable data. In browsers that support direct file access, **Projects → Import project** links the project file on disk and the save status menu offers **Save to…** to write back to the same file without downloading a copy. A project marked **PDF unavailable** lost its copy of the PDF and can only be discarded.
+PDFs up to 256 MiB can be opened and backed up. Large scans need extra memory, especially during export. If local storage is full, export a **.planispan** backup before closing the tab. If a replacement cannot be saved, the existing project stays open.
+
+**Projects** opens, imports, exports, and deletes local projects. You can also drop a PDF or a backup (`.planispan` or legacy `.planmeasure`) onto the workspace. Only the first file opens. Dropping a backup imports a copy. Opening another PDF or importing a project keeps existing saved projects. Editing is temporarily blocked while a project loads. If the current project exists only in memory, cancel and export it first, or confirm **Discard and open** to open another PDF. Click the save status in the application bar → **Export backup (.planispan)**, or use **Projects → Export**, to download a file with the PDF and editable data. In browsers that support direct file access, **Projects → Import project** links the project file on disk and the save status menu offers **Save to…** to write back to the same file without downloading a copy. A project marked **PDF unavailable** lost its copy of the PDF and can only be discarded.
 
 The save status shows **Saving…**, **Saved on this device** after confirmation, or **Couldn't save**; repair, another-tab, and storage problems have their own labels. Completed edits autosave in IndexedDB only in this browser. Drafts, Snap, Ortho, zoom and pan are not saved. The undo history of the open project is kept separately and best-effort, so reloading right after an edit can lose it. The app requests persistent storage after a confirmed save when supported; the browser may deny it or ask for permission. Clearing site data still removes saved projects, so keep downloaded backups.
 
@@ -107,6 +111,8 @@ Older data is migrated when possible. If repair is required, autosave stays paus
 The `count` column appears when Count markers are present; each count exports its number of points as a numeric quantity, with scale and physical quantities left blank. CSV measurement and workbook columns are configurable; required columns stay enabled. Successful exports remember the selection. JSON ignores column preferences and display units.
 
 Spreadsheet exports reject unsupported text or values exceeding format limits. CSV, XLSX and ODS write numbers with 15 significant digits, the precision spreadsheet applications keep, whatever the displayed decimal places; JSON keeps every digit.
+
+For password-protected plans, enter the password when opening the PDF, comparing revisions or reopening a saved project or backup. You can retry or cancel. Planispan keeps the original encrypted PDF and never saves the password. Measurement and spreadsheet exports remain available.
 
 Encrypted PDFs cannot be exported as annotated PDFs, even if they open without a password. Save an unencrypted copy in a PDF editor and open that copy to export annotations.
 

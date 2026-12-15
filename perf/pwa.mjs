@@ -178,6 +178,30 @@ try {
     );
   });
 
+  // Test actual byte ranges without depending on a particular CI browser codec.
+  await page.getByRole("button", { name: "Help & getting started" }).click();
+  const guideClip = await page.locator("dialog video").evaluate((video) => video.src);
+  const range = (bytes) =>
+    page.evaluate(
+      async ([src, requested]) => {
+        const response = await fetch(src, { headers: { Range: requested } });
+        return [
+          response.status,
+          response.headers.get("Content-Range"),
+          (await response.arrayBuffer()).byteLength,
+        ];
+      },
+      [guideClip, bytes],
+    );
+  await check("Guide video caches on demand", async () => {
+    assert(!precache.some((file) => file.endsWith(".mp4")), "Guide videos should load on demand");
+    const [status, header, length] = await range("bytes=0-1");
+    assert(
+      status === 206 && header.startsWith("bytes 0-1/") && length === 2,
+      "Missing video range",
+    );
+  });
+
   await check("Offline start screen", async () => {
     await context.setOffline(true);
     offline = true;
@@ -186,6 +210,14 @@ try {
     assert(
       await page.evaluate(() => navigator.serviceWorker.controller !== null),
       "The offline page is not controlled by the worker",
+    );
+  });
+
+  await check("Offline guide video seeking", async () => {
+    const [status, header, length] = await range("bytes=512-1023");
+    assert(
+      status === 206 && header.startsWith("bytes 512-1023/") && length === 512,
+      "Missing cached range",
     );
   });
 

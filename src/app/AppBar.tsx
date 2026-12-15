@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { Suspense, useState, useRef, type ReactNode } from "react";
 import {
   AnchoredMenu,
   Button,
@@ -12,7 +12,14 @@ import { useShortcutAria, useShortcutLabel } from "../utils/shortcuts/store";
 import type { RecoveredPlanStartupWorkspace } from "./recoveredPlanStartupPreference";
 import { SettingsButton } from "./SettingsButton";
 import type { ProjectViewSettings } from "./SettingsDialog";
+import { recoverableLazy } from "./recoverableLazy";
+import { retryableImport } from "./retryableImport";
 import styles from "./AppBar.module.css";
+
+const Help = recoverableLazy(
+  retryableImport(() => import("./HelpGuideDialog")),
+  "Help",
+);
 
 const FEEDBACK_ITEMS: readonly AnchoredMenuItem[] = [
   {
@@ -168,6 +175,7 @@ export function AppBar({
   onConfirmScaleDeletionChange,
   onRecoveredPlanStartupWorkspaceChange,
 }: AppBarProps) {
+  const [help, setHelp] = useState(false);
   const actionsRef = useRef<HTMLDivElement>(null);
   const actionsFocus = useRovingFocusGroup(actionsRef, { orientation: "horizontal" });
   const exportShortcut = useShortcutLabel("app.export");
@@ -272,6 +280,22 @@ export function AppBar({
             items={FEEDBACK_ITEMS}
             placement="bottom-end"
           />
+          <IconButton
+            quiet
+            className={styles.iconAction}
+            aria-label="Help & getting started"
+            aria-haspopup="dialog"
+            aria-expanded={help}
+            tooltip="Help & getting started"
+            tooltipPosition="bottom"
+            icon={
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <circle cx="10" cy="10" r="7.5" />
+                <path d="M8.25 8.25a1.8 1.8 0 1 1 2.8 1.5Q10 10.4 10 11.25M10 13.4v.08" />
+              </svg>
+            }
+            onClick={() => setHelp(true)}
+          />
           <SettingsButton
             trigger={<SettingsIcon />}
             triggerClassName={styles.iconAction}
@@ -297,6 +321,11 @@ export function AppBar({
           />
         </div>
       </div>
+      {help && (
+        <Suspense fallback={null}>
+          <Help onClose={() => setHelp(false)} />
+        </Suspense>
+      )}
     </header>
   );
 }
