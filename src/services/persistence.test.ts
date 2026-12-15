@@ -876,8 +876,10 @@ describe("session persistence", () => {
       )!;
       const valid = recoveredPage.measurements.find((measurement) => measurement.id === validId)!;
 
-      expect(recovered.compatibility).toBe("historical-repair-required");
-      expect(recovered.incompatibleMeasurementIds).toEqual([incompatibleId]);
+      expect(recovered.repairNeeded).toEqual({
+        classificationNames: false,
+        incompatibleMeasurementIds: [incompatibleId],
+      });
       expect(recovered.revision).toBe(originalRevision);
       expect(incompatible).toMatchObject({
         id: originalIncompatible.id,
@@ -935,7 +937,10 @@ describe("session persistence", () => {
       );
       const restored = await loadSavedSession();
       expect(savedRevision).not.toBe(originalRevision);
-      expect(restored?.compatibility).toBe("current");
+      expect(restored?.repairNeeded).toEqual({
+        classificationNames: false,
+        incompatibleMeasurementIds: [],
+      });
       expect(restored?.session).toEqual(state.session);
       expect(await restored?.pdfBlob.text()).toBe(pdfText);
     },
@@ -959,8 +964,10 @@ describe("session persistence", () => {
 
     const decoded = deserializeSessionForRecovery(JSON.stringify(historical));
 
-    expect(decoded.compatibility).toBe("historical-repair-required");
-    expect(decoded.incompatibleMeasurementIds).toEqual(["historical-polygon"]);
+    expect(decoded.repairNeeded).toEqual({
+      classificationNames: false,
+      incompatibleMeasurementIds: ["historical-polygon"],
+    });
     expect(decoded.session.pages[1]!.measurements[0]).toMatchObject({
       id: "historical-polygon",
       name: "Historical polygon",
@@ -988,8 +995,10 @@ describe("session persistence", () => {
 
     const decoded = deserializeSessionForRecovery(JSON.stringify(historical));
 
-    expect(decoded.compatibility).toBe("historical-repair-required");
-    expect(decoded.incompatibleMeasurementIds).toEqual(["historical-crossing-polygon"]);
+    expect(decoded.repairNeeded).toEqual({
+      classificationNames: false,
+      incompatibleMeasurementIds: ["historical-crossing-polygon"],
+    });
     expect(decoded.session.pages[1]!.measurements[0]!.points).toEqual(points);
     expect(isSessionPersistable(decoded.session)).toBe(false);
     expect(() => serializeSession(decoded.session)).toThrow("invalid");
@@ -1021,8 +1030,10 @@ describe("session persistence", () => {
   ] as const)("classifies valid V%d sessions as current and saveable", (_version, create) => {
     const decoded = deserializeSessionForRecovery(JSON.stringify(create()));
 
-    expect(decoded.compatibility).toBe("current");
-    expect(decoded.incompatibleMeasurementIds).toEqual([]);
+    expect(decoded.repairNeeded).toEqual({
+      classificationNames: false,
+      incompatibleMeasurementIds: [],
+    });
     expect(() => serializeSession(decoded.session)).not.toThrow();
   });
 
@@ -1163,8 +1174,10 @@ describe("session persistence", () => {
     if (!decoded) throw new Error("Expected the V9 session to be recovered.");
 
     expect(() => deserializeSession(JSON.stringify(crossingV9))).toThrow("require repair");
-    expect(decoded.compatibility).toBe("historical-repair-required");
-    expect(decoded.incompatibleMeasurementIds).toEqual(["custom"]);
+    expect(decoded.repairNeeded).toEqual({
+      classificationNames: false,
+      incompatibleMeasurementIds: ["custom"],
+    });
     expect(decoded.revision).toBe(originalRevision);
     expect(decoded.session.pages[2]!.measurements[0]!.points).toEqual(points);
     expect(await decoded.pdfBlob.text()).toBe("pdf");
@@ -1189,7 +1202,10 @@ describe("session persistence", () => {
       JSON.stringify({ ...historical, schemaVersion: 11 }),
     );
 
-    expect(recovered.compatibility).toBe("historical-repair-required");
+    expect(recovered.repairNeeded).toEqual({
+      classificationNames: false,
+      incompatibleMeasurementIds: ["custom"],
+    });
     expect(recovered.session.pageLabelOverrides).toEqual({ 2: "Detail-2" });
   });
 
@@ -2320,7 +2336,10 @@ describe("session persistence", () => {
         deserializeSessionForRecovery(serializedByLocale[0]!),
       );
 
-      expect(decoded.compatibility).toBe("current");
+      expect(decoded.repairNeeded).toEqual({
+        classificationNames: false,
+        incompatibleMeasurementIds: [],
+      });
       expect(decoded.session).toEqual(session);
       expect(
         decoded.session.classificationCatalog.dimensions.map(({ id, name, archived }) => ({
@@ -2367,8 +2386,10 @@ describe("session persistence", () => {
     const recovered = await loadSavedSession();
     if (!recovered) throw new Error("Expected the classification catalog to be recovered.");
 
-    expect(recovered.compatibility).toBe("classification-repair-required");
-    expect(recovered.incompatibleMeasurementIds).toEqual([]);
+    expect(recovered.repairNeeded).toEqual({
+      classificationNames: true,
+      incompatibleMeasurementIds: [],
+    });
     expect(recovered.revision).toBe(originalRevision);
     expect(recovered.session).toEqual(historical);
     expect(recovered.session.pageLabelOverrides).toEqual({ 2: "Classified detail" });
@@ -2422,7 +2443,10 @@ describe("session persistence", () => {
     const savedRevision = await saveSessionMetadata(state.session, recovered.revision);
     const restored = await loadSavedSession();
     expect(savedRevision).not.toBe(originalRevision);
-    expect(restored?.compatibility).toBe("current");
+    expect(restored?.repairNeeded).toEqual({
+      classificationNames: false,
+      incompatibleMeasurementIds: [],
+    });
     expect(restored?.session).toEqual(state.session);
   });
 
@@ -2437,7 +2461,10 @@ describe("session persistence", () => {
 
     const recovered = deserializeSessionForRecovery(JSON.stringify(historical));
 
-    expect(recovered.compatibility).toBe("classification-repair-required");
+    expect(recovered.repairNeeded).toEqual({
+      classificationNames: true,
+      incompatibleMeasurementIds: [],
+    });
     expect(recovered.session.schemaVersion).toBe(20);
     expect(recovered.session.classificationCatalog.dimensions).toEqual([
       {
@@ -2618,7 +2645,10 @@ describe("session persistence", () => {
     );
     const restored = await loadSavedSession();
 
-    expect(restored?.compatibility).toBe("current");
+    expect(restored?.repairNeeded).toEqual({
+      classificationNames: false,
+      incompatibleMeasurementIds: [],
+    });
     expect(restored?.session.pages[2]!.calibrations[0]).toMatchObject({
       id: "custom-scale",
       name: "Detail renamed",

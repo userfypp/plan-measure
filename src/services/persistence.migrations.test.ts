@@ -132,8 +132,7 @@ describe.each(SCHEMA_VERSIONS)("a session saved by schema V%i", (version) => {
   it("migrates to the complete expected session", async () => {
     expect(deserializeSessionForRecovery(await savedText(name))).toStrictEqual({
       session: await expectedSession(name),
-      compatibility: "current",
-      incompatibleMeasurementIds: [],
+      repairNeeded: { classificationNames: false, incompatibleMeasurementIds: [] },
     });
   });
 
@@ -152,8 +151,10 @@ describe.each(SCHEMA_VERSIONS)("a session saved by schema V%i", (version) => {
     const loaded = await loadSavedSession();
 
     expect(loaded?.session).toStrictEqual(await expectedSession(name));
-    expect(loaded?.compatibility).toBe("current");
-    expect(loaded?.incompatibleMeasurementIds).toStrictEqual([]);
+    expect(loaded?.repairNeeded).toStrictEqual({
+      classificationNames: false,
+      incompatibleMeasurementIds: [],
+    });
     expect(await bytesOf(loaded!.pdfBlob)).toStrictEqual(bytes);
   });
 
@@ -220,8 +221,10 @@ describe("polygons saved before they had to be simple", () => {
   it("keeps the session and names exactly the polygons that need repair", async () => {
     expect(deserializeSessionForRecovery(await savedText(name))).toStrictEqual({
       session: await expectedSession(name),
-      compatibility: "historical-repair-required",
-      incompatibleMeasurementIds: invalidIds,
+      repairNeeded: {
+        classificationNames: false,
+        incompatibleMeasurementIds: invalidIds,
+      },
     });
   });
 
@@ -230,8 +233,10 @@ describe("polygons saved before they had to be simple", () => {
 
     const loaded = await loadSavedSession();
 
-    expect(loaded?.compatibility).toBe("historical-repair-required");
-    expect(loaded?.incompatibleMeasurementIds).toStrictEqual(invalidIds);
+    expect(loaded?.repairNeeded).toStrictEqual({
+      classificationNames: false,
+      incompatibleMeasurementIds: invalidIds,
+    });
     expect(loaded?.session).toStrictEqual(await expectedSession(name));
   });
 });

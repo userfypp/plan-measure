@@ -118,13 +118,18 @@ export function readPreparedSessionSnapshot(
   return prepared.serialized;
 }
 
-export type SessionCompatibility =
-  "current" | "historical-repair-required" | "classification-repair-required";
+export interface SessionRepairNeeded {
+  classificationNames: boolean;
+  incompatibleMeasurementIds: string[];
+}
 
 export interface DecodedSession {
   session: CurrentSession;
-  compatibility: SessionCompatibility;
-  incompatibleMeasurementIds: string[];
+  repairNeeded: SessionRepairNeeded;
+}
+
+export function needsSessionRepair(repairNeeded: SessionRepairNeeded): boolean {
+  return repairNeeded.classificationNames || repairNeeded.incompatibleMeasurementIds.length > 0;
 }
 
 function historicalPolygonValidationProbe(value: Record<string, unknown>): Record<string, unknown> {
@@ -231,10 +236,13 @@ function finalizeDecodedSession(
       .filter((measurement) => !hasValidMeasurementPoints(measurement.type, measurement.points))
       .map((measurement) => measurement.id),
   );
-  const historicalGeometryRepairRequired = incompatibleMeasurementIds.length > 0;
-  if (!historicalGeometryRepairRequired && !classificationRepairRequired) {
+  const repairNeeded: SessionRepairNeeded = {
+    classificationNames: classificationRepairRequired,
+    incompatibleMeasurementIds,
+  };
+  if (!needsSessionRepair(repairNeeded)) {
     assertValidSessionV20(session as unknown as Record<string, unknown>);
-    return { session, compatibility: "current", incompatibleMeasurementIds: [] };
+    return { session, repairNeeded };
   }
 
   // Validate every other migrated field without changing the repairable snapshot returned below.
@@ -253,13 +261,7 @@ function finalizeDecodedSession(
     validationProbe as unknown as Record<string, unknown>,
     classificationRepairRequired,
   );
-  return {
-    session,
-    compatibility: classificationRepairRequired
-      ? "classification-repair-required"
-      : "historical-repair-required",
-    incompatibleMeasurementIds,
-  };
+  return { session, repairNeeded };
 }
 
 export function deserializeSessionForRecovery(serialized: string): DecodedSession {
@@ -519,10 +521,16 @@ export function deserializeSessionForRecovery(serialized: string): DecodedSessio
 
 export function deserializeSession(serialized: string): CurrentSession {
   const decoded = deserializeSessionForRecovery(serialized);
-  if (decoded.compatibility === "classification-repair-required") {
+  const { classificationNames, incompatibleMeasurementIds } = decoded.repairNeeded;
+  if (classificationNames && incompatibleMeasurementIds.length > 0) {
+    throw new Error(
+      "The saved session contains conflicting classification names and historical measurements that require repair.",
+    );
+  }
+  if (classificationNames) {
     throw new Error("The saved session contains classification names that require repair.");
   }
-  if (decoded.compatibility === "historical-repair-required") {
+  if (incompatibleMeasurementIds.length > 0) {
     throw new Error("The saved session contains historical measurements that require repair.");
   }
   return decoded.session;

@@ -4,8 +4,8 @@ import {
   deserializeSessionForRecovery,
   serializeSession,
   readPreparedSessionSnapshot,
+  type DecodedSession,
   type PreparedSessionSnapshot,
-  type SessionCompatibility,
 } from "./persistenceCodec";
 
 // Keep the pre-rebrand database name: changing it hides local autosaves and history.
@@ -115,13 +115,10 @@ export class PersistenceLoadError extends Error {
   }
 }
 
-export interface SavedSession {
+export interface SavedSession extends DecodedSession {
   projectId: string;
-  session: CurrentSession;
   pdfBlob: Blob;
   revision: string;
-  compatibility: SessionCompatibility;
-  incompatibleMeasurementIds: string[];
 }
 
 function isPersistenceStateRecord(

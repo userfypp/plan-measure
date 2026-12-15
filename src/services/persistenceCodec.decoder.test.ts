@@ -587,7 +587,10 @@ describe("the saved currency and classification rates", () => {
       raw.classificationCatalog.dimensions[0].values[1].name = "Électrique";
     };
     const decoded = deserializeSessionForRecovery(ratesJson(conflicting));
-    expect(decoded.compatibility).toBe("classification-repair-required");
+    expect(decoded.repairNeeded).toEqual({
+      classificationNames: true,
+      incompatibleMeasurementIds: [],
+    });
     expect(decoded.session.classificationRates).toStrictEqual(ratesSession().classificationRates);
     expect(() =>
       deserializeSessionForRecovery(
@@ -980,6 +983,53 @@ describe("the V5 to V10 validation branches", () => {
     expect(() => deserializeSession(json)).toThrow(
       "The saved session contains historical measurements that require repair.",
     );
+  });
+
+  it("reports classification name conflicts and incompatible measurements independently", () => {
+    const json = corrupted((raw) => {
+      raw.schemaVersion = 5;
+      raw.classificationCatalog.dimensions[0].values[0].name = "Électrique";
+      raw.classificationCatalog.dimensions[0].values.push({
+        id: "other",
+        name: "E\u0301lectrique",
+        archived: false,
+      });
+      const page = raw.pages["1"];
+      page.measurements[0].type = "polygon";
+      page.measurements[0].points = [
+        { x: 0, y: 0 },
+        { x: 10, y: 10 },
+        { x: 10, y: 0 },
+        { x: 0, y: 10 },
+      ];
+    });
+    const decoded = deserializeSessionForRecovery(json);
+
+    expect(decoded.repairNeeded).toEqual({
+      classificationNames: true,
+      incompatibleMeasurementIds: ["line-1"],
+    });
+    expect(() => deserializeSession(json)).toThrow(
+      "The saved session contains conflicting classification names and historical measurements that require repair.",
+    );
+
+    const raw = JSON.parse(json) as Json;
+    raw.classificationCatalog.dimensions[0].values[1].name = "Other";
+    expect(() => deserializeSession(JSON.stringify(raw))).toThrow(
+      "The saved session contains historical measurements that require repair.",
+    );
+    const namesRepaired = structuredClone(decoded.session);
+    namesRepaired.classificationCatalog.dimensions[0]!.values[1]!.name = "Other";
+    expect(() => serializeSession(namesRepaired)).toThrow("invalid");
+
+    namesRepaired.pages[1]!.measurements[0]!.points = [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 10 },
+      { x: 0, y: 10 },
+    ];
+    expect(() => serializeSession(namesRepaired)).not.toThrow();
+    expect(deserializeSession(serializeSession(namesRepaired))).toEqual(namesRepaired);
   });
 
   it("rejects a V5 record whose measurement has no classification list", () => {

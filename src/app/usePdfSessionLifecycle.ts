@@ -36,7 +36,11 @@ import {
 } from "../services/persistence";
 import type { UndoHistory } from "../services/undoHistoryStorage";
 import type { UndoHistoryWriter } from "./undoHistoryPersistence";
-import { prepareSessionSnapshot, type PreparedSessionSnapshot } from "../services/persistenceCodec";
+import {
+  needsSessionRepair,
+  prepareSessionSnapshot,
+  type PreparedSessionSnapshot,
+} from "../services/persistenceCodec";
 import type { LoadedPdf } from "../services/pdf";
 import { stopPlanCompare } from "../features/planCompare/planCompareStore";
 import { setSymbolCount } from "../features/symbolCount/symbolCountStore";
@@ -1061,7 +1065,7 @@ export function usePdfSessionLifecycle({
         currentSessionRef.current = savedProject.session;
         persistedSessionRef.current = savedProject.session;
         loadSession(savedProject.session);
-        if (openingCurrentRecovery && savedProject.compatibility === "current") {
+        if (openingCurrentRecovery && !needsSessionRepair(savedProject.repairNeeded)) {
           // Only the plan restored from this browser's own session may bring its history back.
           const expected = getUndoHistory();
           const restoredRevision = activatedRevision;
@@ -1083,11 +1087,11 @@ export function usePdfSessionLifecycle({
         if (pdfLoadLifecycleRef.current.isCurrent(loadGeneration)) setError(null);
         resetWorkspace(recoveredStartupWorkspace);
         if (pdfLoadLifecycleRef.current.isCurrent(loadGeneration)) closeAllOverlays();
-        if (savedProject.compatibility !== "current") {
+        if (needsSessionRepair(savedProject.repairNeeded)) {
           updateAutosaveStatus("repair-required");
           setAutosaveWarning(
-            savedProject.compatibility === "classification-repair-required"
-              ? savedProject.incompatibleMeasurementIds.length > 0
+            savedProject.repairNeeded.classificationNames
+              ? savedProject.repairNeeded.incompatibleMeasurementIds.length > 0
                 ? COMBINED_REPAIR_WARNING
                 : CLASSIFICATION_REPAIR_WARNING
               : HISTORICAL_REPAIR_WARNING,
