@@ -101,11 +101,44 @@ async function asset(request) {
   return response;
 }
 
+// Cache the complete short guide clip once. A browser may request only a few
+// bytes first, then seek within the clip. Cache Storage cannot store 206s.
+async function videoRange(request, range) {
+  const match = /^bytes=(\d+)-(\d*)$/.exec(range);
+  if (!match) return fetch(request);
+  const response = await asset(new Request(request.url));
+  if (response.status !== 200) return response;
+  const blob = await response.blob();
+  const start = Number(match[1]);
+  const end = match[2] ? Math.min(Number(match[2]), blob.size - 1) : blob.size - 1;
+  if (start > end) {
+    return new Response(null, {
+      status: 416,
+      headers: { "Content-Range": `bytes */${blob.size}` },
+    });
+  }
+  return new Response(blob.slice(start, end + 1, "video/mp4"), {
+    status: 206,
+    headers: {
+      "Accept-Ranges": "bytes",
+      "Content-Length": String(end - start + 1),
+      "Content-Range": `bytes ${start}-${end}/${blob.size}`,
+    },
+  });
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET" || request.headers.has("range")) return;
+  if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || !url.href.startsWith(scope)) return;
+  const range = request.headers.get("range");
+  if (range) {
+    if (request.url.startsWith(assetsUrl) && url.pathname.endsWith(".mp4")) {
+      event.respondWith(videoRange(request, range));
+    }
+    return;
+  }
   if (request.mode === "navigate") event.respondWith(navigate(request));
   else event.respondWith(asset(request));
 });

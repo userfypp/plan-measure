@@ -4,6 +4,8 @@
 
 On this page: [Scales](#scales) · [Measurements and totals](#measurements-and-totals) · [View and settings](#view-and-settings) · [Install and offline](#install-the-app-and-use-it-offline) · [Projects and recovery](#projects-and-recovery) · [Exports](#exports) · [Keyboard controls](#keyboard-controls)
 
+Open **?** next to Settings for six short walkthroughs, from setting a scale to exporting a takeoff. Select a step to play that part of the video. Recordings follow your light or dark theme. The installed web app caches each video after you play it online.
+
 ## Scales
 
 Each page supports multiple named scales. In **Scales → Add scale**, choose:

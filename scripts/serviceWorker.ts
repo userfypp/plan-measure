@@ -10,7 +10,7 @@ export interface PrecacheFile {
 
 /**
  * Every emitted file the worker precaches: the page, its JS and CSS, the pdf.js worker, the icons
- * and the manifest. The versioned pdf.js resources are large and only needed by some plans, so the
+ * and the manifest. Guide videos and versioned pdf.js resources are optional, so the
  * worker caches them at run time; source maps and the worker itself are never precached.
  */
 export function listPrecacheFiles(directory: string): PrecacheFile[] {
@@ -20,7 +20,12 @@ export function listPrecacheFiles(directory: string): PrecacheFile[] {
       const path = posix.join(relative, entry.name);
       if (entry.isDirectory()) {
         if (path !== "pdfjs") visit(path);
-      } else if (path !== "sw.js" && path !== "planispan-social.png" && !path.endsWith(".map")) {
+      } else if (
+        path !== "sw.js" &&
+        path !== "planispan-social.png" &&
+        !path.endsWith(".map") &&
+        !path.endsWith(".mp4")
+      ) {
         const hash = createHash("sha256")
           .update(readFileSync(join(directory, path)))
           .digest("hex");
