@@ -236,7 +236,10 @@ function StatusNotification({
 export function LoadingOverlay({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     // Keep browser shortcuts native while preventing application handlers from editing a loading project.
-    const blockApplicationKey = (event: KeyboardEvent) => event.stopImmediatePropagation();
+    const blockApplicationKey = (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest("dialog[open]")) return;
+      event.stopImmediatePropagation();
+    };
     window.addEventListener("keydown", blockApplicationKey, true);
     return () => window.removeEventListener("keydown", blockApplicationKey, true);
   }, []);
