@@ -670,6 +670,49 @@ describe("leaving a project whose own copy of the PDF is lost", () => {
   });
 });
 
+describe("loading and activating with only the active PDF copy", () => {
+  it("loads the current project using the active PDF when its project copy is missing", async () => {
+    const { original } = await seed();
+    await editStore("pdfs", (pdfs) => pdfs.delete("project:second"));
+
+    const loaded = await loadSavedProject("second");
+
+    expect(loaded.session).toStrictEqual(original);
+    expect(await bytesOf(loaded.pdfBlob)).toStrictEqual(pdfBytes(2));
+  });
+
+  it("activates the current project using the active PDF when its project copy is missing", async () => {
+    const { revision, original } = await seed();
+    await editStore("pdfs", (pdfs) => pdfs.delete("project:second"));
+
+    const activated = await activateSavedProject("second", revision, original);
+
+    expect(activated.session).toStrictEqual(original);
+    expect(await bytesOf(activated.pdfBlob)).toStrictEqual(pdfBytes(2));
+  });
+
+  it("repairs a missing project PDF from the matching active pair", async () => {
+    await seed();
+    await editStore("pdfs", (pdfs) => pdfs.delete("project:second"));
+
+    await listSavedProjects();
+
+    const { pdfs } = await storedRecords();
+    expect(storedRecord(pdfs, "project:second")?.bytes).toStrictEqual(pdfBytes(2));
+  });
+
+  it("does not repair a missing project PDF from a mismatched active PDF", async () => {
+    await seed();
+    await editStore("pdfs", (pdfs) => pdfs.delete("project:second"));
+    await storeActivePdf(new File([pdfBytes(9)], "other.pdf", { lastModified: 1 }));
+
+    await listSavedProjects();
+
+    const { pdfs } = await storedRecords();
+    expect(storedRecord(pdfs, "project:second")).toBeUndefined();
+  });
+});
+
 describe("unexpected stored state", () => {
   const upgradeDatabase = async () => {
     const database = await openDB("plan-measure", 2, {

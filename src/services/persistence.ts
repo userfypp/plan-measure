@@ -176,8 +176,18 @@ async function ensureActiveProject(
   const sessions = transaction.objectStore("sessions");
   const pdfs = transaction.objectStore("pdfs");
   if (state.activeProjectId) {
-    const existing = await sessions.get(projectRecordKey(state.activeProjectId));
-    if (isProjectRecord(existing)) return state;
+    const key = projectRecordKey(state.activeProjectId);
+    const existing = await sessions.get(key);
+    if (isProjectRecord(existing)) {
+      const existingPdf = await pdfs.get(key);
+      if (!existingPdf && sessionRecord && !isPersistenceStateRecord(sessionRecord) && pdfRecord) {
+        const sessionPdf = readRecoverableSessionPdfMetadata(sessionRecord.serialized);
+        if (sessionPdf && storedFileIdentityMatches(pdfRecord.blob, sessionPdf) !== false) {
+          await pdfs.put({ key, blob: pdfRecord.blob });
+        }
+      }
+      return state;
+    }
   }
   if (!sessionRecord || isPersistenceStateRecord(sessionRecord) || !pdfRecord) return state;
   const sessionPdf = readRecoverableSessionPdfMetadata(sessionRecord.serialized);
@@ -487,11 +497,16 @@ export async function loadSavedProject(projectId: string): Promise<Omit<SavedSes
   const transaction = database.transaction(["sessions", "pdfs"], "readonly");
   void transaction.done.catch(() => undefined);
   const key = projectRecordKey(projectId);
-  const [project, pdf] = await Promise.all([
+  const [project, stateRecord, projectPdf, activePdf] = await Promise.all([
     transaction.objectStore("sessions").get(key),
+    transaction.objectStore("sessions").get(STATE_KEY),
     transaction.objectStore("pdfs").get(key),
+    transaction.objectStore("pdfs").get(ACTIVE_KEY),
   ]);
   await transaction.done;
+  const isCurrent =
+    isPersistenceStateRecord(stateRecord) && stateRecord.activeProjectId === projectId;
+  const pdf = projectPdf ?? (isCurrent ? activePdf : undefined);
   if (!isProjectRecord(project) || !pdf) {
     throw new Error("The selected project is no longer available.");
   }
@@ -514,21 +529,29 @@ export async function activateSavedProject(
 ): Promise<SavedSession> {
   const serializedCurrentSession = currentSession ? serializeSession(currentSession) : null;
   const database = await getDatabase();
-  const source = database.transaction("pdfs", "readonly");
+  const source = database.transaction(["sessions", "pdfs"], "readonly");
   void source.done.catch(() => undefined);
-  const sourcePdf = await source.objectStore("pdfs").get(projectRecordKey(projectId));
+  const key = projectRecordKey(projectId);
+  const [sourceState, projectPdf, sourceActivePdf] = await Promise.all([
+    source.objectStore("sessions").get(STATE_KEY),
+    source.objectStore("pdfs").get(key),
+    source.objectStore("pdfs").get(ACTIVE_KEY),
+  ]);
   await source.done;
+  const sourceIsCurrent =
+    isPersistenceStateRecord(sourceState) && sourceState.activeProjectId === projectId;
+  const sourcePdf = projectPdf ?? (sourceIsCurrent ? sourceActivePdf : undefined);
   if (!sourcePdf) throw new Error("The selected project is no longer available.");
   const activePdfBlob = await copyPdfBlob(sourcePdf.blob);
   const transaction = database.transaction(["sessions", "pdfs"], "readwrite");
   void transaction.done.catch(() => undefined);
   const state = await requireExpectedRevision(transaction, expectedRevision);
-  const key = projectRecordKey(projectId);
-  const [project, pdf, activePdf] = await Promise.all([
+  const [project, projectPdfRecord, activePdf] = await Promise.all([
     transaction.objectStore("sessions").get(key),
     transaction.objectStore("pdfs").get(key),
     transaction.objectStore("pdfs").get(ACTIVE_KEY),
   ]);
+  const pdf = projectPdfRecord ?? (state.activeProjectId === projectId ? activePdf : undefined);
   if (!isProjectRecord(project) || !pdf) {
     return abort(transaction, new Error("The selected project is no longer available."));
   }
