@@ -2,11 +2,19 @@ import type { PDFDocumentLoadingTask } from "pdfjs-dist";
 import type { LoadedPdf } from "../services/pdf";
 
 export class PdfLoadLifecycle {
+  private request = new AbortController();
+
+  get signal() {
+    return this.request.signal;
+  }
+
   private generation = 0;
 
   private readonly destroyedTasks = new WeakSet<PDFDocumentLoadingTask>();
 
   begin(): number {
+    this.request.abort();
+    this.request = new AbortController();
     this.generation += 1;
     return this.generation;
   }

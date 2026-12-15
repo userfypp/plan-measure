@@ -1,5 +1,6 @@
 import {
   getDocument,
+  PasswordResponses,
   GlobalWorkerOptions,
   type PDFDocumentLoadingTask,
   type PDFDocumentProxy,
@@ -16,7 +17,7 @@ function friendlyPdfError(error: unknown): PdfUserError {
   if (error instanceof PdfUserError) return error;
   const name = error instanceof Error ? error.name : "";
   if (name === "PasswordException") {
-    return new PdfUserError("Password-protected PDFs are not supported in this version.");
+    return new PdfUserError("This PDF requires a password.");
   }
   if (name === "InvalidPDFException" || name === "FormatError") {
     return new PdfUserError("This PDF is invalid or corrupt and could not be opened.");
@@ -47,12 +48,22 @@ export async function readPdfPageLabels(document: PDFDocumentProxy): Promise<str
   }
 }
 
-export async function loadPdf(blob: Blob): Promise<LoadedPdf> {
+export async function loadPdf(
+  blob: Blob,
+  ask?: (incorrect: boolean) => Promise<string | null>,
+): Promise<LoadedPdf> {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const loadingTask = getDocument({ data: bytes, ...pdfResourceOptions(__PDFJS_ASSETS__) });
   const passwordRequested = new Promise<never>((_resolve, reject) => {
-    loadingTask.onPassword = () => {
-      reject(new PdfUserError("Password-protected PDFs are not supported in this version."));
+    loadingTask.onPassword = async (update: (password: string) => void, reason: number) => {
+      try {
+        if (!ask) throw new PdfUserError("This PDF requires a password.");
+        const password = await ask(reason === PasswordResponses.INCORRECT_PASSWORD);
+        if (password === null) throw new DOMException("Opening cancelled.", "AbortError");
+        update(password);
+      } catch (error) {
+        reject(error);
+      }
     };
   });
   try {
@@ -60,9 +71,12 @@ export async function loadPdf(blob: Blob): Promise<LoadedPdf> {
     const pageLabelsReady = readPdfPageLabels(document);
     return { document, loadingTask, pageLabels: null, pageLabelsReady };
   } catch (error) {
-    console.error("PDF.js failed to load the document.", error);
     await loadingTask.destroy().catch(() => undefined);
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    console.error("PDF.js failed to load the document.", error);
     throw friendlyPdfError(error);
+  } finally {
+    loadingTask.onPassword = () => undefined;
   }
 }
 

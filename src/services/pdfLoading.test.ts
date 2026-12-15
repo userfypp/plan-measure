@@ -4,7 +4,11 @@ import type { PDFDocumentLoadingTask } from "pdfjs-dist";
 import { loadPdf, PdfUserError } from "./pdf";
 
 const mocked = vi.hoisted(() => ({ getDocument: vi.fn() }));
-vi.mock("pdfjs-dist", () => ({ getDocument: mocked.getDocument, GlobalWorkerOptions: {} }));
+vi.mock("pdfjs-dist", () => ({
+  getDocument: mocked.getDocument,
+  GlobalWorkerOptions: {},
+  PasswordResponses: { INCORRECT_PASSWORD: 2 },
+}));
 
 type MockTask = {
   promise: Promise<never>;
@@ -89,14 +93,12 @@ describe("PDF loading failures", () => {
 
     task.onPassword!();
 
-    await expect(loading).rejects.toThrow(
-      new PdfUserError("Password-protected PDFs are not supported in this version."),
-    );
+    await expect(loading).rejects.toThrow(new PdfUserError("This PDF requires a password."));
     expect(task.destroy).toHaveBeenCalledTimes(1);
   });
 
   it.each([
-    ["PasswordException", "Password-protected PDFs are not supported in this version."],
+    ["PasswordException", "This PDF requires a password."],
     ["InvalidPDFException", "This PDF is invalid or corrupt and could not be opened."],
     ["FormatError", "This PDF is invalid or corrupt and could not be opened."],
     ["UnknownErrorException", "The PDF could not be loaded. Check the file and try again."],
@@ -148,6 +150,36 @@ describe("PDF loading failures", () => {
     expect(tasks[0]!.destroyed).toBe(true);
   });
 
+  it.each([{ answers: ["secret"] }, { answers: ["wrong", "secret"] }])(
+    "opens a real encrypted PDF using $answers",
+    async ({ answers }) => {
+      const tasks: PDFDocumentLoadingTask[] = [];
+      mocked.getDocument.mockImplementation(realTaskSpy(tasks));
+      const ask = vi.fn(async () => answers.shift() ?? null);
+      const retry = answers.length === 2;
+      const loaded = await loadPdf(
+        new Blob([Uint8Array.from(atob(PASSWORD_PROTECTED_PDF_BASE64), (c) => c.charCodeAt(0))]),
+        ask,
+      );
+      expect(loaded.document.numPages).toBe(1);
+      expect(ask.mock.calls).toEqual(retry ? [[false], [true]] : [[false]]);
+      await loaded.loadingTask.destroy();
+    },
+  );
+
+  it("destroys the encrypted document on cancellation without logging an error", async () => {
+    const tasks: PDFDocumentLoadingTask[] = [];
+    mocked.getDocument.mockImplementation(realTaskSpy(tasks));
+    await expect(
+      loadPdf(
+        new Blob([Uint8Array.from(atob(PASSWORD_PROTECTED_PDF_BASE64), (c) => c.charCodeAt(0))]),
+        async () => null,
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(tasks[0]!.destroyed).toBe(true);
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
   it("rejects a real password-protected PDF and destroys its PDF.js task", async () => {
     const tasks: PDFDocumentLoadingTask[] = [];
     mocked.getDocument.mockImplementation(realTaskSpy(tasks));
@@ -155,9 +187,7 @@ describe("PDF loading failures", () => {
       char.charCodeAt(0),
     );
 
-    await expect(loadPdf(new Blob([bytes]))).rejects.toThrow(
-      "Password-protected PDFs are not supported in this version.",
-    );
+    await expect(loadPdf(new Blob([bytes]))).rejects.toThrow("This PDF requires a password.");
     expect(tasks).toHaveLength(1);
     expect(tasks[0]!.destroy).toHaveBeenCalledTimes(1);
     expect(tasks[0]!.destroyed).toBe(true);
