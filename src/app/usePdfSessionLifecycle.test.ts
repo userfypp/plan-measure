@@ -1055,6 +1055,98 @@ describe("workspace initialization", () => {
     expect(latestLifecycleError).toContain("invalid or unsupported");
   });
 
+  it("opens an imported historical backup in repair mode and resumes autosave after both repairs", async () => {
+    await renderLifecycleHarness("scales", true);
+    const base = createEmptySession({ name: "Backup.pdf", size: 3, lastModified: 1 }, 1);
+    base.classificationCatalog.dimensions = [
+      { id: "d1", name: "I", archived: false, values: [] },
+      { id: "d2", name: "i", archived: false, values: [] },
+    ];
+    base.pages[1]!.calibrations = [
+      {
+        id: "scale",
+        name: "Scale",
+        mode: "uniform",
+        start: { x: 0, y: 0 },
+        end: { x: 10, y: 0 },
+        referenceDistanceMm: 1000,
+      },
+    ];
+    base.pages[1]!.activeCalibrationId = "scale";
+    base.pages[1]!.nextCalibrationNumber = 2;
+    base.pages[1]!.measurements = [
+      {
+        id: "invalid-polygon",
+        name: "Historical polygon",
+        type: "polygon",
+        calibrationId: "scale",
+        points: [
+          { x: 0, y: 0 },
+          { x: 6, y: 5 },
+          { x: 0, y: 4 },
+          { x: 4, y: 0 },
+        ],
+        classificationValueIds: [],
+        visible: true,
+        note: "",
+      },
+    ];
+    const serialized = JSON.stringify({ ...base, schemaVersion: 8 });
+    const magic = new TextEncoder().encode("PLANMEASURE1");
+    const metadata = new TextEncoder().encode(JSON.stringify({ session: serialized }));
+    const header = new Uint8Array(magic.length + 4);
+    header.set(magic);
+    new DataView(header.buffer).setUint32(magic.length, metadata.length, true);
+    const file = new File(
+      [header, metadata, new Blob(["pdf"], { type: "application/pdf" })],
+      "backup.planispan",
+      { type: "application/octet-stream" },
+    );
+
+    await act(async () => {
+      await lifecycle!.importProject(file);
+    });
+
+    expect(harnessSession?.pdf.name).toBe("Backup.pdf");
+    expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("repair-required");
+    expect(lifecycle!.autosaveWarning).toContain("classification names");
+    expect(lifecycle!.autosaveWarning).toContain("measurements need repair");
+    expect((await loadSavedSession())?.repairNeeded).toEqual({
+      classificationNames: true,
+      incompatibleMeasurementIds: ["invalid-polygon"],
+    });
+
+    act(() => historyCommands!.renameClassificationDimension("d2", "Other"));
+    await flushTimers(350);
+    expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("repair-required");
+
+    act(() => historyCommands!.deleteMeasurement(1, "invalid-polygon"));
+    await flushTimers(350);
+    expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saved");
+    expect(lifecycle!.autosaveWarning).toBeNull();
+    const repaired = await loadSavedSession();
+    expect(repaired?.repairNeeded).toEqual({
+      classificationNames: false,
+      incompatibleMeasurementIds: [],
+    });
+    expect(repaired?.session).toEqual(harnessSession);
+  });
+
+  it("reports a corrupted backup checksum separately from an invalid project file", async () => {
+    await renderLifecycleHarness();
+    const session = createEmptySession({ name: "Backup.pdf", size: 3, lastModified: 1 }, 1);
+    const file = await createProjectFile(session, new Blob(["pdf"]));
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    bytes[bytes.length - 1] = 0x39;
+
+    await act(async () => {
+      await lifecycle!.importProject(new Blob([bytes]) as File);
+    });
+
+    expect(harnessSession).toBeNull();
+    expect(latestLifecycleError).toBe("The project file PDF does not match its saved checksum.");
+  });
+
   it("loads the sample on demand through project import and preserves saved projects", async () => {
     const previous = await seedRecoverySession();
     await renderLifecycleHarness();

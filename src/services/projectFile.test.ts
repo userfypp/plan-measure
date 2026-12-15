@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import { createEmptySession } from "../app/sessionState";
 import { MAX_PDF_SIZE_BYTES } from "./pdfValidation";
 import { serializeSession } from "./persistenceCodec";
-import { createProjectFile, projectFileName, readProjectFile } from "./projectFile";
+import {
+  createProjectFile,
+  PROJECT_FILE_CHECKSUM_MESSAGE,
+  projectFileName,
+  readProjectFile,
+  readProjectFileForRecovery,
+} from "./projectFile";
+
+type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 function measuredSession() {
   const session = createEmptySession({ name: "Level 01.pdf", size: 8, lastModified: 123 }, 2);
@@ -174,21 +182,82 @@ describe("malformed project files", () => {
     const bytes = new Uint8Array(await file.arrayBuffer());
     bytes[bytes.length - 1] = 0x39;
 
-    await expect(readProjectFile(new Blob([bytes]))).rejects.toThrow(
-      "This project file is invalid or unsupported.",
-    );
+    await expect(readProjectFile(new Blob([bytes]))).rejects.toThrow(PROJECT_FILE_CHECKSUM_MESSAGE);
   });
 
   it.each([
     ["missing its value", null],
     ["a number", 1],
-    ["the digest of another PDF", "0".repeat(64)],
   ])("rejects a PDF checksum that is %s", async (_name, pdfSha256) => {
     const metadata = metadataFor({ session: serializeSession(measuredSession()), pdfSha256 });
 
     await expect(readProjectFile(projectBytes(metadata))).rejects.toThrow(
       "This project file is invalid or unsupported.",
     );
+  });
+
+  it("reports a PDF checksum that does not match separately from an invalid file", async () => {
+    const metadata = metadataFor({
+      session: serializeSession(measuredSession()),
+      pdfSha256: "0".repeat(64),
+    });
+
+    await expect(readProjectFileForRecovery(projectBytes(metadata))).rejects.toThrow(
+      PROJECT_FILE_CHECKSUM_MESSAGE,
+    );
+  });
+
+  it("opens a historical backup that needs repair and reports both repair flags", async () => {
+    const session = measuredSession();
+    const raw = JSON.parse(serializeSession(session)) as Json;
+    raw.schemaVersion = 5;
+    raw.settings.displayUnit = "cm";
+    const page = raw.pages["2"];
+    page.measurements[0].type = "polygon";
+    page.measurements[0].points = [
+      { x: 0, y: 0 },
+      { x: 6, y: 5 },
+      { x: 0, y: 4 },
+      { x: 4, y: 0 },
+    ];
+    raw.classificationCatalog.dimensions[0].values[0].name = "Électrique";
+    raw.classificationCatalog.dimensions[0].values.push({
+      id: "other",
+      name: "E\u0301lectrique",
+      archived: false,
+    });
+    const serialized = JSON.stringify(raw);
+    const metadata = metadataFor({ session: serialized });
+
+    const recovered = await readProjectFileForRecovery(projectBytes(metadata));
+
+    expect(recovered.repairNeeded).toEqual({
+      classificationNames: true,
+      incompatibleMeasurementIds: ["wall-1"],
+    });
+    expect(recovered.serializedSession).toBe(serialized);
+    expect(await recovered.pdfBlob.text()).toBe(PDF);
+    const strict = await readProjectFile(projectBytes(metadata));
+    expect(strict.session).toEqual(recovered.session);
+    expect(await strict.pdfBlob.text()).toBe(PDF);
+  });
+
+  it("creates and verifies checksummed files when WebCrypto is unavailable", async () => {
+    const subtle = crypto.subtle;
+    Object.defineProperty(crypto, "subtle", { configurable: true, value: undefined });
+    try {
+      const file = await createProjectFile(measuredSession(), new Blob([PDF]));
+
+      const recovered = await readProjectFileForRecovery(file);
+
+      expect(await recovered.pdfBlob.text()).toBe(PDF);
+      expect(recovered.repairNeeded).toEqual({
+        classificationNames: false,
+        incompatibleMeasurementIds: [],
+      });
+    } finally {
+      Object.defineProperty(crypto, "subtle", { configurable: true, value: subtle });
+    }
   });
 
   /** A file whose embedded PDF is only sized, so size limits can be checked without allocating it. */

@@ -14,6 +14,7 @@ import {
   PersistenceConflictError,
   PersistenceLoadError,
   replaceSavedSession,
+  replaceSavedSessionForRecovery,
   resetPersistenceForTests,
   saveSessionMetadata,
 } from "./persistence";
@@ -997,4 +998,58 @@ describe("unexpected stored state", () => {
       expect(await loadSavedSession()).toBeNull();
     },
   );
+});
+
+describe("persistence of recovery backups", () => {
+  it("stores a historical session raw until its repair is saved, then switches to a current snapshot", async () => {
+    const session = createEmptySession(
+      { name: "historical.pdf", size: pdfBytes(1).length, lastModified: 1 },
+      1,
+    );
+    session.classificationCatalog.dimensions = [
+      { id: "d1", name: "I", archived: false, values: [] },
+      { id: "d2", name: "i", archived: false, values: [] },
+    ];
+    const serialized = JSON.stringify({ ...session, schemaVersion: 11 });
+    const pdf = pdfBlob(1);
+
+    const revision = await replaceSavedSessionForRecovery(serialized, pdf, null);
+
+    const loaded = await loadSavedSession();
+    expect(loaded?.session).toStrictEqual(session);
+    expect(loaded?.repairNeeded).toStrictEqual({
+      classificationNames: true,
+      incompatibleMeasurementIds: [],
+    });
+    expect(await bytesOf(loaded!.pdfBlob)).toStrictEqual(pdfBytes(1));
+    const { sessions } = await storedRecords();
+    expect(storedRecord(sessions, "active-v2")?.serialized).toBe(serialized);
+    expect(storedRecord(sessions, `project:${loaded!.projectId}`)?.serialized).toBe(serialized);
+
+    const repaired = structuredClone(loaded!.session);
+    repaired.classificationCatalog.dimensions[1]!.name = "Other";
+    const nextRevision = await saveSessionMetadata(repaired, revision);
+
+    expect(nextRevision).not.toBe(revision);
+    const reopened = await loadSavedSession();
+    expect(reopened?.session).toStrictEqual(repaired);
+    expect(reopened?.repairNeeded).toStrictEqual({
+      classificationNames: false,
+      incompatibleMeasurementIds: [],
+    });
+    expect(await bytesOf(reopened!.pdfBlob)).toStrictEqual(pdfBytes(1));
+  });
+
+  it("rejects a recovery session whose PDF does not match its metadata", async () => {
+    const session = createEmptySession(
+      { name: "historical.pdf", size: pdfBytes(1).length, lastModified: 1 },
+      1,
+    );
+    const serialized = JSON.stringify({ ...session, schemaVersion: 11 });
+
+    await expect(
+      replaceSavedSessionForRecovery(serialized, pdfBlob(1).slice(0, 1), null),
+    ).rejects.toThrow("The project PDF does not match its session metadata.");
+    expect(await loadSavedSession()).toBeNull();
+  });
 });

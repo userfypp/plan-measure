@@ -30,6 +30,7 @@ import {
   PersistenceLoadError,
   PersistenceConflictError,
   replaceSavedSession,
+  replaceSavedSessionForRecovery,
   saveSessionMetadata,
   type SavedProjectSummary,
   type SavedSession,
@@ -40,13 +41,18 @@ import {
   needsSessionRepair,
   prepareSessionSnapshot,
   type PreparedSessionSnapshot,
+  type SessionRepairNeeded,
 } from "../services/persistenceCodec";
 import type { LoadedPdf } from "../services/pdf";
 import { stopPlanCompare } from "../features/planCompare/planCompareStore";
 import { setSymbolCount } from "../features/symbolCount/symbolCountStore";
 import { PdfUserError, validatePdfFile } from "../services/pdfValidation";
 import type { PlatformProjectFileHandle } from "../services/platformFile";
-import { createProjectFile, projectFileName, readProjectFile } from "../services/projectFile";
+import {
+  createProjectFile,
+  projectFileName,
+  readProjectFileForRecovery,
+} from "../services/projectFile";
 import type { RecoveredPlanStartupWorkspace } from "./recoveredPlanStartupPreference";
 import type { WorkspaceModule } from "./workspaceState";
 import sampleProjectUrl from "../../assets/orchard-house-sample.planispan?url";
@@ -76,6 +82,8 @@ interface PendingPdf {
   loadGeneration: number;
   discardUnsavedSession?: CurrentSession;
   linkedFileHandle?: PlatformProjectFileHandle | null;
+  repairNeeded?: SessionRepairNeeded;
+  recoverySerializedSession?: string;
 }
 
 interface PdfSessionLifecycleOptions {
@@ -115,6 +123,13 @@ const PROJECT_REPAIR_TRANSITION_ERROR =
   "Repair this project before opening another one. Your unsaved changes have been kept.";
 const COMBINED_REPAIR_WARNING =
   "Autosave is paused because classification names conflict and one or more measurements need repair. Repair both to resume autosave automatically.";
+
+function repairWarning(repairNeeded: SessionRepairNeeded): string {
+  if (!repairNeeded.classificationNames) return HISTORICAL_REPAIR_WARNING;
+  return repairNeeded.incompatibleMeasurementIds.length > 0
+    ? COMBINED_REPAIR_WARNING
+    : CLASSIFICATION_REPAIR_WARNING;
+}
 
 export function usePdfSessionLifecycle({
   session,
@@ -691,13 +706,23 @@ export function usePdfSessionLifecycle({
             // open the PDF in memory (the user already chose to continue without recovery).
             throw new StorageUnreadableError();
           }
-          const revision = await replaceSavedSession(
-            candidate.session,
-            preparedPdfBlob,
-            expectedRevision,
-            candidate.projectId,
-            previousSession && isSessionPersistable(previousSession) ? previousSession : undefined,
-          );
+          const persistablePrevious =
+            previousSession && isSessionPersistable(previousSession) ? previousSession : undefined;
+          const revision = candidate.recoverySerializedSession
+            ? await replaceSavedSessionForRecovery(
+                candidate.recoverySerializedSession,
+                preparedPdfBlob,
+                expectedRevision,
+                candidate.projectId,
+                persistablePrevious,
+              )
+            : await replaceSavedSession(
+                candidate.session,
+                preparedPdfBlob,
+                expectedRevision,
+                candidate.projectId,
+                persistablePrevious,
+              );
           persistenceRevisionRef.current = revision;
           persistedSessionRef.current = candidate.session;
           requestPersistentStorageAfterSave(
@@ -756,9 +781,14 @@ export function usePdfSessionLifecycle({
         setRecovery(null);
         setRecoveryProtected(false);
         if (saved) {
-          saveStatusStore.set("saved");
-          updateAutosaveStatus("available");
-          setAutosaveWarning(null);
+          if (candidate.repairNeeded && needsSessionRepair(candidate.repairNeeded)) {
+            updateAutosaveStatus("repair-required");
+            setAutosaveWarning(repairWarning(candidate.repairNeeded));
+          } else {
+            saveStatusStore.set("saved");
+            updateAutosaveStatus("available");
+            setAutosaveWarning(null);
+          }
           try {
             setSavedProjects(await listSavedProjects());
           } catch (error) {
@@ -849,7 +879,7 @@ export function usePdfSessionLifecycle({
     try {
       const projectFile = await file;
       if (disposedRef.current || !pdfLoadLifecycleRef.current.isCurrent(loadGeneration)) return;
-      const imported = await readProjectFile(projectFile);
+      const imported = await readProjectFileForRecovery(projectFile);
       loaded = await loadPdfRuntime(imported.pdfBlob, imported.session.pdf.name, loadGeneration);
       if (disposedRef.current || !pdfLoadLifecycleRef.current.isCurrent(loadGeneration)) {
         await destroyPdf(loaded);
@@ -866,6 +896,10 @@ export function usePdfSessionLifecycle({
         session: imported.session,
         loadGeneration,
         linkedFileHandle,
+        repairNeeded: imported.repairNeeded,
+        recoverySerializedSession: needsSessionRepair(imported.repairNeeded)
+          ? imported.serializedSession
+          : undefined,
       };
       if (
         hasUnsavedMemoryProject() ||
@@ -1089,13 +1123,7 @@ export function usePdfSessionLifecycle({
         if (pdfLoadLifecycleRef.current.isCurrent(loadGeneration)) closeAllOverlays();
         if (needsSessionRepair(savedProject.repairNeeded)) {
           updateAutosaveStatus("repair-required");
-          setAutosaveWarning(
-            savedProject.repairNeeded.classificationNames
-              ? savedProject.repairNeeded.incompatibleMeasurementIds.length > 0
-                ? COMBINED_REPAIR_WARNING
-                : CLASSIFICATION_REPAIR_WARNING
-              : HISTORICAL_REPAIR_WARNING,
-          );
+          setAutosaveWarning(repairWarning(savedProject.repairNeeded));
         } else {
           updateAutosaveStatus("available");
           setAutosaveWarning(null);
