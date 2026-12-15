@@ -291,7 +291,7 @@ export function AppBar({
             icon={
               <svg viewBox="0 0 20 20" aria-hidden="true">
                 <circle cx="10" cy="10" r="7.5" />
-                <path d="M7.8 7.6a2.25 2.25 0 1 1 3.5 1.9Q10 10.3 10 11.6M10 14v.1" />
+                <path d="M8.25 8.25a1.8 1.8 0 1 1 2.8 1.5Q10 10.4 10 11.25M10 13.4v.08" />
               </svg>
             }
             onClick={() => setHelp(true)}

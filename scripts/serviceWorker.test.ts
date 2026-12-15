@@ -24,12 +24,13 @@ function build(files: Record<string, string>): string {
 }
 
 describe("listPrecacheFiles", () => {
-  it("lists the shell and its assets but not pdf.js resources, source maps or the worker", () => {
+  it("lists the shell and its assets but not guide videos, pdf.js resources, source maps or the worker", () => {
     const folder = build({
       "index.html": "<html>",
       "sw.js": "worker",
       "manifest.webmanifest": "{}",
       "assets/index-abc.js": "js",
+      "assets/scale-light-abc.mp4": "video",
       "assets/index-abc.js.map": "map",
       "pdfjs/1.0.0/wasm/a.wasm": "wasm",
     });
