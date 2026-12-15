@@ -85,6 +85,52 @@ describe("defaultOtherPage", () => {
 });
 
 describe("plan compare session", () => {
+  it.each([
+    [101, 50, false],
+    [100, 50.5, false],
+    [102, 50, true],
+    [100, 51, true],
+    [50, 100, true],
+  ])("checks both effective axes at %i × %i", async (width, height, warn) => {
+    const { session, getPage, callbacks, image } = setup();
+    getPage.mockResolvedValueOnce({
+      pageNumber: 1,
+      getViewport: () => ({ width, height, rotation: 90 }),
+    });
+    session.setPalette(palette);
+    session.setCurrentPage(currentPage(1));
+    await session.open(pdfFile());
+    await flush();
+    callbacks().onResult(image());
+    expect(Boolean(session.getState().mismatch)).toBe(warn);
+    session.selectPage(2);
+    expect(session.getState().mismatch).toBeNull();
+    await flush();
+    callbacks().onResult(image());
+    expect(session.getState().mismatch).toBeNull();
+  });
+
+  it("fits the other raster proportionally and resets on page changes", async () => {
+    const { session, renderGray, callbacks, image } = setup();
+    session.setPalette(palette);
+    session.setCurrentPage({ ...currentPage(1), bounds: { width: 50, height: 50, rotation: 0 } });
+    await session.open(pdfFile());
+    await flush();
+    callbacks().onResult(image());
+    session.toggleFitWidth();
+    await flush();
+    expect(renderGray).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.anything(),
+      1,
+      expect.anything(),
+    );
+    callbacks().onResult(image());
+    expect(session.getState().fitWidth).toBe(true);
+    session.setCurrentPage(currentPage(2));
+    expect(session.getState()).toMatchObject({ fitWidth: false, mismatch: null });
+  });
+
   it("loads the other PDF, compares the same page and shows the result", async () => {
     const { session, createDiff, diff, getPage, callbacks, image } = setup();
     session.setPalette(palette);

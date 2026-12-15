@@ -66,6 +66,8 @@ export function PlanCompareBar({ session = planCompareSession }: PlanCompareBarP
             ? `Comparing with ${state.fileName}`
             : "Loading…";
   const ready = state.phase === "ready";
+  const dimensions = (page: { width: number; height: number }) =>
+    `${Math.round(page.width)} × ${Math.round(page.height)}`;
   const moved = state.offset.x !== 0 || state.offset.y !== 0;
 
   return (
@@ -85,6 +87,23 @@ export function PlanCompareBar({ session = planCompareSession }: PlanCompareBarP
       )}
       {ready && (
         <>
+          {state.mismatch && (
+            <>
+              <span className={styles.legend} role="status">
+                Different sizes · {dimensions(state.mismatch.base)} vs{" "}
+                {dimensions(state.mismatch.other)} pt
+              </span>
+              <Button
+                className={styles.fixed}
+                variant="secondary"
+                size="compact"
+                disabled={state.align !== "off"}
+                onClick={session.toggleFitWidth}
+              >
+                {state.fitWidth ? "Original size" : "Fit to width"}
+              </Button>
+            </>
+          )}
           <Button
             className={styles.fixed}
             variant="secondary"

@@ -91,6 +91,20 @@ afterEach(() => {
 });
 
 describe("PlanCompareBar", () => {
+  it("announces different sizes and offers a reversible width fit", async () => {
+    getPage.mockResolvedValue({ getViewport: () => ({ width: 20, height: 30, rotation: 0 }) });
+    await showResult();
+    expect(container.querySelectorAll('[role="status"]')[1]?.textContent).toContain(
+      "10 × 10 vs 20 × 30 pt",
+    );
+    act(() => button("Fit to width").click());
+    await flush();
+    act(() => callbacks.onResult({ width: 2, height: 2, rgba: new Uint8ClampedArray(16) }));
+    act(() => button("Original size").click());
+    await flush();
+    expect(session.getState().fitWidth).toBe(false);
+  });
+
   it("shows that the other PDF is loading, then what it is compared with", async () => {
     act(() => startPlanCompare(new File(["%PDF"], "rev-b.pdf", { type: "application/pdf" })));
     expect(status()).toBe("Loading…");
