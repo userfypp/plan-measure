@@ -24,15 +24,18 @@ function makeHandle(
 ): PlatformProjectFileHandle & {
   write: ReturnType<typeof vi.fn>;
   close: ReturnType<typeof vi.fn>;
+  abort: ReturnType<typeof vi.fn>;
 } {
   const write = vi.fn(async () => undefined);
   const close = vi.fn(async () => undefined);
+  const abort = vi.fn(async () => undefined);
   return {
     name,
     write,
     close,
+    abort,
     getFile: vi.fn(async () => file),
-    createWritable: vi.fn(async () => ({ write, close })),
+    createWritable: vi.fn(async () => ({ write, close, abort })),
     queryPermission: vi.fn(async () => permission),
     requestPermission: vi.fn(async () => permission),
   };
@@ -118,6 +121,50 @@ describe("platformFile adapter", () => {
     await expect(
       saveDirectProjectFile(new Blob(["x"]), "locked.planmeasure", denied),
     ).rejects.toThrow("Permission to write");
+    expect(denied.createWritable).not.toHaveBeenCalled();
+  });
+
+  it("aborts instead of closing the writable when writing fails", async () => {
+    const handle = makeHandle("existing.planmeasure");
+    const writeError = new Error("disk full");
+    handle.write.mockRejectedValueOnce(writeError);
+    handle.abort.mockRejectedValueOnce(new Error("abort failed"));
+
+    await expect(
+      saveDirectProjectFile(new Blob(["content"]), "existing.planmeasure", handle),
+    ).rejects.toBe(writeError);
+    expect(handle.write).toHaveBeenCalledOnce();
+    expect(handle.close).not.toHaveBeenCalled();
+    expect(handle.abort).toHaveBeenCalledOnce();
+  });
+
+  it("aborts the writable when closing fails", async () => {
+    const handle = makeHandle("existing.planmeasure");
+    const closeError = new Error("flush failed");
+    handle.close.mockRejectedValueOnce(closeError);
+
+    await expect(
+      saveDirectProjectFile(new Blob(["content"]), "existing.planmeasure", handle),
+    ).rejects.toBe(closeError);
+    expect(handle.abort).toHaveBeenCalledOnce();
+  });
+
+  it("discards pending Tauri writes when aborted", async () => {
+    const invoke = vi.fn(async (cmd: string) => {
+      if (cmd === "pick_save_project_path") {
+        return { path: "/plans/saved.planispan", name: "saved.planispan" };
+      }
+      return undefined;
+    });
+    win.__TAURI_INTERNALS__ = { invoke };
+
+    const saved = await saveDirectProjectFile(new Blob(["updated"]), "site.planispan", null);
+    invoke.mockClear();
+    const writable = await saved!.createWritable();
+    await writable.write(new Blob(["never written"]));
+    await writable.abort?.();
+    await writable.close();
+    expect(invoke.mock.calls.filter(([cmd]) => cmd === "write_allowed_file")).toHaveLength(0);
   });
 
   it.each(["site.PLANMEASURE", "site.PLANISPAN"])(

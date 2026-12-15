@@ -7,6 +7,7 @@ import {
 export interface PlatformFileWritable {
   write(data: Blob): Promise<void>;
   close(): Promise<void>;
+  abort?(): Promise<void>;
 }
 
 export interface PlatformProjectFileHandle {
@@ -104,6 +105,9 @@ function createTauriFileHandle(
           });
           pending = null;
         },
+        async abort() {
+          pending = null;
+        },
       };
     },
   };
@@ -198,8 +202,10 @@ export async function saveDirectProjectFile(
   const writable = await target.createWritable();
   try {
     await writable.write(blob);
-  } finally {
     await writable.close();
+  } catch (error) {
+    await writable.abort?.().catch(() => undefined);
+    throw error;
   }
   return target;
 }
