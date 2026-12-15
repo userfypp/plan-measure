@@ -3259,9 +3259,24 @@ describe("session persistence", () => {
     expect(await loadSavedSession()).toBeNull();
   });
 
-  it("does not adopt a legacy pair when the stored PDF has no original File identity", async () => {
+  it("adopts a legacy pair when the stored PDF is a plain Blob with matching size", async () => {
     const legacy = currentMeasuredSession();
     await writeLegacyActiveSession(legacy, new Blob(["pdf"], { type: "application/pdf" }));
+
+    const recovered = await loadSavedSession();
+
+    expect(recovered?.session).toEqual(legacy);
+    expect(await recovered?.pdfBlob.text()).toBe("pdf");
+    const records = await readPersistenceRecords();
+    expect(records.legacySession).toBeUndefined();
+    expect(records.legacyPdf).toBeUndefined();
+    expect(records.activeSession).toMatchObject({ key: "active-v2" });
+    expect(records.activePdf).toMatchObject({ key: "active-v2" });
+  });
+
+  it("rejects a legacy pair when the stored Blob has a different size than the session", async () => {
+    const legacy = currentMeasuredSession();
+    await writeLegacyActiveSession(legacy, new Blob(["longer-pdf"], { type: "application/pdf" }));
 
     await expect(loadSavedSession()).rejects.toBeInstanceOf(PersistenceLoadError);
     const records = await readPersistenceRecords();
