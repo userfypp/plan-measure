@@ -37,6 +37,8 @@ export interface PlanCompareState {
   offset: Point;
   align: PlanCompareAlign;
   message: string | null;
+  mismatch: { base: LogicalPageBounds; other: LogicalPageBounds } | null;
+  fitWidth: boolean;
   result: PlanCompareResult | null;
 }
 
@@ -56,6 +58,8 @@ const INITIAL_STATE: PlanCompareState = {
   offset: NO_OFFSET,
   align: "off",
   message: null,
+  mismatch: null,
+  fitWidth: false,
   result: null,
 };
 
@@ -140,7 +144,7 @@ export function createPlanCompareSession(dependencies: Partial<PlanCompareDepend
   }
 
   /** Renders both pages and starts the comparison; later changes of alignment reuse the renders. */
-  async function start() {
+  async function start(fitWidth = false) {
     if (!other || !current || !palette) return;
     endDiff();
     const job = new AbortController();
@@ -152,19 +156,38 @@ export function createPlanCompareSession(dependencies: Partial<PlanCompareDepend
     const otherPage = state.otherPage;
     // A half-finished alignment belongs to the pages it started on; the offset is kept.
     alignReference = null;
-    set({ phase: "loading", message: null, result: null, align: "off" });
+    set({ phase: "loading", message: null, result: null, align: "off", mismatch: null, fitWidth });
     try {
-      scale = chooseRasterScale(DETAIL_FEATURE_SIZE, bounds.width, bounds.height);
+      const otherPdfPage = await document.getPage(otherPage);
+      if (job.signal.aborted) return;
+      const otherBounds = logicalPageBoundsFromViewport(otherPdfPage.getViewport({ scale: 1 }));
+      const differs =
+        Math.abs(bounds.width - otherBounds.width) > bounds.width * 0.01 ||
+        Math.abs(bounds.height - otherBounds.height) > bounds.height * 0.01;
+      const mismatch = differs ? { base: bounds, other: otherBounds } : null;
+      const factor = fitWidth ? bounds.width / otherBounds.width : 1;
+      // Both rasters must fit the pixel budget at the same effective resolution.
+      scale = Math.min(
+        chooseRasterScale(DETAIL_FEATURE_SIZE, bounds.width, bounds.height),
+        chooseRasterScale(
+          DETAIL_FEATURE_SIZE,
+          otherBounds.width * factor,
+          otherBounds.height * factor,
+        ),
+      );
       const now: GrayImage = await renderGray(pdfPage, bounds, scale, job.signal);
       if (job.signal.aborted) return;
-      const otherPdfPage = await document.getPage(otherPage);
-      const otherBounds = logicalPageBoundsFromViewport(otherPdfPage.getViewport({ scale: 1 }));
-      const before: GrayImage = await renderGray(otherPdfPage, otherBounds, scale, job.signal);
+      const before: GrayImage = await renderGray(
+        otherPdfPage,
+        otherBounds,
+        scale * factor,
+        job.signal,
+      );
       if (job.signal.aborted) return;
       diff = createDiff(now, before, {
         onResult: (image) => {
           if (job.signal.aborted) return;
-          set({ phase: "ready", message: null, result: { ...image, pageNumber, scale } });
+          set({ phase: "ready", message: null, mismatch, result: { ...image, pageNumber, scale } });
         },
         onError: (message) => {
           if (!job.signal.aborted) fail(message);
@@ -285,6 +308,11 @@ export function createPlanCompareSession(dependencies: Partial<PlanCompareDepend
       if (otherPage < 1 || otherPage > state.pageCount) return;
       set({ otherPage });
       void start();
+    },
+    toggleFitWidth() {
+      if (!state.mismatch || state.phase !== "ready") return;
+      set({ offset: NO_OFFSET });
+      void start(!state.fitWidth);
     },
     /** Asks for the two clicks that move the other version onto this one. */
     beginAlign() {
