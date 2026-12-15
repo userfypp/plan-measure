@@ -228,18 +228,28 @@ const copiedPdfBlobs = new WeakSet<Blob>();
 
 export async function copyPdfBlob(blob: Blob): Promise<Blob> {
   if (copiedPdfBlobs.has(blob)) return blob;
-  const bytes =
-    typeof blob.arrayBuffer === "function"
-      ? await blob.arrayBuffer()
-      : await new Promise<ArrayBuffer>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as ArrayBuffer);
-          reader.onerror = () => reject(reader.error);
-          reader.readAsArrayBuffer(blob);
-        });
-  const copy = new Blob([bytes], { type: blob.type });
+  // Detach from the original file before a linked backup can be overwritten.
+  // Limit temporary buffers even when the PDF is hundreds of MiB.
+  const chunkSize = 8 * 1024 * 1024;
+  const chunks: Blob[] = [];
+  for (let offset = 0; offset < blob.size; offset += chunkSize) {
+    const part = blob.size <= chunkSize ? blob : blob.slice(offset, offset + chunkSize);
+    chunks.push(new Blob([await readBytes(part)]));
+  }
+  const copy = new Blob(chunks, { type: blob.type });
   copiedPdfBlobs.add(copy);
   return copy;
+}
+
+function readBytes(blob: Blob): Promise<ArrayBuffer> {
+  return typeof blob.arrayBuffer === "function"
+    ? blob.arrayBuffer()
+    : new Promise<ArrayBuffer>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as ArrayBuffer);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsArrayBuffer(blob);
+      });
 }
 
 function canAdoptLegacyPair(sessionRecord: SessionRecord, pdfRecord: PdfRecord): boolean {
