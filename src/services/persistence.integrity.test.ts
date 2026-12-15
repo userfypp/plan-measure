@@ -92,18 +92,38 @@ function editStore(store: "sessions" | "pdfs", edit: (records: IDBObjectStore) =
 const storedRecord = (records: StoredRecord[], key: string) =>
   records.find((record) => record.key === key);
 
-const editActive = (store: "sessions" | "pdfs", edit: (record: StoredRecord) => StoredRecord) =>
-  editStore(store, (records) => {
-    const request = records.get("active-v2");
-    request.onsuccess = () => records.put(edit(request.result as StoredRecord));
-  });
 const tearActivePair = (store: "sessions" | "pdfs") =>
-  editActive(store, (record) => ({ ...record, revision: "torn" }));
-const storeActivePdf = (blob: Blob) => editActive("pdfs", (record) => ({ ...record, blob }));
+  store === "sessions"
+    ? editStore("sessions", (sessions) => sessions.delete("active-v2"))
+    : editStore("pdfs", (pdfs) => pdfs.delete("project:second"));
+const storeActivePdf = (blob: Blob) =>
+  editStore("pdfs", (pdfs) => {
+    pdfs.put({ key: "project:second", blob });
+  });
+const storeLegacyActivePdf = (blob: Blob, revision: string) =>
+  editStore("pdfs", (pdfs) => {
+    pdfs.put({ key: "active-v2", blob, revision });
+  });
 const storeState = (activeRevision: string) =>
   editStore("sessions", (sessions) =>
     sessions.put({ key: "persistence-v2", activeRevision, activeProjectId: "second" }),
   );
+/** Recreates the old layout where only active-v2 kept the PDF of the current project. */
+async function keepOnlyLegacyActivePdf(revision: string, blob: Blob) {
+  await editStore("sessions", (sessions) => {
+    const request = sessions.get("active-v2");
+    request.onsuccess = () => {
+      const record = request.result as StoredRecord;
+      delete record.pdfKey;
+      sessions.put(record);
+    };
+  });
+  await editStore("sessions", (sessions) =>
+    sessions.put({ key: "persistence-v2", activeRevision: revision, activeProjectId: "second" }),
+  );
+  await editStore("pdfs", (pdfs) => pdfs.delete("project:second"));
+  await storeLegacyActivePdf(blob, revision);
+}
 
 /** What an old build leaves behind when it stored a pair this one cannot prove belongs together. */
 async function leaveLegacyPair(blob: Blob) {
@@ -168,7 +188,7 @@ describe("a write that fails for lack of space", () => {
   const operations: Operation[] = [
     {
       label: "replacing the session",
-      writes: 5,
+      writes: 4,
       run: ({ revision }) =>
         replaceSavedSession(sessionNamed("third.pdf"), pdfBlob(3), revision, "new"),
       active: () => sessionNamed("third.pdf"),
@@ -176,7 +196,7 @@ describe("a write that fails for lack of space", () => {
     },
     {
       label: "replacing the session and saving the outgoing one",
-      writes: 6,
+      writes: 5,
       run: (seeded) =>
         replaceSavedSession(
           sessionNamed("third.pdf"),
@@ -190,7 +210,7 @@ describe("a write that fails for lack of space", () => {
     },
     {
       label: "activating a project and saving the outgoing one",
-      writes: 4,
+      writes: 3,
       run: (seeded) => activateSavedProject("first", seeded.revision, outgoing(seeded)),
       active: () => sessionNamed("first.pdf"),
       second: outgoing,
@@ -204,7 +224,7 @@ describe("a write that fails for lack of space", () => {
     },
     {
       label: "saving the session metadata",
-      writes: 4,
+      writes: 3,
       run: (seeded) => saveSessionMetadata(edited(seeded), seeded.revision),
       active: edited,
       second: edited,
@@ -254,33 +274,44 @@ describe("stored PDF bytes", () => {
   const pdfOf = (records: Awaited<ReturnType<typeof storedRecords>>, key: string) =>
     storedRecord(records.pdfs, key)?.bytes;
 
-  it("stores the replaced PDF byte for byte as both the active and the project copy", async () => {
+  it("stores the replaced PDF byte for byte in one project copy", async () => {
     await replaceSavedSession(sessionNamed("plan.pdf"), pdfBlob(1), null, "project");
 
     const records = await storedRecords();
-    expect(pdfOf(records, "active-v2")).toStrictEqual(pdfBytes(1));
+    expect(pdfOf(records, "active-v2")).toBeUndefined();
     expect(pdfOf(records, "project:project")).toStrictEqual(pdfBytes(1));
+    expect(records.pdfs.map(({ key }) => key)).toStrictEqual(["project:project"]);
   });
 
-  it("copies the selected project's bytes when it becomes active", async () => {
+  it("keeps the selected project's single PDF copy when it becomes active", async () => {
     const { revision, original } = await seed();
 
     const activated = await activateSavedProject("first", revision, original);
 
     const records = await storedRecords();
     expect(await bytesOf(activated.pdfBlob)).toStrictEqual(pdfBytes(1));
-    expect(pdfOf(records, "active-v2")).toStrictEqual(pdfBytes(1));
+    expect(pdfOf(records, "active-v2")).toBeUndefined();
     expect(pdfOf(records, "project:first")).toStrictEqual(pdfBytes(1));
     expect(pdfOf(records, "project:second")).toStrictEqual(pdfBytes(2));
   });
 
-  it("keeps the bytes when only the metadata is saved", async () => {
+  it("keeps the bytes and writes only sessions when the metadata is saved", async () => {
     const { revision, original } = await seed();
+    const originalPut = IDBObjectStore.prototype.put;
+    const writtenStores: string[] = [];
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
+      this: IDBObjectStore,
+      value: unknown,
+    ) {
+      writtenStores.push(this.name);
+      return originalPut.call(this, value as never);
+    });
 
     await saveSessionMetadata(relabeled(original, "edited"), revision);
 
+    expect(writtenStores).not.toContain("pdfs");
     const records = await storedRecords();
-    expect(pdfOf(records, "active-v2")).toStrictEqual(pdfBytes(2));
+    expect(pdfOf(records, "active-v2")).toBeUndefined();
     expect(pdfOf(records, "project:second")).toStrictEqual(pdfBytes(2));
     expect(await bytesOf((await loadSavedSession())!.pdfBlob)).toStrictEqual(pdfBytes(2));
   });
@@ -298,14 +329,24 @@ describe("stored PDF bytes", () => {
   it.each<[string, (seeded: Seeded) => Promise<unknown>]>([
     ["closing it", (s) => closeActiveSession(s.revision, s.original)],
     ["leaving it for another", (s) => activateSavedProject("first", s.revision, s.original)],
-  ])("gives a project that lost its PDF the active bytes on %s", async (_label, run) => {
-    const seeded = await seed();
-    await editStore("pdfs", (pdfs) => pdfs.delete("project:second"));
+    [
+      "replacing it",
+      (s) => replaceSavedSession(sessionNamed("third.pdf"), pdfBlob(3), s.revision, "third"),
+    ],
+  ])(
+    "keeps the legacy active bytes when %s a project whose own copy is lost",
+    async (_label, run) => {
+      const seeded = await seed();
+      await storeLegacyActivePdf(pdfBlob(2), seeded.revision);
+      await editStore("pdfs", (pdfs) => pdfs.delete("project:second"));
 
-    await run(seeded);
+      await run(seeded);
 
-    expect(pdfOf(await storedRecords(), "project:second")).toStrictEqual(pdfBytes(2));
-  });
+      const records = await storedRecords();
+      expect(pdfOf(records, "active-v2")).toBeUndefined();
+      expect(pdfOf(records, "project:second")).toStrictEqual(pdfBytes(2));
+    },
+  );
 });
 
 describe("loading, activating and discarding what cannot be used", () => {
@@ -451,7 +492,7 @@ describe("loading, activating and discarding what cannot be used", () => {
       "mismatched",
       () =>
         editStore("pdfs", (pdfs) => {
-          const request = pdfs.get("active-v2");
+          const request = pdfs.get("project:second");
           request.onsuccess = () =>
             pdfs.put({
               ...request.result,
@@ -501,20 +542,33 @@ describe("loading, activating and discarding what cannot be used", () => {
     },
   );
 
-  it.each(["sessions", "pdfs"] as const)(
-    "refuses to save over an active pair torn in %s",
-    async (store) => {
-      const { revision, original } = await seed();
-      await tearActivePair(store);
-      const before = await storedRecords();
+  it("refuses to save over a torn active session", async () => {
+    const { revision, original } = await seed();
+    await tearActivePair("sessions");
+    const before = await storedRecords();
 
-      await expect(saveSessionMetadata(relabeled(original, "edited"), revision)).rejects.toThrow(
-        "Cannot save session metadata without its PDF.",
-      );
+    await expect(saveSessionMetadata(relabeled(original, "edited"), revision)).rejects.toThrow(
+      "Cannot save session metadata without its active session.",
+    );
 
-      expect(await storedRecords()).toStrictEqual(before);
-    },
-  );
+    expect(await storedRecords()).toStrictEqual(before);
+  });
+
+  it("saves metadata without recreating a missing PDF", async () => {
+    const { revision, original } = await seed();
+    await tearActivePair("pdfs");
+    const before = await storedRecords();
+
+    const nextRevision = await saveSessionMetadata(relabeled(original, "edited"), revision);
+
+    expect(nextRevision).not.toBe(revision);
+    const after = await storedRecords();
+    expect(after.pdfs).toStrictEqual(before.pdfs);
+    await expect(loadSavedSession()).rejects.toMatchObject({
+      message: "The saved session is incomplete.",
+      revision: nextRevision,
+    });
+  });
 });
 
 describe("what a change of session clears", () => {
@@ -632,25 +686,30 @@ describe("two writers holding the same revision", () => {
     const state = storedRecord(sessions, "persistence-v2") as unknown as {
       activeRevision: string | null;
       activeProjectId: string | null;
+      activePdfKey?: string | null;
     };
     const active = storedRecord(sessions, "active-v2");
-    const activePdf = storedRecord(pdfs, "active-v2");
+    expect(storedRecord(pdfs, "active-v2")).toBeUndefined();
     if (expected === null) {
-      expect(state).toMatchObject({ activeRevision: null, activeProjectId: null });
+      expect(state).toMatchObject({
+        activeRevision: null,
+        activeProjectId: null,
+        activePdfKey: null,
+      });
       expect(active).toBeUndefined();
-      expect(activePdf).toBeUndefined();
       return;
     }
     expect(deserializeSession(active?.serialized as string)).toStrictEqual(expected);
     expect(active?.revision).toBe(state.activeRevision);
-    expect(activePdf?.revision).toBe(state.activeRevision);
     const projectKey = `project:${state.activeProjectId}`;
+    expect(active?.pdfKey).toBe(projectKey);
+    expect(state.activePdfKey).toBe(projectKey);
     expect(storedRecord(sessions, projectKey)?.serialized).toBe(active?.serialized);
-    expect(storedRecord(pdfs, projectKey)?.bytes).toStrictEqual(activePdf?.bytes);
+    expect(storedRecord(pdfs, projectKey)?.bytes).toBeDefined();
   });
 });
 
-describe("leaving a project whose own copy of the PDF is lost", () => {
+describe("leaving a project whose only copy of the PDF is lost", () => {
   it.each<[string, (revision: string) => Promise<unknown>]>([
     ["closing it", (revision) => closeActiveSession(revision)],
     ["switching to another project", (revision) => activateSavedProject("first", revision)],
@@ -658,22 +717,26 @@ describe("leaving a project whose own copy of the PDF is lost", () => {
       "replacing it with a new project",
       (revision) => replaceSavedSession(sessionNamed("third.pdf"), pdfBlob(3), revision, "third"),
     ],
-  ])("keeps the active copy when %s", async (_name, leave) => {
-    const { revision, original } = await seed();
+  ])("keeps it unavailable when %s", async (_name, leave) => {
+    const { revision } = await seed();
     await editStore("pdfs", (pdfs) => pdfs.delete("project:second"));
 
     await leave(revision);
 
-    const project = await loadSavedProject("second");
-    expect(project.session).toStrictEqual(original);
-    expect(await bytesOf(project.pdfBlob)).toStrictEqual(pdfBytes(2));
+    await expect(loadSavedProject("second")).rejects.toThrow(
+      "The selected project is no longer available.",
+    );
+    expect((await listSavedProjects()).find(({ id }) => id === "second")).toMatchObject({
+      pdfAvailable: false,
+    });
+    expect(storedRecord((await storedRecords()).pdfs, "project:second")).toBeUndefined();
   });
 });
 
-describe("loading and activating with only the active PDF copy", () => {
-  it("loads the current project using the active PDF when its project copy is missing", async () => {
-    const { original } = await seed();
-    await editStore("pdfs", (pdfs) => pdfs.delete("project:second"));
+describe("loading and activating with only a legacy active PDF copy", () => {
+  it("loads the current project using the legacy active PDF when its project copy is missing", async () => {
+    const { revision, original } = await seed();
+    await keepOnlyLegacyActivePdf(revision, pdfBlob(2));
 
     const loaded = await loadSavedProject("second");
 
@@ -681,35 +744,46 @@ describe("loading and activating with only the active PDF copy", () => {
     expect(await bytesOf(loaded.pdfBlob)).toStrictEqual(pdfBytes(2));
   });
 
-  it("activates the current project using the active PDF when its project copy is missing", async () => {
+  it("activates the current project using the legacy active PDF when its project copy is missing", async () => {
     const { revision, original } = await seed();
-    await editStore("pdfs", (pdfs) => pdfs.delete("project:second"));
+    await keepOnlyLegacyActivePdf(revision, pdfBlob(2));
 
     const activated = await activateSavedProject("second", revision, original);
 
     expect(activated.session).toStrictEqual(original);
     expect(await bytesOf(activated.pdfBlob)).toStrictEqual(pdfBytes(2));
+    const records = await storedRecords();
+    expect(storedRecord(records.pdfs, "active-v2")).toBeUndefined();
+    expect(storedRecord(records.pdfs, "project:second")?.bytes).toStrictEqual(pdfBytes(2));
   });
 
-  it("repairs a missing project PDF from the matching active pair", async () => {
-    await seed();
-    await editStore("pdfs", (pdfs) => pdfs.delete("project:second"));
+  it("repairs a missing project PDF from the matching legacy active pair", async () => {
+    const { revision } = await seed();
+    await keepOnlyLegacyActivePdf(revision, pdfBlob(2));
 
     await listSavedProjects();
 
-    const { pdfs } = await storedRecords();
-    expect(storedRecord(pdfs, "project:second")?.bytes).toStrictEqual(pdfBytes(2));
+    const records = await storedRecords();
+    expect(storedRecord(records.pdfs, "project:second")?.bytes).toStrictEqual(pdfBytes(2));
+    expect(storedRecord(records.pdfs, "active-v2")).toBeUndefined();
+    expect(storedRecord(records.sessions, "active-v2")?.pdfKey).toBe("project:second");
+    expect(storedRecord(records.sessions, "persistence-v2")).toMatchObject({
+      activePdfKey: "project:second",
+    });
   });
 
-  it("does not repair a missing project PDF from a mismatched active PDF", async () => {
-    await seed();
-    await editStore("pdfs", (pdfs) => pdfs.delete("project:second"));
-    await storeActivePdf(new File([pdfBytes(9)], "other.pdf", { lastModified: 1 }));
+  it("does not repair a missing project PDF from a mismatched legacy active PDF", async () => {
+    const { revision } = await seed();
+    await keepOnlyLegacyActivePdf(
+      revision,
+      new File([pdfBytes(9)], "other.pdf", { lastModified: 1 }),
+    );
 
     await listSavedProjects();
 
-    const { pdfs } = await storedRecords();
-    expect(storedRecord(pdfs, "project:second")).toBeUndefined();
+    const records = await storedRecords();
+    expect(storedRecord(records.pdfs, "project:second")).toBeUndefined();
+    expect(storedRecord(records.pdfs, "active-v2")?.bytes).toStrictEqual(pdfBytes(9));
   });
 });
 
@@ -739,7 +813,6 @@ describe("unexpected stored state", () => {
   it("rebuilds an active project whose record is missing from the active pair", async () => {
     const { revision, original } = await seed();
     await editStore("sessions", (sessions) => sessions.delete("project:second"));
-    await editStore("pdfs", (pdfs) => pdfs.delete("project:second"));
 
     const loaded = await loadSavedSession();
 
@@ -752,6 +825,37 @@ describe("unexpected stored state", () => {
     expect((await listSavedProjects()).map(({ id }) => id)).toStrictEqual(["second", "first"]);
   });
 
+  it("restores a missing project PDF from the legacy active copy while migrating", async () => {
+    const { revision, original } = await seed();
+    await editStore("sessions", (sessions) => {
+      const request = sessions.get("active-v2");
+      request.onsuccess = () => {
+        const record = request.result as StoredRecord;
+        delete record.pdfKey;
+        sessions.put(record);
+      };
+    });
+    await editStore("sessions", (sessions) => sessions.delete("project:second"));
+    await editStore("pdfs", (pdfs) => pdfs.delete("project:second"));
+    await storeLegacyActivePdf(pdfBlob(2), revision);
+    await editStore("sessions", (sessions) =>
+      sessions.put({ key: "persistence-v2", activeRevision: revision, activeProjectId: "second" }),
+    );
+
+    const loaded = await loadSavedSession();
+
+    expect(loaded?.projectId).toBe("second");
+    expect(loaded?.revision).toBe(revision);
+    expect(loaded?.session).toStrictEqual(original);
+    const records = await storedRecords();
+    expect(storedRecord(records.pdfs, "active-v2")).toBeUndefined();
+    expect(storedRecord(records.pdfs, "project:second")?.bytes).toStrictEqual(pdfBytes(2));
+    const state = storedRecord(records.sessions, "persistence-v2") as unknown as {
+      activePdfKey?: string | null;
+    };
+    expect(state.activePdfKey).toBe("project:second");
+  });
+
   it("does not rebuild a project from a PDF that does not match its session", async () => {
     await seed();
     await editStore("sessions", (sessions) => sessions.delete("project:second"));
@@ -762,7 +866,7 @@ describe("unexpected stored state", () => {
 
     const { sessions, pdfs } = await storedRecords();
     expect(storedRecord(sessions, "project:second")).toBeUndefined();
-    expect(storedRecord(pdfs, "project:second")).toBeUndefined();
+    expect(storedRecord(pdfs, "project:second")?.bytes).toStrictEqual(pdfBytes(9));
   });
 
   it("rolls that repair back when the writer turns out to be stale", async () => {
@@ -799,12 +903,23 @@ describe("unexpected stored state", () => {
     expect(await storedRecords()).toStrictEqual(before);
   });
 
-  it("counts the active copy as the PDF of the current project", async () => {
-    await seed();
+  it("counts a legacy active copy as the PDF of the current project", async () => {
+    const { revision } = await seed();
+    await storeLegacyActivePdf(pdfBlob(2), revision);
     await editStore("pdfs", (pdfs) => pdfs.delete("project:second"));
 
     expect(await pdfAvailability()).toStrictEqual([
       ["second", true],
+      ["first", true],
+    ]);
+  });
+
+  it("flags the current project when its only PDF copy is lost", async () => {
+    await seed();
+    await editStore("pdfs", (pdfs) => pdfs.delete("project:second"));
+
+    expect(await pdfAvailability()).toStrictEqual([
+      ["second", false],
       ["first", true],
     ]);
   });
@@ -862,9 +977,9 @@ describe("unexpected stored state", () => {
     "reports an incomplete session when the %s is missing, ready to discard",
     async (missing) => {
       const { revision } = await seed();
-      await editStore(missing === "active PDF" ? "pdfs" : "sessions", (store) =>
-        store.delete("active-v2"),
-      );
+      await editStore(missing === "active PDF" ? "pdfs" : "sessions", (store) => {
+        store.delete(missing === "active PDF" ? "project:second" : "active-v2");
+      });
       await editStore("sessions", (sessions) =>
         sessions.put({
           key: "persistence-v2",

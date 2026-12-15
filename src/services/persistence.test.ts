@@ -668,16 +668,17 @@ async function readPersistenceRecords() {
   const done = completeTransaction(transaction);
   const sessions = transaction.objectStore("sessions");
   const pdfs = transaction.objectStore("pdfs");
-  const [legacySession, activeSession, state, legacyPdf, activePdf] = await Promise.all([
+  const [legacySession, activeSession, state, legacyPdf, activePdf, pdfKeys] = await Promise.all([
     requestResult(sessions.get("active")),
     requestResult(sessions.get("active-v2")),
     requestResult(sessions.get("persistence-v2")),
     requestResult(pdfs.get("active")),
     requestResult(pdfs.get("active-v2")),
+    requestResult(pdfs.getAllKeys()),
   ]);
   await done;
   database.close();
-  return { legacySession, activeSession, state, legacyPdf, activePdf };
+  return { legacySession, activeSession, state, legacyPdf, activePdf, pdfKeys };
 }
 
 async function writeRawActiveSession(
@@ -736,9 +737,23 @@ async function writeActivePdfRevision(pdfBlob: Blob, revision: string): Promise<
 
 async function deleteProtectedPdf(): Promise<void> {
   const database = await openPersistenceDatabase();
-  const transaction = database.transaction("pdfs", "readwrite");
-  transaction.objectStore("pdfs").delete("active-v2");
-  await completeTransaction(transaction);
+  const transaction = database.transaction(["sessions", "pdfs"], "readwrite");
+  const done = completeTransaction(transaction);
+  const sessions = transaction.objectStore("sessions");
+  const pdfs = transaction.objectStore("pdfs");
+  const [active, state] = (await Promise.all([
+    requestResult(sessions.get("active-v2")),
+    requestResult(sessions.get("persistence-v2")),
+  ])) as [
+    { pdfKey?: string } | undefined,
+    { activePdfKey?: string | null; activeProjectId?: string | null } | undefined,
+  ];
+  const key =
+    active?.pdfKey ??
+    state?.activePdfKey ??
+    (state?.activeProjectId ? `project:${state.activeProjectId}` : "active-v2");
+  pdfs.delete(key);
+  await done;
   database.close();
 }
 
@@ -3064,13 +3079,23 @@ describe("session persistence", () => {
     expect(restored?.session.settings.showMeasurements).toBe(false);
   });
 
-  it("does not save orphaned metadata without its PDF record", async () => {
+  it("saves metadata in sessions only without recreating a missing PDF", async () => {
     const session = createEmptySession({ name: "plan.pdf", size: 3, lastModified: 1 }, 1);
     const revision = await replaceSavedSession(session, new Blob(["pdf"]), null);
     await deleteProtectedPdf();
+    const before = await readPersistenceRecords();
+    const edited = { ...session, settings: { ...session.settings, showLabels: false } };
 
-    await expect(saveSessionMetadata(session, revision)).rejects.toThrow("without its PDF");
-    await expect(loadSavedSession()).rejects.toThrow("incomplete");
+    const nextRevision = await saveSessionMetadata(edited, revision);
+
+    expect(nextRevision).not.toBe(revision);
+    expect((await readPersistenceRecords()).pdfKeys).toEqual(before.pdfKeys);
+    await expect(loadSavedSession()).rejects.toMatchObject({
+      message: "The saved session is incomplete.",
+      revision: nextRevision,
+    });
+    await discardSavedSession(nextRevision);
+    expect(await loadSavedSession()).toBeNull();
   });
 
   it("discards both records", async () => {
@@ -3271,7 +3296,15 @@ describe("session persistence", () => {
     expect(records.legacySession).toBeUndefined();
     expect(records.legacyPdf).toBeUndefined();
     expect(records.activeSession).toMatchObject({ key: "active-v2" });
-    expect(records.activePdf).toMatchObject({ key: "active-v2" });
+    expect(records.activePdf).toBeUndefined();
+    const projectPdfKey = (records.activeSession as { pdfKey?: string } | undefined)?.pdfKey;
+    expect(projectPdfKey).toMatch(/^project:/);
+    expect(records.pdfKeys).toStrictEqual([projectPdfKey]);
+    expect(records.state).toMatchObject({
+      key: "persistence-v2",
+      activeRevision: recovered?.revision,
+      activePdfKey: projectPdfKey,
+    });
   });
 
   it("rejects a legacy pair when the stored Blob has a different size than the session", async () => {
@@ -3333,8 +3366,11 @@ describe("session persistence", () => {
     const records = await readPersistenceRecords();
     expect(records.state).toMatchObject({ key: "persistence-v2", activeRevision: revision });
     expect(records.state?.activeProjectId).toEqual(expect.any(String));
-    expect(records.activeSession).toMatchObject({ revision });
-    expect(records.activePdf).toMatchObject({ revision });
+    const projectPdfKey = `project:${records.state?.activeProjectId}`;
+    expect(records.state).toMatchObject({ activePdfKey: projectPdfKey });
+    expect(records.activeSession).toMatchObject({ revision, pdfKey: projectPdfKey });
+    expect(records.activePdf).toBeUndefined();
+    expect(records.pdfKeys).toStrictEqual([projectPdfKey]);
   });
 
   it("recovers an intact active-v2 pair from a malformed persistence manifest", async () => {
@@ -3610,7 +3646,7 @@ describe("prepared autosave snapshots", () => {
     }
   });
 
-  it("writes captured bytes to both the active session and saved project", async () => {
+  it("writes captured session bytes to the active session and saved project", async () => {
     const session = currentMeasuredSession();
     const pdf = new Blob(["pdf"]);
     const projectId = crypto.randomUUID();
@@ -3686,7 +3722,7 @@ describe("prepared autosave snapshots", () => {
     expect((await loadSavedProject(projectId))?.session).toEqual(winner);
   });
 
-  it("does not write partial prepared metadata when its PDF record is missing", async () => {
+  it("writes prepared metadata in sessions only when its PDF record is missing", async () => {
     const session = currentMeasuredSession();
     const pdf = new Blob(["pdf"]);
     const revision = await replaceSavedSession(session, pdf, null);
@@ -3694,10 +3730,18 @@ describe("prepared autosave snapshots", () => {
     const prepared = prepareSessionSnapshot(edited);
     await deleteProtectedPdf();
     const before = await readPersistenceRecords();
-    await expect(saveSessionMetadata(edited, revision, pdf, prepared)).rejects.toThrow(
-      "without its PDF",
-    );
-    expect(await readPersistenceRecords()).toEqual(before);
+
+    const nextRevision = await saveSessionMetadata(edited, revision, pdf, prepared);
+
+    const after = await readPersistenceRecords();
+    expect(nextRevision).not.toBe(revision);
+    expect(after.pdfKeys).toEqual(before.pdfKeys);
+    expect(after.activeSession).toMatchObject({
+      revision: nextRevision,
+      pdfKey: expect.any(String),
+    });
+    expect(after.activeSession?.serialized).toBe(prepared.serialized);
+    expect(after.state).toMatchObject({ activeRevision: nextRevision });
   });
 
   it.each(["queued", "page-exit"])(
