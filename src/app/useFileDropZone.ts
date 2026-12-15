@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import { isProjectFileName } from "../services/projectFileExtensions";
+import { isBlockingOverlayOpen } from "../utils/shortcuts/dispatcher";
 
-export function useFileDropZone(chooseFile: (file: File) => Promise<void> | void) {
+type OpenFile = (file: File) => Promise<void> | void;
+
+export function useFileDropZone(chooseFile: OpenFile, importProject: OpenFile) {
   const dragDepthRef = useRef(0);
   const [dragActive, setDragActive] = useState(false);
 
@@ -24,6 +28,7 @@ export function useFileDropZone(chooseFile: (file: File) => Promise<void> | void
 
   function handleDragEnter(event: DragEvent<HTMLElement>) {
     event.preventDefault();
+    if (isBlockingOverlayOpen()) return;
     dragDepthRef.current += 1;
     setDragActive(true);
   }
@@ -42,7 +47,9 @@ export function useFileDropZone(chooseFile: (file: File) => Promise<void> | void
     event.preventDefault();
     clearDragState();
     const file = event.dataTransfer.files[0];
-    if (file) void chooseFile(file);
+    if (!file || isBlockingOverlayOpen()) return;
+    if (isProjectFileName(file.name)) void importProject(file);
+    else void chooseFile(file);
   }
 
   return { dragActive, handleDragEnter, handleDragOver, handleDragLeave, handleDrop };

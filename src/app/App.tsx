@@ -777,7 +777,7 @@ function PlanispanApp() {
   }, [clearMeasurementClipboard]);
 
   const { dragActive, handleDragEnter, handleDragOver, handleDragLeave, handleDrop } =
-    useFileDropZone(chooseFile);
+    useFileDropZone(chooseFile, importProject);
 
   const currentPage = session?.pages[session.currentPage];
   const calibrationCandidatePage = calibrationCandidate
@@ -1686,7 +1686,6 @@ function PlanispanApp() {
           <WorkspaceShell
             keyboardAuthoringEnabled={keyboardAuthoringEnabled}
             isEmpty
-            dropOverlay="Drop PDF to open it"
             dragActive={dragActive}
             onDragEnter={handleDragEnter}
             onDragOver={handleDragOver}
