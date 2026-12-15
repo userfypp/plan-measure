@@ -38,8 +38,15 @@ export function PlanCompareBar({ session = planCompareSession }: PlanCompareBarP
   }, []);
 
   useEffect(() => {
-    if (file) void session.open(file);
-    return () => session.close();
+    let active = true;
+    if (file)
+      void session.open(file).then(() => {
+        if (active && session.getState().phase === "idle") stopPlanCompare();
+      });
+    return () => {
+      active = false;
+      session.close();
+    };
   }, [file, session]);
 
   useEffect(() => {

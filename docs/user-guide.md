@@ -110,6 +110,8 @@ The `count` column appears when Count markers are present; each count exports it
 
 Spreadsheet exports reject unsupported text or values exceeding format limits. CSV, XLSX and ODS write numbers with 15 significant digits, the precision spreadsheet applications keep, whatever the displayed decimal places; JSON keeps every digit.
 
+For password-protected plans, enter the password when opening the PDF, comparing revisions or reopening a saved project or backup. You can retry or cancel. Planispan keeps the original encrypted PDF and never saves the password. Measurement and spreadsheet exports remain available.
+
 Encrypted PDFs cannot be exported as annotated PDFs, even if they open without a password. Save an unencrypted copy in a PDF editor and open that copy to export annotations.
 
 ## Keyboard controls
