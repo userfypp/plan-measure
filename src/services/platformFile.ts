@@ -29,7 +29,11 @@ interface TauriInternals {
 interface TauriPickedFile {
   path: string;
   name: string;
+  mtime?: number | null;
 }
+
+const TAURI_STREAM_THRESHOLD_BYTES = 32 * 1024 * 1024;
+const TAURI_WRITE_CHUNK_BYTES = 8 * 1024 * 1024;
 
 interface FilePickerWindow extends Window {
   showOpenFilePicker?: (options?: {
@@ -89,20 +93,43 @@ function createTauriFileHandle(
             ? payload
             : new Uint8Array(payload);
       const type = /\.pdf$/i.test(picked.name) ? "application/pdf" : "application/octet-stream";
-      return new File([bytes as BlobPart], picked.name, { type });
+      return new File([bytes as BlobPart], picked.name, {
+        type,
+        lastModified: picked.mtime ?? Date.now(),
+      });
     },
     async createWritable() {
       let pending: Blob | null = null;
+      const headers = { "x-file-path": encodeURIComponent(picked.path) };
+      const writeChunked = async (blob: Blob) => {
+        await internals.invoke<void>("begin_write_allowed_file", {}, { headers });
+        try {
+          for (let offset = 0; offset < blob.size; offset += TAURI_WRITE_CHUNK_BYTES) {
+            const chunk = blob.slice(offset, offset + TAURI_WRITE_CHUNK_BYTES);
+            const bytes = new Uint8Array(await chunk.arrayBuffer());
+            await internals.invoke<void>("write_allowed_file_chunk", bytes, { headers });
+          }
+          await internals.invoke<void>("finish_write_allowed_file", {}, { headers });
+        } catch (error) {
+          await internals
+            .invoke<void>("abort_write_allowed_file", {}, { headers })
+            .catch(() => undefined);
+          throw error;
+        }
+      };
       return {
         async write(data: Blob) {
           pending = data;
         },
         async close() {
           if (!pending) return;
-          const bytes = new Uint8Array(await pending.arrayBuffer());
-          await internals.invoke<void>("write_allowed_file", bytes, {
-            headers: { "x-file-path": encodeURIComponent(picked.path) },
-          });
+          const blob = pending;
+          if (blob.size > TAURI_STREAM_THRESHOLD_BYTES) {
+            await writeChunked(blob);
+          } else {
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            await internals.invoke<void>("write_allowed_file", bytes, { headers });
+          }
           pending = null;
         },
         async abort() {
@@ -214,16 +241,19 @@ export async function saveDirectProjectFile(
 export function installLaunchQueueConsumer(
   onProjectFile: (file: File, handle: PlatformProjectFileHandle) => void,
   onPdfFile: (file: File) => void,
-): boolean {
+): () => void {
   const tauri = tauriInternals();
   if (tauri) {
+    let active = true;
     const consumePending = () => {
+      if (!active) return;
       void tauri
         .invoke<TauriPickedFile | null>("take_launched_file")
         .then(async (picked) => {
-          if (!picked) return;
+          if (!picked || !active) return;
           const handle = createTauriFileHandle(tauri, picked);
           const file = await handle.getFile();
+          if (!active) return;
           if (isProjectFileName(file.name)) onProjectFile(file, handle);
           else onPdfFile(file);
         })
@@ -233,16 +263,22 @@ export function installLaunchQueueConsumer(
     };
     window.addEventListener("planispan:open-file", consumePending);
     consumePending();
-    return true;
+    return () => {
+      active = false;
+      window.removeEventListener("planispan:open-file", consumePending);
+    };
   }
   const queue = pickerWindow()?.launchQueue;
-  if (!queue || typeof queue.setConsumer !== "function") return false;
+  if (!queue || typeof queue.setConsumer !== "function") return () => undefined;
+  let active = true;
   queue.setConsumer((params) => {
+    if (!active) return;
     const handle = params.files?.[0];
     if (!handle) return;
     void handle
       .getFile()
       .then((file) => {
+        if (!active) return;
         if (isProjectFileName(file.name)) onProjectFile(file, handle);
         else onPdfFile(file);
       })
@@ -250,5 +286,7 @@ export function installLaunchQueueConsumer(
         console.error("Could not open launched file.", error);
       });
   });
-  return true;
+  return () => {
+    active = false;
+  };
 }

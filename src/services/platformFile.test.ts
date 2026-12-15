@@ -179,7 +179,8 @@ describe("platformFile adapter", () => {
       };
       const onProject = vi.fn();
       const onPdf = vi.fn();
-      expect(installLaunchQueueConsumer(onProject, onPdf)).toBe(true);
+      const dispose = installLaunchQueueConsumer(onProject, onPdf);
+      expect(typeof dispose).toBe("function");
 
       const projectFile = new File(["p"], projectName);
       const projectHandle = makeHandle(projectName, projectFile);
@@ -190,22 +191,28 @@ describe("platformFile adapter", () => {
       const pdfHandle = makeHandle("floor.pdf", pdfFile);
       consumer!({ files: [pdfHandle] });
       await vi.waitFor(() => expect(onPdf).toHaveBeenCalledWith(pdfFile));
+
+      dispose();
+      onPdf.mockClear();
+      consumer!({ files: [pdfHandle] });
+      await Promise.resolve();
+      expect(onPdf).not.toHaveBeenCalled();
     },
   );
 
   it("uses Tauri IPC for open, save, save-as, and OS file launches when available", async () => {
     const invoke = vi.fn(async (cmd: string) => {
       if (cmd === "open_project_file") {
-        return { path: "/plans/site.planmeasure", name: "site.planmeasure" };
+        return { path: "/plans/site.planmeasure", name: "site.planmeasure", mtime: 1700000000000 };
       }
       if (cmd === "pick_save_project_path") {
-        return { path: "/plans/saved.planispan", name: "saved.planispan" };
+        return { path: "/plans/saved.planispan", name: "saved.planispan", mtime: null };
       }
       if (cmd === "read_allowed_file") {
         return new TextEncoder().encode("PLANMEASURE1").buffer;
       }
       if (cmd === "take_launched_file") {
-        return { path: "/plans/launched.pdf", name: "launched.pdf" };
+        return { path: "/plans/launched.pdf", name: "launched.pdf", mtime: null };
       }
       return undefined;
     });
@@ -216,6 +223,7 @@ describe("platformFile adapter", () => {
 
     const opened = await openDirectProjectFile();
     expect(opened?.file.name).toBe("site.planmeasure");
+    expect(opened?.file.lastModified).toBe(1700000000000);
     expect(opened?.handle.name).toBe("site.planmeasure");
     expect(await opened?.file.text()).toBe("PLANMEASURE1");
 
@@ -234,8 +242,56 @@ describe("platformFile adapter", () => {
 
     const onProject = vi.fn();
     const onPdf = vi.fn();
-    expect(installLaunchQueueConsumer(onProject, onPdf)).toBe(true);
+    const dispose = installLaunchQueueConsumer(onProject, onPdf);
+    expect(typeof dispose).toBe("function");
     await vi.waitFor(() => expect(onPdf).toHaveBeenCalledOnce());
     expect(onPdf.mock.calls[0]?.[0]?.name).toBe("launched.pdf");
+
+    dispose();
+    invoke.mockClear();
+    window.dispatchEvent(new Event("planispan:open-file"));
+    await Promise.resolve();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("streams large Tauri saves in chunks and aborts on failure", async () => {
+    const invoke = vi.fn(async (cmd: string) => {
+      if (cmd === "pick_save_project_path") {
+        return { path: "/plans/big.planispan", name: "big.planispan", mtime: null };
+      }
+      return undefined;
+    });
+    win.__TAURI_INTERNALS__ = { invoke };
+
+    const saved = await saveDirectProjectFile(new Blob(["updated"]), "big.planispan", null);
+    invoke.mockClear();
+    const writable = await saved!.createWritable();
+    const blob = new Blob(["x"]);
+    Object.defineProperty(blob, "size", { value: 32 * 1024 * 1024 + 1 });
+    await writable.write(blob);
+    await writable.close();
+
+    const commands = invoke.mock.calls.map(([cmd]) => cmd);
+    expect(commands[0]).toBe("begin_write_allowed_file");
+    expect(commands.filter((cmd) => cmd === "write_allowed_file_chunk")).toHaveLength(5);
+    expect(commands.at(-1)).toBe("finish_write_allowed_file");
+    expect(commands).not.toContain("write_allowed_file");
+
+    const failing = vi.fn(async (cmd: string) => {
+      if (cmd === "pick_save_project_path") {
+        return { path: "/plans/big.planispan", name: "big.planispan", mtime: null };
+      }
+      if (cmd === "write_allowed_file_chunk") throw new Error("ipc failed");
+      return undefined;
+    });
+    win.__TAURI_INTERNALS__ = { invoke: failing };
+    const savedAgain = await saveDirectProjectFile(new Blob(["updated"]), "big.planispan", null);
+    failing.mockClear();
+    const failingWritable = await savedAgain!.createWritable();
+    await failingWritable.write(blob);
+    await expect(failingWritable.close()).rejects.toThrow("ipc failed");
+    const failingCommands = failing.mock.calls.map(([cmd]) => cmd);
+    expect(failingCommands).toContain("abort_write_allowed_file");
+    expect(failingCommands).not.toContain("finish_write_allowed_file");
   });
 });
