@@ -7,8 +7,8 @@ use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
-/// Generous upper bound for a project file (PDF up to 100 MiB + session JSON).
-const MAX_FILE_BYTES: usize = 200 * 1024 * 1024;
+/// Match projectFile.ts: PDF, session JSON and the 16-byte project header.
+const MAX_FILE_BYTES: usize = (256 + 100) * 1024 * 1024 + 16;
 
 #[derive(Default)]
 struct DesktopFileState {
