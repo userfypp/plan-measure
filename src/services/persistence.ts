@@ -254,7 +254,7 @@ function readBytes(blob: Blob): Promise<ArrayBuffer> {
 
 function canAdoptLegacyPair(sessionRecord: SessionRecord, pdfRecord: PdfRecord): boolean {
   const sessionPdf = readRecoverableSessionPdfMetadata(sessionRecord.serialized);
-  return Boolean(sessionPdf && storedFileIdentityMatches(pdfRecord.blob, sessionPdf) === true);
+  return Boolean(sessionPdf && storedFileIdentityMatches(pdfRecord.blob, sessionPdf) !== false);
 }
 
 /** The project of an index that lags behind the active session, if that session still is it. */
