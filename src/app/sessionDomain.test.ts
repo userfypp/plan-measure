@@ -899,7 +899,10 @@ describe("session domain reducer", () => {
       calibration,
     );
     const recovered = deserializeSessionForRecovery(serializeSession(state.session!));
-    expect(recovered.compatibility).toBe("current");
+    expect(recovered.repairNeeded).toEqual({
+      classificationNames: false,
+      incompatibleMeasurementIds: [],
+    });
     const restored = sessionReducer(initialSessionState, {
       type: "LOAD_SESSION",
       session: recovered.session,

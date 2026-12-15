@@ -1353,9 +1353,10 @@ describe("autosave after undoing a repair", () => {
       vi.spyOn(persistenceService, "loadSavedSession").mockResolvedValueOnce({
         ...saved,
         session: historical,
-        compatibility:
-          kind === "polygon" ? "historical-repair-required" : "classification-repair-required",
-        incompatibleMeasurementIds: kind === "polygon" ? ["invalid-polygon"] : [],
+        repairNeeded: {
+          classificationNames: kind === "classification",
+          incompatibleMeasurementIds: kind === "polygon" ? ["invalid-polygon"] : [],
+        },
       });
       await renderLifecycleHarness("scales", true);
       await act(async () => {
@@ -1398,6 +1399,61 @@ describe("autosave after undoing a repair", () => {
       expect((await loadSavedSession())!.session).toEqual(harnessSession);
     },
   );
+
+  it("pauses autosave until both classification names and historical measurements are repaired", async () => {
+    await seedRecoverySession();
+    const saved = (await loadSavedSession())!;
+    const historical = structuredClone(saved.session);
+    historical.pages[1]!.measurements.push({
+      id: "invalid-polygon",
+      name: "Historical polygon",
+      type: "polygon",
+      calibrationId: "scale-1",
+      classificationValueIds: [],
+      visible: true,
+      note: "",
+      points: [
+        { x: 0, y: 0 },
+        { x: 6, y: 5 },
+        { x: 0, y: 4 },
+        { x: 4, y: 0 },
+      ],
+    });
+    historical.classificationCatalog.dimensions.push(
+      { id: "first", name: "Trade", archived: false, values: [] },
+      { id: "second", name: "Trade", archived: false, values: [] },
+    );
+    vi.spyOn(persistenceService, "loadSavedSession").mockResolvedValueOnce({
+      ...saved,
+      session: historical,
+      repairNeeded: {
+        classificationNames: true,
+        incompatibleMeasurementIds: ["invalid-polygon"],
+      },
+    });
+    await renderLifecycleHarness("scales", true);
+    await act(async () => {
+      await lifecycle!.continueRecovery();
+    });
+    expect(lifecycle!.autosaveWarning).toContain("classification names conflict");
+    expect(lifecycle!.autosaveWarning).toContain("measurements need repair");
+    expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("repair-required");
+    const save = vi.spyOn(persistenceService, "saveSessionMetadata");
+
+    act(() => historyCommands!.renameClassificationDimension("second", "System"));
+    await flushTimers(350);
+    expect(save).not.toHaveBeenCalled();
+    expect(isSessionPersistable(harnessSession!)).toBe(false);
+    expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("repair-required");
+    expect(lifecycle!.autosaveWarning).toContain("Autosave is paused");
+
+    act(() => historyCommands!.deleteMeasurement(1, "invalid-polygon"));
+    await flushTimers(350);
+    expect(save).toHaveBeenCalledOnce();
+    expect(lifecycle!.autosaveUnavailable).toBe(false);
+    expect(lifecycle!.autosaveWarning).toBeNull();
+    expect((await loadSavedSession())!.session).toEqual(harnessSession);
+  });
 
   it("keeps the repair warning when an older save finishes after an invalid snapshot is restored", async () => {
     await seedRecoverySession();
@@ -2386,8 +2442,10 @@ describe("persisted undo history", () => {
     await remount();
     vi.spyOn(persistenceService, "loadSavedSession").mockResolvedValueOnce({
       ...saved,
-      compatibility: "historical-repair-required",
-      incompatibleMeasurementIds: [],
+      repairNeeded: {
+        classificationNames: false,
+        incompatibleMeasurementIds: ["invalid-polygon"],
+      },
     });
     const load = vi.spyOn(undoHistoryStorage, "loadUndoHistory");
     await remount();
