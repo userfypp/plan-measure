@@ -1,8 +1,11 @@
 use serde::Serialize;
-use std::collections::HashSet;
-use std::fs;
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File, OpenOptions};
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::time::UNIX_EPOCH;
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
@@ -10,16 +13,25 @@ use tauri_plugin_dialog::{DialogExt, FilePath};
 /// Match projectFile.ts: PDF, session JSON and the 16-byte project header.
 const MAX_FILE_BYTES: usize = (256 + 100) * 1024 * 1024 + 16;
 
+static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+struct PendingWrite {
+    temp_path: PathBuf,
+    bytes_written: usize,
+}
+
 #[derive(Default)]
 struct DesktopFileState {
     allowed_paths: Mutex<HashSet<PathBuf>>,
     pending_launch: Mutex<Option<PathBuf>>,
+    pending_writes: Mutex<HashMap<PathBuf, PendingWrite>>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 struct PickedFile {
     path: String,
     name: String,
+    mtime: Option<u64>,
 }
 
 fn is_supported_launch_path(path: &Path) -> bool {
@@ -102,10 +114,133 @@ fn decode_percent_header(encoded: &str) -> Result<String, String> {
     String::from_utf8(out).map_err(|_| "File path header is not valid UTF-8.".to_string())
 }
 
+fn file_mtime_ms(path: &Path) -> Option<u64> {
+    fs::metadata(path)
+        .ok()?
+        .modified()
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|duration| duration.as_millis() as u64)
+}
+
 fn picked_file(path: &Path) -> PickedFile {
     PickedFile {
         path: path.to_string_lossy().into_owned(),
         name: file_name_for_path(path),
+        mtime: file_mtime_ms(path),
+    }
+}
+
+fn request_path(request: &Request<'_>) -> Result<String, String> {
+    let raw_header = request
+        .headers()
+        .get("x-file-path")
+        .and_then(|value| value.to_str().ok())
+        .ok_or_else(|| "Missing destination file path.".to_string())?;
+    decode_percent_header(raw_header)
+}
+
+fn request_bytes<'a>(request: &'a Request<'_>) -> Result<&'a [u8], String> {
+    match request.body() {
+        InvokeBody::Raw(bytes) => Ok(bytes),
+        InvokeBody::Json(_) => Err("Expected raw binary payload.".to_string()),
+    }
+}
+
+fn temp_path_for(path: &Path) -> PathBuf {
+    let counter = TEMP_FILE_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("project");
+    path.with_file_name(format!(".{name}.{}.{counter}.tmp", std::process::id()))
+}
+
+fn write_file_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let temp_path = temp_path_for(path);
+    let result = (|| {
+        let mut file =
+            File::create(&temp_path).map_err(|err| format!("Could not save file: {err}"))?;
+        file.write_all(bytes)
+            .map_err(|err| format!("Could not save file: {err}"))?;
+        file.flush()
+            .map_err(|err| format!("Could not save file: {err}"))?;
+        drop(file);
+        fs::rename(&temp_path, path).map_err(|err| format!("Could not save file: {err}"))
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp_path);
+    }
+    result
+}
+
+fn begin_chunked_write(state: &DesktopFileState, path: &Path) -> Result<(), String> {
+    let temp_path = temp_path_for(path);
+    File::create(&temp_path).map_err(|err| format!("Could not save file: {err}"))?;
+    let mut pending = state
+        .pending_writes
+        .lock()
+        .map_err(|_| "Desktop file state is unavailable.".to_string())?;
+    if let Some(previous) = pending.insert(
+        path.to_path_buf(),
+        PendingWrite {
+            temp_path: temp_path.clone(),
+            bytes_written: 0,
+        },
+    ) {
+        let _ = fs::remove_file(previous.temp_path);
+    }
+    Ok(())
+}
+
+fn append_chunk(state: &DesktopFileState, path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let mut pending = state
+        .pending_writes
+        .lock()
+        .map_err(|_| "Desktop file state is unavailable.".to_string())?;
+    let entry = pending
+        .get_mut(path)
+        .ok_or_else(|| "No active file write for this destination.".to_string())?;
+    if entry.bytes_written.saturating_add(bytes.len()) > MAX_FILE_BYTES {
+        return Err("The project file exceeds the maximum supported size.".to_string());
+    }
+    let mut file = OpenOptions::new()
+        .append(true)
+        .open(&entry.temp_path)
+        .map_err(|err| format!("Could not save file: {err}"))?;
+    file.write_all(bytes)
+        .map_err(|err| format!("Could not save file: {err}"))?;
+    entry.bytes_written += bytes.len();
+    Ok(())
+}
+
+fn finish_chunked_write(state: &DesktopFileState, path: &Path) -> Result<(), String> {
+    let pending = {
+        let mut writes = state
+            .pending_writes
+            .lock()
+            .map_err(|_| "Desktop file state is unavailable.".to_string())?;
+        writes
+            .remove(path)
+            .ok_or_else(|| "No active file write for this destination.".to_string())?
+    };
+    let result =
+        fs::rename(&pending.temp_path, path).map_err(|err| format!("Could not save file: {err}"));
+    if result.is_err() {
+        let _ = fs::remove_file(&pending.temp_path);
+    }
+    result
+}
+
+fn abort_chunked_write(state: &DesktopFileState, path: &Path) {
+    let pending = state
+        .pending_writes
+        .lock()
+        .ok()
+        .and_then(|mut writes| writes.remove(path));
+    if let Some(pending) = pending {
+        let _ = fs::remove_file(&pending.temp_path);
     }
 }
 
@@ -184,21 +319,54 @@ fn write_allowed_file(
     state: State<'_, DesktopFileState>,
     request: Request<'_>,
 ) -> Result<(), String> {
-    let raw_header = request
-        .headers()
-        .get("x-file-path")
-        .and_then(|value| value.to_str().ok())
-        .ok_or_else(|| "Missing destination file path.".to_string())?;
-    let path = decode_percent_header(raw_header)?;
+    let path = request_path(&request)?;
     let allowed_path = ensure_allowed(&state, &path)?;
-    let bytes = match request.body() {
-        InvokeBody::Raw(bytes) => bytes,
-        InvokeBody::Json(_) => return Err("Expected raw binary payload.".to_string()),
-    };
+    let bytes = request_bytes(&request)?;
     if bytes.len() > MAX_FILE_BYTES {
         return Err("The project file exceeds the maximum supported size.".to_string());
     }
-    fs::write(&allowed_path, bytes).map_err(|err| format!("Could not save file: {err}"))?;
+    write_file_atomically(&allowed_path, bytes)
+}
+
+#[tauri::command]
+fn begin_write_allowed_file(
+    state: State<'_, DesktopFileState>,
+    request: Request<'_>,
+) -> Result<(), String> {
+    let path = request_path(&request)?;
+    let allowed_path = ensure_allowed(&state, &path)?;
+    begin_chunked_write(&state, &allowed_path)
+}
+
+#[tauri::command]
+fn write_allowed_file_chunk(
+    state: State<'_, DesktopFileState>,
+    request: Request<'_>,
+) -> Result<(), String> {
+    let path = request_path(&request)?;
+    let allowed_path = ensure_allowed(&state, &path)?;
+    let bytes = request_bytes(&request)?;
+    append_chunk(&state, &allowed_path, bytes)
+}
+
+#[tauri::command]
+fn finish_write_allowed_file(
+    state: State<'_, DesktopFileState>,
+    request: Request<'_>,
+) -> Result<(), String> {
+    let path = request_path(&request)?;
+    let allowed_path = ensure_allowed(&state, &path)?;
+    finish_chunked_write(&state, &allowed_path)
+}
+
+#[tauri::command]
+fn abort_write_allowed_file(
+    state: State<'_, DesktopFileState>,
+    request: Request<'_>,
+) -> Result<(), String> {
+    let path = request_path(&request)?;
+    let allowed_path = ensure_allowed(&state, &path)?;
+    abort_chunked_write(&state, &allowed_path);
     Ok(())
 }
 
@@ -231,6 +399,10 @@ pub fn run() {
             pick_save_project_path,
             read_allowed_file,
             write_allowed_file,
+            begin_write_allowed_file,
+            write_allowed_file_chunk,
+            finish_write_allowed_file,
+            abort_write_allowed_file,
             take_launched_file,
         ])
         .build(tauri::generate_context!())
@@ -279,6 +451,62 @@ mod tests {
             "/Users/demo/Planta baja ñ.planmeasure"
         );
         assert!(decode_percent_header("%ZZ").is_err());
+    }
+
+    #[test]
+    fn reports_file_identity_with_mtime() {
+        let dir = test_dir("mtime");
+        let file = dir.join("house.planmeasure");
+        fs::write(&file, b"ok").unwrap();
+        let picked = picked_file(&file);
+        assert_eq!(picked.name, "house.planmeasure");
+        assert!(picked.mtime.is_some());
+        assert!(picked_file(&dir.join("missing.planispan")).mtime.is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn writes_files_atomically_and_cleans_up_temp() {
+        let dir = test_dir("atomic");
+        let target = dir.join("house.planispan");
+        write_file_atomically(&target, b"first").unwrap();
+        write_file_atomically(&target, b"second").unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"second");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn streams_chunked_writes_and_renames_on_finish() {
+        let dir = test_dir("chunked");
+        let target = dir.join("house.planispan");
+        fs::write(&target, b"old").unwrap();
+        let state = DesktopFileState::default();
+        let allowed = allow_path(&state, &target).unwrap();
+
+        begin_chunked_write(&state, &allowed).unwrap();
+        append_chunk(&state, &allowed, b"hello ").unwrap();
+        append_chunk(&state, &allowed, b"world").unwrap();
+        finish_chunked_write(&state, &allowed).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"hello world");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+
+        begin_chunked_write(&state, &allowed).unwrap();
+        append_chunk(&state, &allowed, b"partial").unwrap();
+        abort_chunked_write(&state, &allowed);
+        assert_eq!(fs::read(&target).unwrap(), b"hello world");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn test_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "planispan-test-{label}-{}-{}",
+            std::process::id(),
+            TEMP_FILE_COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::create_dir_all(&dir);
+        dir
     }
 
     #[test]

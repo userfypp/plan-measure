@@ -904,9 +904,17 @@ export function usePdfSessionLifecycle({
 
   useEffect(() => {
     if ("launchQueue" in window || "__TAURI_INTERNALS__" in window) {
-      void loadPlatformFile().then(({ installLaunchQueueConsumer }) =>
-        installLaunchQueueConsumer(openLaunchedFile, openLaunchedFile),
-      );
+      let unsubscribe: (() => void) | null = null;
+      let disposed = false;
+      void loadPlatformFile().then(({ installLaunchQueueConsumer }) => {
+        const cleanup = installLaunchQueueConsumer(openLaunchedFile, openLaunchedFile);
+        if (disposed) cleanup();
+        else unsubscribe = cleanup;
+      });
+      return () => {
+        disposed = true;
+        unsubscribe?.();
+      };
     }
   }, []);
 
