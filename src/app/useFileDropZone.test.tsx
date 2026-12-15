@@ -9,10 +9,11 @@ import { useFileDropZone } from "./useFileDropZone";
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 let zone: ReturnType<typeof useFileDropZone>;
+const importProject = vi.fn();
 const chooseFile = vi.fn();
 
 function Harness() {
-  const current = useFileDropZone(chooseFile);
+  const current = useFileDropZone(chooseFile, importProject);
   useEffect(() => {
     zone = current;
   });
@@ -23,6 +24,7 @@ beforeEach(() => {
   (
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
   ).IS_REACT_ACT_ENVIRONMENT = true;
+  importProject.mockReset();
   chooseFile.mockReset();
   container = document.createElement("div");
   document.body.append(container);
@@ -77,6 +79,34 @@ describe("file drop zone", () => {
     const { event, preventDefault } = dragEvent([pdf("a.pdf")]);
     act(() => zone.handleDrop(event));
     expect(preventDefault).toHaveBeenCalledOnce();
+  });
+
+  it.each(["a.planispan", "a.PLANISPAN", "b.planmeasure", "b.PlAnMeAsUrE"])(
+    "imports %s through the backup reader",
+    (name) => {
+      const file = new File(["backup"], name);
+      act(() => zone.handleDrop(dragEvent([file, pdf("second.pdf")]).event));
+      expect(importProject).toHaveBeenCalledExactlyOnceWith(file);
+      expect(chooseFile).not.toHaveBeenCalled();
+    },
+  );
+
+  it("leaves unsupported files to PDF validation", () => {
+    const file = new File([], "a.planispan.txt");
+    act(() => zone.handleDrop(dragEvent([file]).event));
+    expect(chooseFile).toHaveBeenCalledExactlyOnceWith(file);
+    expect(importProject).not.toHaveBeenCalled();
+  });
+
+  it("ignores drops behind a modal", () => {
+    const dialog = document.createElement("dialog");
+    dialog.open = true;
+    container!.append(dialog);
+    enter();
+    act(() => zone.handleDrop(dragEvent([new File([], "a.planispan")]).event));
+    expect(zone.dragActive).toBe(false);
+    expect(importProject).not.toHaveBeenCalled();
+    expect(chooseFile).not.toHaveBeenCalled();
   });
 
   it("opens only the first dropped file and ends the drag", () => {
