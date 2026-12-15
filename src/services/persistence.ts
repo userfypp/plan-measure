@@ -19,12 +19,14 @@ interface SessionRecord {
   serialized: string;
   savedAt: number;
   revision?: string;
+  pdfKey?: string;
 }
 
 interface PersistenceStateRecord {
   key: string;
   activeRevision: string | null;
   activeProjectId?: string | null;
+  activePdfKey?: string | null;
 }
 
 interface ProjectRecord extends SessionRecord {
@@ -149,6 +151,32 @@ function projectRecordKey(projectId: string): string {
   return `project:${projectId}`;
 }
 
+function sessionPdfKey(
+  record: SessionRecord | ProjectRecord | PersistenceStateRecord | undefined,
+): string | null {
+  if (!record || isPersistenceStateRecord(record)) return null;
+  if (typeof record.pdfKey === "string" && record.pdfKey.length > 0) return record.pdfKey;
+  if (
+    "projectId" in record &&
+    typeof record.projectId === "string" &&
+    record.projectId.length > 0
+  ) {
+    return projectRecordKey(record.projectId);
+  }
+  return null;
+}
+
+function statePdfKey(state: PersistenceStateRecord | undefined): string | null {
+  if (!state) return null;
+  if (typeof state.activePdfKey === "string" && state.activePdfKey.length > 0) {
+    return state.activePdfKey;
+  }
+  if (typeof state.activeProjectId === "string" && state.activeProjectId.length > 0) {
+    return projectRecordKey(state.activeProjectId);
+  }
+  return null;
+}
+
 /** Drops the persisted Undo history (`undo-history-*` records) with the session it belonged to. */
 function deleteUndoHistory(transaction: PersistenceTransaction): Promise<unknown> {
   return transaction
@@ -156,15 +184,24 @@ function deleteUndoHistory(transaction: PersistenceTransaction): Promise<unknown
     .delete(IDBKeyRange.bound("undo-history", "undo-history\uffff"));
 }
 
-function readMatchingActiveRevision(
-  sessionRecord: SessionRecord | ProjectRecord | PersistenceStateRecord | undefined,
-  pdfRecord: PdfRecord | undefined,
-): string | null {
-  if (!sessionRecord || isPersistenceStateRecord(sessionRecord) || !pdfRecord) return null;
-  const revision = sessionRecord.revision;
-  return typeof revision === "string" && revision.length > 0 && pdfRecord.revision === revision
-    ? revision
-    : null;
+async function readActivePdfRecord(
+  transaction: PersistenceTransaction,
+  state: PersistenceStateRecord,
+): Promise<PdfRecord | undefined> {
+  const pdfs = transaction.objectStore("pdfs");
+  const key = statePdfKey(state);
+  if (key) {
+    const record = await pdfs.get(key);
+    if (record) return record;
+  }
+  if (state.activeProjectId) {
+    const projectKey = projectRecordKey(state.activeProjectId);
+    if (projectKey !== key) {
+      const record = await pdfs.get(projectKey);
+      if (record) return record;
+    }
+  }
+  return pdfs.get(ACTIVE_KEY);
 }
 
 async function ensureActiveProject(
@@ -173,38 +210,48 @@ async function ensureActiveProject(
   sessionRecord: SessionRecord | ProjectRecord | PersistenceStateRecord | undefined,
   pdfRecord: PdfRecord | undefined,
 ): Promise<PersistenceStateRecord> {
+  if (!sessionRecord || isPersistenceStateRecord(sessionRecord) || !pdfRecord) return state;
   const sessions = transaction.objectStore("sessions");
   const pdfs = transaction.objectStore("pdfs");
-  if (state.activeProjectId) {
-    const key = projectRecordKey(state.activeProjectId);
-    const existing = await sessions.get(key);
-    if (isProjectRecord(existing)) {
-      const existingPdf = await pdfs.get(key);
-      if (!existingPdf && sessionRecord && !isPersistenceStateRecord(sessionRecord) && pdfRecord) {
-        const sessionPdf = readRecoverableSessionPdfMetadata(sessionRecord.serialized);
-        if (sessionPdf && storedFileIdentityMatches(pdfRecord.blob, sessionPdf) !== false) {
-          await pdfs.put({ key, blob: pdfRecord.blob });
-        }
-      }
-      return state;
-    }
-  }
-  if (!sessionRecord || isPersistenceStateRecord(sessionRecord) || !pdfRecord) return state;
   const sessionPdf = readRecoverableSessionPdfMetadata(sessionRecord.serialized);
   if (sessionPdf && storedFileIdentityMatches(pdfRecord.blob, sessionPdf) === false) return state;
-  const projectId = state.activeProjectId || crypto.randomUUID();
+  const legacyActivePdf = await pdfs.get(ACTIVE_KEY);
+  const projectId = state.activeProjectId ?? crypto.randomUUID();
   const key = projectRecordKey(projectId);
-  await Promise.all([
-    sessions.put({
-      key,
-      projectId,
-      serialized: sessionRecord.serialized,
-      savedAt: sessionRecord.savedAt ?? Date.now(),
-    }),
-    pdfs.put({ key, blob: pdfRecord.blob }),
-  ]);
-  const nextState = { ...state, activeProjectId: projectId };
-  await sessions.put(nextState);
+  let existingProject: ProjectRecord | null = null;
+  if (state.activeProjectId) {
+    const existing = await sessions.get(key);
+    if (isProjectRecord(existing)) {
+      existingProject = existing;
+      const existingPdf = await pdfs.get(key);
+      if (!existingPdf && sessionPdf) {
+        await pdfs.put({ key, blob: pdfRecord.blob });
+      }
+    }
+  }
+  if (!existingProject) {
+    await Promise.all([
+      sessions.put({
+        key,
+        projectId,
+        serialized: sessionRecord.serialized,
+        savedAt: sessionRecord.savedAt ?? Date.now(),
+        pdfKey: key,
+      }),
+      pdfs.put({ key, blob: pdfRecord.blob }),
+    ]);
+  }
+  const writes: Array<Promise<unknown>> = [];
+  if (sessionRecord.pdfKey !== key) {
+    writes.push(sessions.put({ ...sessionRecord, pdfKey: key }));
+  }
+  let nextState = state;
+  if (state.activeProjectId !== projectId || state.activePdfKey !== key) {
+    nextState = { ...state, activeProjectId: projectId, activePdfKey: key };
+    writes.push(sessions.put(nextState));
+  }
+  if (legacyActivePdf) writes.push(pdfs.delete(ACTIVE_KEY));
+  if (writes.length > 0) await Promise.all(writes);
   return nextState;
 }
 
@@ -292,66 +339,106 @@ async function readOrCreatePersistenceState(
   const sessions = transaction.objectStore("sessions");
   const pdfs = transaction.objectStore("pdfs");
   const existingState = await sessions.get(STATE_KEY);
-  const [activeSession, activePdf] = await Promise.all([
+  const existing = isPersistenceStateRecord(existingState) ? existingState : undefined;
+  const [activeSession, legacyActivePdf] = await Promise.all([
     sessions.get(ACTIVE_KEY),
     pdfs.get(ACTIVE_KEY),
   ]);
-  const activeRevision = readMatchingActiveRevision(activeSession, activePdf);
-  if (activeRevision !== null) {
+  const activeRecord =
+    activeSession && !isPersistenceStateRecord(activeSession) ? activeSession : undefined;
+  let activeRevision: string | null = null;
+  let activePdf: PdfRecord | undefined;
+  if (activeRecord) {
+    const revision = activeRecord.revision;
+    const validRevision = typeof revision === "string" && revision.length > 0;
+    const linkedPdfKey = activeRecord.pdfKey ?? existing?.activePdfKey ?? null;
+    if (validRevision && linkedPdfKey) {
+      const linkedPdf = await pdfs.get(linkedPdfKey);
+      if (linkedPdf) {
+        activeRevision = revision;
+        activePdf = linkedPdf;
+      }
+    } else if (
+      validRevision &&
+      !linkedPdfKey &&
+      legacyActivePdf &&
+      legacyActivePdf.revision === revision
+    ) {
+      activeRevision = revision;
+      activePdf = legacyActivePdf;
+    }
+  }
+  if (activeRevision !== null && activeRecord) {
     const nextState =
-      isPersistenceStateRecord(existingState) && existingState.activeRevision === activeRevision
-        ? existingState
+      existing && existing.activeRevision === activeRevision
+        ? existing
         : {
             key: STATE_KEY,
             activeRevision,
             activeProjectId: await readLaggingProjectId(
               transaction,
               existingState,
-              (activeSession as SessionRecord).serialized,
+              activeRecord.serialized,
             ),
+            ...(existing?.activePdfKey ? { activePdfKey: existing.activePdfKey } : {}),
           };
-    if (nextState !== existingState) await sessions.put(nextState);
-    return ensureActiveProject(transaction, nextState, activeSession, activePdf);
+    if (nextState !== existing) await sessions.put(nextState);
+    return ensureActiveProject(transaction, nextState, activeRecord, activePdf);
   }
-  if (isPersistenceStateRecord(existingState) && existingState.activeRevision !== null) {
-    return existingState;
+  if (existing && existing.activeRevision !== null) {
+    return existing;
   }
-  if (activeSession || activePdf) {
+  if (activeSession || legacyActivePdf) {
     const protectedRevision = crypto.randomUUID();
     await sessions.put({ key: STATE_KEY, activeRevision: protectedRevision });
     return { key: STATE_KEY, activeRevision: protectedRevision };
   }
-  if (isPersistenceStateRecord(existingState)) return existingState;
+  if (existing) return existing;
 
   const [legacySession, legacyPdf] = await Promise.all([
     sessions.get(LEGACY_ACTIVE_KEY),
     pdfs.get(LEGACY_ACTIVE_KEY),
   ]);
   const legacyRevision = legacySession || legacyPdf ? crypto.randomUUID() : null;
-  const writes: Array<Promise<unknown>> = [
-    sessions.put({ key: STATE_KEY, activeRevision: legacyRevision }),
-  ];
   if (
     legacySession &&
     !isPersistenceStateRecord(legacySession) &&
     legacyPdf &&
-    canAdoptLegacyPair(legacySession, legacyPdf)
+    canAdoptLegacyPair(legacySession, legacyPdf) &&
+    legacyRevision !== null
   ) {
-    writes.push(
-      sessions.put({ ...legacySession, key: ACTIVE_KEY, revision: legacyRevision! }),
-      pdfs.put({ ...legacyPdf, key: ACTIVE_KEY, revision: legacyRevision! }),
+    const projectId = crypto.randomUUID();
+    const key = projectRecordKey(projectId);
+    const savedAt = legacySession.savedAt ?? Date.now();
+    const nextState: PersistenceStateRecord = {
+      key: STATE_KEY,
+      activeRevision: legacyRevision,
+      activeProjectId: projectId,
+      activePdfKey: key,
+    };
+    await Promise.all([
+      sessions.put(nextState),
+      sessions.put({
+        ...legacySession,
+        key: ACTIVE_KEY,
+        revision: legacyRevision,
+        pdfKey: key,
+      }),
+      sessions.put({
+        key,
+        projectId,
+        serialized: legacySession.serialized,
+        savedAt,
+        pdfKey: key,
+      }),
+      pdfs.put({ key, blob: legacyPdf.blob }),
       sessions.delete(LEGACY_ACTIVE_KEY),
       pdfs.delete(LEGACY_ACTIVE_KEY),
-    );
+    ]);
+    return nextState;
   }
-  await Promise.all(writes);
-  const nextState = { key: STATE_KEY, activeRevision: legacyRevision };
-  if (legacyRevision === null) return nextState;
-  const [migratedSession, migratedPdf] = await Promise.all([
-    sessions.get(ACTIVE_KEY),
-    pdfs.get(ACTIVE_KEY),
-  ]);
-  return ensureActiveProject(transaction, nextState, migratedSession, migratedPdf);
+  await sessions.put({ key: STATE_KEY, activeRevision: legacyRevision });
+  return { key: STATE_KEY, activeRevision: legacyRevision };
 }
 
 async function abort(transaction: PersistenceTransaction, error: Error): Promise<never> {
@@ -382,17 +469,17 @@ export async function loadSavedSession(): Promise<SavedSession | null> {
     await transaction.done;
     return null;
   }
-  const [sessionRecord, pdfRecord] = await Promise.all([
-    transaction.objectStore("sessions").get(ACTIVE_KEY),
-    transaction.objectStore("pdfs").get(ACTIVE_KEY),
-  ]);
+  const sessionRecord = await transaction.objectStore("sessions").get(ACTIVE_KEY);
+  const pdfKey = sessionPdfKey(sessionRecord) ?? statePdfKey(state);
+  const pdfRecord = pdfKey
+    ? await transaction.objectStore("pdfs").get(pdfKey)
+    : await transaction.objectStore("pdfs").get(ACTIVE_KEY);
   await transaction.done;
   if (
     !sessionRecord ||
     isPersistenceStateRecord(sessionRecord) ||
     !pdfRecord ||
-    sessionRecord.revision !== state.activeRevision ||
-    pdfRecord.revision !== state.activeRevision
+    sessionRecord.revision !== state.activeRevision
   ) {
     throw new PersistenceLoadError("The saved session is incomplete.", state.activeRevision);
   }
@@ -497,16 +584,21 @@ export async function loadSavedProject(projectId: string): Promise<Omit<SavedSes
   const transaction = database.transaction(["sessions", "pdfs"], "readonly");
   void transaction.done.catch(() => undefined);
   const key = projectRecordKey(projectId);
-  const [project, stateRecord, projectPdf, activePdf] = await Promise.all([
+  const [project, stateRecord, projectPdf] = await Promise.all([
     transaction.objectStore("sessions").get(key),
     transaction.objectStore("sessions").get(STATE_KEY),
     transaction.objectStore("pdfs").get(key),
-    transaction.objectStore("pdfs").get(ACTIVE_KEY),
   ]);
+  const state = isPersistenceStateRecord(stateRecord) ? stateRecord : undefined;
+  let pdf = projectPdf;
+  if (!pdf && state && state.activeProjectId === projectId) {
+    const activePdfKey = statePdfKey(state);
+    if (activePdfKey && activePdfKey !== key) {
+      pdf = await transaction.objectStore("pdfs").get(activePdfKey);
+    }
+    if (!pdf) pdf = await transaction.objectStore("pdfs").get(ACTIVE_KEY);
+  }
   await transaction.done;
-  const isCurrent =
-    isPersistenceStateRecord(stateRecord) && stateRecord.activeProjectId === projectId;
-  const pdf = projectPdf ?? (isCurrent ? activePdf : undefined);
   if (!isProjectRecord(project) || !pdf) {
     throw new Error("The selected project is no longer available.");
   }
@@ -532,26 +624,33 @@ export async function activateSavedProject(
   const source = database.transaction(["sessions", "pdfs"], "readonly");
   void source.done.catch(() => undefined);
   const key = projectRecordKey(projectId);
-  const [sourceState, projectPdf, sourceActivePdf] = await Promise.all([
+  const [sourceStateRecord, projectPdf, legacyActivePdf] = await Promise.all([
     source.objectStore("sessions").get(STATE_KEY),
     source.objectStore("pdfs").get(key),
     source.objectStore("pdfs").get(ACTIVE_KEY),
   ]);
+  const sourceState = isPersistenceStateRecord(sourceStateRecord) ? sourceStateRecord : undefined;
+  let sourcePdf = projectPdf;
+  if (!sourcePdf && sourceState?.activeProjectId === projectId) {
+    const activePdfKey = statePdfKey(sourceState);
+    if (activePdfKey && activePdfKey !== key) {
+      sourcePdf = await source.objectStore("pdfs").get(activePdfKey);
+    }
+    if (!sourcePdf) sourcePdf = legacyActivePdf;
+  }
   await source.done;
-  const sourceIsCurrent =
-    isPersistenceStateRecord(sourceState) && sourceState.activeProjectId === projectId;
-  const sourcePdf = projectPdf ?? (sourceIsCurrent ? sourceActivePdf : undefined);
   if (!sourcePdf) throw new Error("The selected project is no longer available.");
   const activePdfBlob = await copyPdfBlob(sourcePdf.blob);
   const transaction = database.transaction(["sessions", "pdfs"], "readwrite");
   void transaction.done.catch(() => undefined);
   const state = await requireExpectedRevision(transaction, expectedRevision);
-  const [project, projectPdfRecord, activePdf] = await Promise.all([
+  const [project, projectPdfRecord, previousActivePdf] = await Promise.all([
     transaction.objectStore("sessions").get(key),
     transaction.objectStore("pdfs").get(key),
-    transaction.objectStore("pdfs").get(ACTIVE_KEY),
+    readActivePdfRecord(transaction, state),
   ]);
-  const pdf = projectPdfRecord ?? (state.activeProjectId === projectId ? activePdf : undefined);
+  const pdf =
+    projectPdfRecord ?? (state.activeProjectId === projectId ? previousActivePdf : undefined);
   if (!isProjectRecord(project) || !pdf) {
     return abort(transaction, new Error("The selected project is no longer available."));
   }
@@ -566,13 +665,13 @@ export async function activateSavedProject(
     return abort(transaction, new Error(message));
   }
   const writes: Array<Promise<unknown>> = [];
-  if (state.activeProjectId && activePdf) {
+  if (state.activeProjectId && previousActivePdf) {
     writes.push(
       putProjectSessionSnapshot(
         transaction,
         state.activeProjectId,
         serializedCurrentSession,
-        activePdf.blob,
+        previousActivePdf.blob,
       ),
     );
   }
@@ -584,17 +683,25 @@ export async function activateSavedProject(
       serialized: project.serialized,
       savedAt: Date.now(),
       revision,
+      pdfKey: key,
     }),
-    transaction.objectStore("pdfs").put({ key: ACTIVE_KEY, blob: activePdfBlob, revision }),
+    transaction.objectStore("pdfs").delete(ACTIVE_KEY),
     transaction.objectStore("sessions").put({
       key: STATE_KEY,
       activeRevision: revision,
       activeProjectId: projectId,
+      activePdfKey: key,
     }),
   );
+  if (!projectPdfRecord) {
+    writes.push(transaction.objectStore("pdfs").put({ key, blob: pdf.blob }));
+  }
+  if (project.pdfKey !== key) {
+    writes.push(transaction.objectStore("sessions").put({ ...project, pdfKey: key }));
+  }
   await finishWrites(transaction, writes);
   rememberProjectSessionSummary(projectId, project.serialized, decoded.session);
-  if (state.activeProjectId && serializedCurrentSession && activePdf && currentSession) {
+  if (state.activeProjectId && serializedCurrentSession && previousActivePdf && currentSession) {
     rememberProjectSessionSummary(state.activeProjectId, serializedCurrentSession, currentSession);
   }
   return {
@@ -619,15 +726,16 @@ export async function replaceSavedSession(
   const transaction = database.transaction(["sessions", "pdfs"], "readwrite");
   void transaction.done.catch(() => undefined);
   const state = await requireExpectedRevision(transaction, expectedRevision);
-  const activePdf = await transaction.objectStore("pdfs").get(ACTIVE_KEY);
+  const previousActivePdf = await readActivePdfRecord(transaction, state);
+  const projectKey = projectRecordKey(projectId);
   const writes: Array<Promise<unknown>> = [];
-  if (state.activeProjectId && activePdf) {
+  if (state.activeProjectId && previousActivePdf) {
     writes.push(
       putProjectSessionSnapshot(
         transaction,
         state.activeProjectId,
         serializedCurrentSession,
-        activePdf.blob,
+        previousActivePdf.blob,
       ),
     );
   }
@@ -639,18 +747,20 @@ export async function replaceSavedSession(
       serialized,
       savedAt: Date.now(),
       revision,
+      pdfKey: projectKey,
     }),
-    transaction.objectStore("pdfs").put({ key: ACTIVE_KEY, blob: persistedPdfBlob, revision }),
+    transaction.objectStore("pdfs").delete(ACTIVE_KEY),
     putProjectSnapshot(transaction, projectId, serialized, persistedPdfBlob),
     transaction.objectStore("sessions").put({
       key: STATE_KEY,
       activeRevision: revision,
       activeProjectId: projectId,
+      activePdfKey: projectKey,
     }),
   );
   await finishWrites(transaction, writes);
   rememberProjectSessionSummary(projectId, serialized, session);
-  if (state.activeProjectId && serializedCurrentSession && activePdf && currentSession) {
+  if (state.activeProjectId && serializedCurrentSession && previousActivePdf && currentSession) {
     rememberProjectSessionSummary(state.activeProjectId, serializedCurrentSession, currentSession);
   }
   return revision;
@@ -670,6 +780,7 @@ async function putProjectSnapshot(
       projectId,
       serialized,
       savedAt,
+      pdfKey: key,
     }),
     transaction.objectStore("pdfs").put({ key, blob: pdfBlob }),
   ]);
@@ -693,6 +804,23 @@ async function putProjectSessionSnapshot(
     projectId,
     serialized,
     savedAt,
+    pdfKey: key,
+  });
+}
+
+async function putProjectSessionRecord(
+  transaction: PersistenceTransaction,
+  projectId: string,
+  serialized: string,
+  savedAt = Date.now(),
+): Promise<void> {
+  const key = projectRecordKey(projectId);
+  await transaction.objectStore("sessions").put({
+    key,
+    projectId,
+    serialized,
+    savedAt,
+    pdfKey: key,
   });
 }
 
@@ -712,7 +840,7 @@ async function finishWrites(
 export async function saveSessionMetadata(
   session: CurrentSession,
   expectedRevision: string,
-  preparedPdfBlob?: Blob,
+  _preparedPdfBlob?: Blob,
   preparedSnapshot?: PreparedSessionSnapshot,
 ): Promise<string> {
   const serialized =
@@ -720,32 +848,15 @@ export async function saveSessionMetadata(
       ? serializeSession(session)
       : readPreparedSessionSnapshot(session, preparedSnapshot);
   const database = databaseInstance ?? (await getDatabase());
-  let pdfBlob = preparedPdfBlob;
-  if (!pdfBlob) {
-    const source = database.transaction("pdfs", "readonly");
-    void source.done.catch(() => undefined);
-    const pdfRecord = await source.objectStore("pdfs").get(ACTIVE_KEY);
-    await source.done;
-    if (pdfRecord) {
-      pdfBlob = await copyPdfBlob(pdfRecord.blob);
-    }
-  }
   const transaction = database.transaction(["sessions", "pdfs"], "readwrite");
   void transaction.done.catch(() => undefined);
-  return saveSerializedSessionMetadata(
-    serialized,
-    () => expectedRevision,
-    transaction,
-    pdfBlob,
-    session,
-  );
+  return saveSerializedSessionMetadata(serialized, () => expectedRevision, transaction, session);
 }
 
 async function saveSerializedSessionMetadata(
   serialized: string,
   expectedRevision: () => string,
   transaction: PersistenceTransaction,
-  preparedPdfBlob: Blob | undefined,
   snapshot?: CurrentSession,
 ): Promise<string> {
   const state = await readOrCreatePersistenceState(transaction);
@@ -753,29 +864,26 @@ async function saveSerializedSessionMetadata(
   if (state.activeRevision !== currentExpectedRevision) {
     return abort(transaction, new PersistenceConflictError());
   }
-  const [sessionRecord, pdfRecord] = await Promise.all([
-    transaction.objectStore("sessions").get(ACTIVE_KEY),
-    transaction.objectStore("pdfs").get(ACTIVE_KEY),
-  ]);
+  const sessionRecord = await transaction.objectStore("sessions").get(ACTIVE_KEY);
   if (
     !sessionRecord ||
     isPersistenceStateRecord(sessionRecord) ||
-    !pdfRecord ||
-    sessionRecord.revision !== currentExpectedRevision ||
-    pdfRecord.revision !== currentExpectedRevision
+    sessionRecord.revision !== currentExpectedRevision
   ) {
-    return abort(transaction, new Error("Cannot save session metadata without its PDF."));
+    return abort(
+      transaction,
+      new Error("Cannot save session metadata without its active session."),
+    );
   }
   if (sessionRecord.serialized === serialized) {
     await finishWrites(
       transaction,
       snapshot && state.activeProjectId
         ? [
-            putProjectSessionSnapshot(
+            putProjectSessionRecord(
               transaction,
               state.activeProjectId,
               serialized,
-              preparedPdfBlob,
               sessionRecord.savedAt,
             ),
           ]
@@ -786,28 +894,24 @@ async function saveSerializedSessionMetadata(
     }
     return currentExpectedRevision;
   }
-  if (!preparedPdfBlob) {
-    return abort(transaction, new Error("Cannot save session metadata without its PDF."));
-  }
   const revision = crypto.randomUUID();
   const writes: Array<Promise<unknown>> = [
     transaction.objectStore("sessions").put({
+      ...sessionRecord,
       key: ACTIVE_KEY,
       serialized,
       savedAt: Date.now(),
       revision,
     }),
-    transaction.objectStore("pdfs").put({ ...pdfRecord, blob: preparedPdfBlob, revision }),
     transaction.objectStore("sessions").put({
+      ...state,
       key: STATE_KEY,
       activeRevision: revision,
       activeProjectId: state.activeProjectId ?? null,
     }),
   ];
   if (snapshot && state.activeProjectId) {
-    writes.push(
-      putProjectSessionSnapshot(transaction, state.activeProjectId, serialized, preparedPdfBlob),
-    );
+    writes.push(putProjectSessionRecord(transaction, state.activeProjectId, serialized));
   }
   await finishWrites(transaction, writes);
   if (snapshot && state.activeProjectId) {
@@ -824,7 +928,7 @@ async function saveSerializedSessionMetadata(
 export function beginSessionMetadataSaveOnPageExit(
   session: CurrentSession,
   expectedRevision: () => string,
-  preparedPdfBlob: Blob,
+  _preparedPdfBlob: Blob,
   preparedSnapshot?: PreparedSessionSnapshot,
 ): Promise<string> | null {
   const database = databaseInstance;
@@ -835,13 +939,7 @@ export function beginSessionMetadataSaveOnPageExit(
       : readPreparedSessionSnapshot(session, preparedSnapshot);
   const transaction = database.transaction(["sessions", "pdfs"], "readwrite");
   void transaction.done.catch(() => undefined);
-  return saveSerializedSessionMetadata(
-    serialized,
-    expectedRevision,
-    transaction,
-    preparedPdfBlob,
-    session,
-  );
+  return saveSerializedSessionMetadata(serialized, expectedRevision, transaction, session);
 }
 
 export async function discardSavedSession(expectedRevision: string): Promise<void> {
@@ -859,12 +957,16 @@ export async function discardSavedSession(expectedRevision: string): Promise<voi
       key: STATE_KEY,
       activeRevision: null,
       activeProjectId: null,
+      activePdfKey: null,
     }),
   ];
   if (state.activeProjectId) {
     const key = projectRecordKey(state.activeProjectId);
     writes.push(transaction.objectStore("sessions").delete(key));
     writes.push(transaction.objectStore("pdfs").delete(key));
+  }
+  if (state.activePdfKey) {
+    writes.push(transaction.objectStore("pdfs").delete(state.activePdfKey));
   }
   await Promise.all(writes);
   await transaction.done;
@@ -880,7 +982,7 @@ export async function closeActiveSession(
   const transaction = database.transaction(["sessions", "pdfs"], "readwrite");
   void transaction.done.catch(() => undefined);
   const state = await requireExpectedRevision(transaction, expectedRevision);
-  const activePdf = await transaction.objectStore("pdfs").get(ACTIVE_KEY);
+  const activePdf = await readActivePdfRecord(transaction, state);
   const writes: Array<Promise<unknown>> = [];
   if (state.activeProjectId && activePdf) {
     writes.push(
@@ -902,6 +1004,7 @@ export async function closeActiveSession(
       key: STATE_KEY,
       activeRevision: null,
       activeProjectId: null,
+      activePdfKey: null,
     }),
   );
   await finishWrites(transaction, writes);
@@ -923,7 +1026,7 @@ export async function discardSavedProject(
   if (!isProjectRecord(project)) {
     return abort(transaction, new Error("The selected project is no longer available."));
   }
-  const isActive = state.activeProjectId === projectId;
+  const isActive = state.activeProjectId === projectId || state.activePdfKey === key;
   const writes: Array<Promise<unknown>> = [
     transaction.objectStore("sessions").delete(key),
     transaction.objectStore("pdfs").delete(key),
@@ -939,6 +1042,7 @@ export async function discardSavedProject(
         key: STATE_KEY,
         activeRevision: null,
         activeProjectId: null,
+        activePdfKey: null,
       }),
     );
   }

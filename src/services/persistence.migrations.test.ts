@@ -182,7 +182,22 @@ it.each([5, 6, 7])("moves V%i records off the key they were saved under", async 
 
   const project = expect.stringMatching(/^project:/) as string;
   expect(await storedKeys("sessions")).toStrictEqual(["active-v2", "persistence-v2", project]);
-  expect(await storedKeys("pdfs")).toStrictEqual(["active-v2", project]);
+  expect(await storedKeys("pdfs")).toStrictEqual([project]);
+});
+
+it.each([8, 11, 18])("removes the duplicate active PDF saved by V%i", async (version) => {
+  const name = fixtureName(version);
+  await writeStoredRecords(
+    storedRecords(version, await savedText(name), await storedPdf(version, name)),
+  );
+
+  const loaded = await loadSavedSession();
+
+  expect(loaded?.session).toStrictEqual(await expectedSession(name));
+  expect(await bytesOf(loaded!.pdfBlob)).toStrictEqual(await pdfBytes());
+  const project = expect.stringMatching(/^project:/) as string;
+  expect(await storedKeys("sessions")).toStrictEqual(["active-v2", "persistence-v2", project]);
+  expect(await storedKeys("pdfs")).toStrictEqual([project]);
 });
 
 describe.each(PROJECT_FILE_VERSIONS)("a project file exported by schema V%i", (version) => {
