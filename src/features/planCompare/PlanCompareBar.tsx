@@ -102,7 +102,7 @@ export function PlanCompareBar({ session = planCompareSession }: PlanCompareBarP
               </span>
               <Button
                 className={styles.fixed}
-                variant="secondary"
+                variant="ghost"
                 size="compact"
                 disabled={state.align !== "off"}
                 onClick={session.toggleFitWidth}
@@ -113,7 +113,7 @@ export function PlanCompareBar({ session = planCompareSession }: PlanCompareBarP
           )}
           <Button
             className={styles.fixed}
-            variant="secondary"
+            variant="ghost"
             size="compact"
             disabled={state.align !== "off"}
             onClick={session.beginAlign}
