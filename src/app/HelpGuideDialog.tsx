@@ -107,6 +107,7 @@ export default function HelpGuideDialog({ onClose }: { onClose: () => void }) {
       size="large"
       title="Help & getting started"
       className={styles.dialog}
+      bodyClassName={styles.body}
       onClose={onClose}
       actions={
         <>

@@ -1,5 +1,5 @@
 .dialog.dialog {
-  width: min(980px, calc(100vw - var(--space-32)));
+  width: min(var(--geometry-studio-dialog-width), calc(100vw - var(--space-32)));
 }
 .tabs {
   display: flex;
@@ -12,12 +12,13 @@
   font-size: var(--font-size-base);
   font-weight: var(--font-weight-medium);
   border: 0;
-  border-bottom: 2px solid transparent;
+  border-bottom: var(--geometry-selection-indicator-width) solid transparent;
   background: transparent;
   color: var(--color-text-secondary);
   padding: var(--space-8) var(--space-12);
   min-height: var(--target-current);
   cursor: pointer;
+  transition: var(--transition-interactive);
 }
 .tabs button:hover {
   background: var(--color-control-hover-surface);
@@ -29,29 +30,30 @@
 }
 .tabs button:focus-visible {
   outline: var(--focus-outline);
-  outline-offset: -3px;
+  outline-offset: calc(-1 * var(--focus-offset));
 }
 .panel {
   display: grid;
   grid-template-columns: minmax(0, 1.8fr) minmax(270px, 1fr);
   align-items: start;
   gap: var(--space-24);
-  padding-block: var(--space-16) var(--space-4);
+  padding-block: var(--space-12) var(--space-4);
   font-size: var(--font-size-base);
-  line-height: 1.55;
+  line-height: var(--line-height-base);
 }
 .panel video {
   width: 100%;
   aspect-ratio: 1200/760;
   display: block;
   border: var(--border-width) solid var(--color-divider);
-  border-radius: var(--radius-overlay);
+  border-radius: var(--radius-control);
   background: var(--color-surface-viewer);
 }
 .panel h2 {
   margin: 0;
-  font-size: var(--font-size-quantity);
-  line-height: 1.25;
+  font-size: var(--font-size-identity);
+  line-height: var(--line-height-identity);
+  font-weight: var(--font-weight-semibold);
   color: var(--color-text-primary);
 }
 .panel ol {
@@ -63,15 +65,15 @@
   margin-bottom: var(--space-12);
 }
 .panel li::marker {
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-accent);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
 }
 .panel p {
   border-top: var(--border-width) solid var(--color-divider);
   padding-top: var(--space-12);
 }
 .link {
-  color: var(--color-accent);
+  color: var(--color-text-secondary);
   font-size: var(--font-size-base);
   text-underline-offset: 3px;
   padding: var(--space-4);
@@ -79,12 +81,33 @@
 .link:nth-child(2) {
   margin-right: auto;
 }
-@media (max-width: 760px) {
+@media (max-width: 800px) {
   .panel {
     grid-template-columns: 1fr;
     gap: var(--space-12);
   }
   .tabs button {
     padding-inline: var(--space-8);
+  }
+}
+.panel strong {
+  font-weight: var(--font-weight-medium);
+}
+.tabs button:active {
+  background: var(--color-control-active-surface);
+}
+.link:hover {
+  color: var(--color-text-primary);
+}
+.body.body {
+  padding: var(--space-12);
+}
+@media (max-width: 520px) {
+  .tabs {
+    gap: 0;
+  }
+  .tabs button {
+    padding-inline: var(--space-4);
+    font-size: var(--font-size-secondary);
   }
 }
