@@ -1,0 +1,90 @@
+.dialog.dialog {
+  width: min(980px, calc(100vw - var(--space-32)));
+}
+.tabs {
+  display: flex;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  border-bottom: var(--border-width) solid var(--color-divider);
+}
+.tabs button {
+  font: inherit;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+  padding: var(--space-8) var(--space-12);
+  min-height: var(--target-current);
+  cursor: pointer;
+}
+.tabs button:hover {
+  background: var(--color-control-hover-surface);
+}
+.tabs button[aria-selected="true"] {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  background: var(--color-selection-surface);
+}
+.tabs button:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: -3px;
+}
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(270px, 1fr);
+  align-items: start;
+  gap: var(--space-24);
+  padding-block: var(--space-16) var(--space-4);
+  font-size: var(--font-size-base);
+  line-height: 1.55;
+}
+.panel video {
+  width: 100%;
+  aspect-ratio: 1200/760;
+  display: block;
+  border: var(--border-width) solid var(--color-divider);
+  border-radius: var(--radius-overlay);
+  background: var(--color-surface-viewer);
+}
+.panel h2 {
+  margin: 0;
+  font-size: var(--font-size-quantity);
+  line-height: 1.25;
+  color: var(--color-text-primary);
+}
+.panel ol {
+  padding-left: var(--space-16);
+  margin: var(--space-16) 0;
+}
+.panel li {
+  padding-left: var(--space-4);
+  margin-bottom: var(--space-12);
+}
+.panel li::marker {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-accent);
+}
+.panel p {
+  border-top: var(--border-width) solid var(--color-divider);
+  padding-top: var(--space-12);
+}
+.link {
+  color: var(--color-accent);
+  font-size: var(--font-size-base);
+  text-underline-offset: 3px;
+  padding: var(--space-4);
+}
+.link:nth-child(2) {
+  margin-right: auto;
+}
+@media (max-width: 760px) {
+  .panel {
+    grid-template-columns: 1fr;
+    gap: var(--space-12);
+  }
+  .tabs button {
+    padding-inline: var(--space-8);
+  }
+}

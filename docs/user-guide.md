@@ -4,6 +4,8 @@
 
 On this page: [Scales](#scales) · [Measurements and totals](#measurements-and-totals) · [View and settings](#view-and-settings) · [Install and offline](#install-the-app-and-use-it-offline) · [Projects and recovery](#projects-and-recovery) · [Exports](#exports) · [Keyboard controls](#keyboard-controls)
 
+Open **?** next to Settings for five short walkthroughs. Pick a topic and play its video or follow the steps alongside it.
+
 ## Scales
 
 Each page supports multiple named scales. In **Scales → Add scale**, choose:
