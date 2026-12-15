@@ -27,14 +27,21 @@
 }
 .tabs button {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-8);
+  padding: var(--space-4);
   font-weight: var(--font-weight-medium);
   min-height: max(var(--target-current), var(--space-48));
   border-block: var(--geometry-selection-indicator-width) solid transparent;
 }
-.tabs span {
+.tabContent {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  width: 100%;
+  border-radius: var(--radius-control);
+  transition: var(--transition-interactive);
+}
+.tabContent > span {
   display: flex;
 }
 .tabs svg {
@@ -50,11 +57,11 @@
   border-bottom-color: var(--color-accent);
   color: var(--color-accent);
 }
-.tabs button:hover,
+.tabs button:hover .tabContent,
 .instructions button:hover {
   background-color: var(--color-control-hover-surface);
 }
-.tabs button:active,
+.tabs button:active .tabContent,
 .instructions button:active {
   background-color: var(--color-control-active-surface);
 }
@@ -100,8 +107,13 @@
   font-variant-numeric: tabular-nums;
   color: var(--color-text-secondary);
 }
-.controls > button:first-child {
-  min-width: calc(var(--space-40) * 2);
+.playback {
+  display: grid;
+  grid-template-columns: var(--geometry-icon-size-small) 3.25em;
+  gap: var(--space-8);
+  align-items: center;
+  text-align: left;
+  stroke-width: var(--icon-stroke-width);
 }
 .controls svg {
   width: var(--geometry-icon-size-small);
@@ -231,7 +243,6 @@
 }
 @media (max-width: 430px) {
   .controls > button:first-child {
-    min-width: 0;
     padding-inline: var(--space-4);
   }
 }

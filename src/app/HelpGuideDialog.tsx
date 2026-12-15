@@ -224,13 +224,25 @@ function Lesson({ topic, clip }: { topic: Topic; clip: string }) {
         </button>
         <div className={styles.controls}>
           <Button size="compact" variant="ghost" onClick={() => play()}>
-            <svg viewBox="0 0 20 20" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d={playing ? "M5 4h3v12H5zM12 4h3v12h-3z" : "M5 3l11 7-11 7z"}
-              />
-            </svg>
-            {action}
+            <span className={styles.playback}>
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                {action === "Replay" ? (
+                  <path
+                    d="M4 4v5h5M4 9a6.5 6.5 0 1 1 1.4 5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                ) : (
+                  <path
+                    fill="currentColor"
+                    d={playing ? "M5 4h3v12H5zM12 4h3v12h-3z" : "M5 3l11 7-11 7z"}
+                  />
+                )}
+              </svg>
+              {action}
+            </span>
           </Button>
           <input
             type="range"
@@ -382,8 +394,10 @@ export default function HelpGuideDialog({ onClose }: { onClose: () => void }) {
             tabIndex={index === i ? 0 : -1}
             onClick={() => setIndex(i)}
           >
-            <span aria-hidden="true">{icon}</span>
-            {label}
+            <span className={styles.tabContent}>
+              <span aria-hidden="true">{icon}</span>
+              {label}
+            </span>
           </button>
         ))}
       </div>
