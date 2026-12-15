@@ -60,13 +60,14 @@ const INITIAL_STATE: PlanCompareState = {
 };
 
 export interface PlanCompareDependencies {
-  loadPdf: (file: File) => Promise<LoadedPdf>;
+  loadPdf: (file: File, signal: AbortSignal) => Promise<LoadedPdf>;
   createDiff: CreatePlanDiff;
   renderGray: typeof renderPageGray;
 }
 
 const defaultDependencies: PlanCompareDependencies = {
-  loadPdf: async (file) => (await import("../../services/pdf")).loadPdf(file),
+  loadPdf: async (file, signal) =>
+    (await import("../../app/openPdf")).openPdf(file, file.name, signal),
   createDiff: createPlanDiff,
   renderGray: renderPageGray,
 };
@@ -104,6 +105,7 @@ export function createPlanCompareSession(dependencies: Partial<PlanCompareDepend
   let diff: ReturnType<CreatePlanDiff> | null = null;
   let scale = 1;
   let controller: AbortController | null = null;
+  let opening: AbortController | null = null;
   let openGeneration = 0;
   let alignReference: Point | null = null;
   let renderedFor: {
@@ -176,6 +178,8 @@ export function createPlanCompareSession(dependencies: Partial<PlanCompareDepend
 
   /** Drops the other PDF and the worker; what the page gave (page, colours) stays. */
   function release() {
+    opening?.abort();
+    opening = null;
     openGeneration += 1;
     endDiff();
     renderedFor = null;
@@ -221,7 +225,8 @@ export function createPlanCompareSession(dependencies: Partial<PlanCompareDepend
       for (const listener of [...listeners]) listener();
       try {
         validatePdfFile(file);
-        const loaded = await loadPdf(file);
+        opening = new AbortController();
+        const loaded = await loadPdf(file, opening.signal);
         if (generation !== openGeneration) {
           void loaded.loadingTask.destroy().catch(() => undefined);
           return;
@@ -232,6 +237,10 @@ export function createPlanCompareSession(dependencies: Partial<PlanCompareDepend
         void start();
       } catch (error) {
         if (generation !== openGeneration) return;
+        if (error instanceof DOMException && error.name === "AbortError") {
+          toInitial();
+          return;
+        }
         set({
           phase: "error",
           message: error instanceof PdfUserError ? error.message : PLAN_COMPARE_OPEN_PROBLEM,

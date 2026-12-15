@@ -47,14 +47,13 @@ import type { RecoveredPlanStartupWorkspace } from "./recoveredPlanStartupPrefer
 import type { WorkspaceModule } from "./workspaceState";
 import sampleProjectUrl from "../../assets/orchard-house-sample.planispan?url";
 
-const importPdfRuntime = () => import("../services/pdf");
+const importPdfRuntime = () => import("./openPdf");
 
 /** Downloads PDF.js ahead of the first plan so opening one does not wait for it. */
 export const preloadPdfRuntime = (): Promise<void> => importPdfRuntime().then(() => undefined);
 
-async function loadPdfRuntime(blob: Blob): Promise<LoadedPdf> {
-  const { loadPdf } = await importPdfRuntime();
-  return loadPdf(blob);
+function cancelled(error: unknown) {
+  return error instanceof DOMException && error.name === "AbortError";
 }
 
 class StorageUnreadableError extends Error {
@@ -773,6 +772,13 @@ export function usePdfSessionLifecycle({
     });
   }
 
+  async function loadPdfRuntime(blob: Blob, name: string, generation: number) {
+    const lifecycle = pdfLoadLifecycleRef.current;
+    const { openPdf } = await importPdfRuntime();
+    if (!lifecycle.isCurrent(generation)) throw new DOMException("Superseded", "AbortError");
+    return openPdf(blob, name, lifecycle.signal);
+  }
+
   async function chooseFile(file: File) {
     if (!canLeaveCurrentProject()) return;
     const loadGeneration = pdfLoadLifecycleRef.current.begin();
@@ -782,7 +788,7 @@ export function usePdfSessionLifecycle({
     let handedOff = false;
     try {
       validatePdfFile(file);
-      loaded = await loadPdfRuntime(file);
+      loaded = await loadPdfRuntime(file, file.name, loadGeneration);
       if (disposedRef.current || !pdfLoadLifecycleRef.current.isCurrent(loadGeneration)) {
         await destroyPdf(loaded);
         return;
@@ -821,7 +827,7 @@ export function usePdfSessionLifecycle({
         error instanceof PdfUserError
           ? error.message
           : "The PDF could not be opened. Try another file.";
-      setError(message);
+      if (!cancelled(error)) setError(message);
       finishPdfLoad(loadGeneration);
     }
   }
@@ -840,7 +846,7 @@ export function usePdfSessionLifecycle({
       const projectFile = await file;
       if (disposedRef.current || !pdfLoadLifecycleRef.current.isCurrent(loadGeneration)) return;
       const imported = await readProjectFile(projectFile);
-      loaded = await loadPdfRuntime(imported.pdfBlob);
+      loaded = await loadPdfRuntime(imported.pdfBlob, imported.session.pdf.name, loadGeneration);
       if (disposedRef.current || !pdfLoadLifecycleRef.current.isCurrent(loadGeneration)) {
         await destroyPdf(loaded);
         return;
@@ -874,7 +880,8 @@ export function usePdfSessionLifecycle({
     } catch (error) {
       if (loaded && !handedOff) await destroyPdf(loaded);
       if (disposedRef.current || !pdfLoadLifecycleRef.current.isCurrent(loadGeneration)) return;
-      setError(error instanceof Error ? error.message : "The project could not be imported.");
+      if (!cancelled(error))
+        setError(error instanceof Error ? error.message : "The project could not be imported.");
       finishPdfLoad(loadGeneration);
     }
   }
@@ -969,7 +976,7 @@ export function usePdfSessionLifecycle({
       const savedProject = recoveryCandidate ?? (await loadSavedProject(projectId));
       if (!savedProject) throw new Error("The selected project is no longer available.");
       const preparedPdfBlob = await copyPdfBlob(savedProject.pdfBlob);
-      loaded = await loadPdfRuntime(preparedPdfBlob);
+      loaded = await loadPdfRuntime(preparedPdfBlob, savedProject.session.pdf.name, loadGeneration);
       if (disposedRef.current || !pdfLoadLifecycleRef.current.isCurrent(loadGeneration)) {
         await destroyPdf(loaded);
         loaded = null;
@@ -1105,6 +1112,7 @@ export function usePdfSessionLifecycle({
         updateAutosaveStatus(previousAutosaveStatus);
       }
       if (disposedRef.current || !pdfLoadLifecycleRef.current.isCurrent(loadGeneration)) return;
+      if (cancelled(error)) return;
       console.error("Saved PDF recovery failed.", error);
       setError("This project could not be opened. Its saved copy has been kept on this device.");
     } finally {

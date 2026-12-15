@@ -33,6 +33,8 @@ Planispan is a free, open-source tool for measuring PDF plans and estimating cos
 
 ## Keep your work
 
+Protected PDFs open for viewing and measuring. Planispan asks for the password again when you reopen the project. Encrypted PDFs cannot be exported as annotated PDFs.
+
 Planispan saves projects in the current browser profile or desktop app. Before switching devices or clearing site data, export a `.planispan` backup. It includes the PDF and your editable measurements.
 
 [Moving from Plan Measure?](docs/user-guide.md#moving-from-plan-measure) You can still open `.planmeasure` backups.
