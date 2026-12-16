@@ -704,6 +704,34 @@ describe("annotated PDF export", () => {
     timeout.mockRestore();
   });
 
+  it("removes the link and releases the URL when the click fails", async () => {
+    const source = await sourcePdf();
+    const createObjectURL = vi.fn(() => "blob:annotated-pdf");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", { ...URL, createObjectURL, revokeObjectURL });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {
+      throw new Error("The download was blocked.");
+    });
+    let revokeLater: (() => void) | null = null;
+    const timeout = vi
+      .spyOn(window as Window, "setTimeout")
+      .mockImplementation((handler: TimerHandler) => {
+        if (typeof handler === "function") revokeLater = handler as () => void;
+        return 1;
+      });
+
+    await expect(downloadAnnotatedPdf(sessionFixture(), sourceDocument(source))).rejects.toThrow(
+      "The download was blocked.",
+    );
+
+    expect((click.mock.contexts[0] as HTMLAnchorElement).isConnected).toBe(false);
+    expect(revokeLater).not.toBeNull();
+    revokeLater!();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:annotated-pdf");
+    click.mockRestore();
+    timeout.mockRestore();
+  });
+
   it("plans and draws labels for named Count items and respects showLabels", async () => {
     const session = sessionFixture();
     session.pages[1]!.measurements = [
