@@ -13,6 +13,7 @@ import { createStandardScalePreset } from "../features/calibration/standardScale
 import { createPageCalibrationFromRatio } from "../features/calibration/ratioCalibration";
 import type {
   CurrentSession,
+  Measurement,
   PathMeasurement,
   PathMeasurementV5,
   Point,
@@ -1665,7 +1666,7 @@ describe("session persistence", () => {
     it("keeps the null calibration and color of a cloud next to calibrated measurements", () => {
       const session = cloudSession();
       const cloud = session.pages[1]!.measurements[0]!;
-      if (cloud.type === "count") throw new Error("Expected a path measurement.");
+      if (cloud.type !== "cloud") throw new Error("Expected a cloud measurement.");
       cloud.color = "#2465c7";
       session.pages[2]!.measurements.push(uncalibratedCloud("other-free-cloud"));
 
@@ -1707,18 +1708,24 @@ describe("session persistence", () => {
           visible: true,
         };
         const valid = currentMeasuredSession();
-        valid.pages[2]!.measurements.push(measurement);
+        valid.pages[2]!.measurements.push(measurement as Measurement);
         expect(deserializeSession(serializeSession(valid))).toEqual(valid);
 
         const onCalibratedPage = currentMeasuredSession();
-        onCalibratedPage.pages[2]!.measurements.push({ ...measurement, calibrationId: null });
+        onCalibratedPage.pages[2]!.measurements.push({
+          ...measurement,
+          calibrationId: null,
+        } as unknown as Measurement);
         expect(() => serializeSession(onCalibratedPage)).toThrow();
         const parsed = JSON.parse(serializeSession(valid));
         parsed.pages[2].measurements[1].calibrationId = null;
         expect(() => deserializeSession(JSON.stringify(parsed))).toThrow();
 
         const onUncalibratedPage = currentMeasuredSession();
-        onUncalibratedPage.pages[1]!.measurements.push({ ...measurement, calibrationId: null });
+        onUncalibratedPage.pages[1]!.measurements.push({
+          ...measurement,
+          calibrationId: null,
+        } as unknown as Measurement);
         expect(() => serializeSession(onUncalibratedPage)).toThrow();
       },
     );
@@ -1946,7 +1953,7 @@ describe("session persistence", () => {
       function coloredSession(color: string | null = "#2465c7"): CurrentSession {
         const session = quickShapeSession();
         const cloud = session.pages[2]!.measurements.find((item) => item.id === "cloud")!;
-        if (cloud.type === "count") throw new Error("Expected a path measurement.");
+        if (cloud.type !== "cloud") throw new Error("Expected a cloud measurement.");
         if (color !== null) cloud.color = color;
         return session;
       }

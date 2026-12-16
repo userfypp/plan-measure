@@ -44,6 +44,7 @@ import type {
 } from "../../types/domain";
 import {
   areEffectivelyIdentical,
+  isAreaMeasurement,
   isAreaMeasurementType,
   isMeasurementType,
   measurementPathSpecs,
@@ -526,10 +527,7 @@ export function PdfViewer({
       if (sourceDraft?.type === "path" && sourceDraft.cutoutTargetId) {
         const targetId = sourceDraft.cutoutTargetId;
         const target = page.measurements.find((item) => item.id === targetId);
-        const existing =
-          target && target.type !== "count" && isAreaMeasurementType(target.type)
-            ? (target.cutouts ?? [])
-            : [];
+        const existing = target && isAreaMeasurement(target) ? (target.cutouts ?? []) : [];
         const cutoutType = isAreaMeasurementType(measurementType) ? measurementType : "polygon";
         const accepted = setPolygonCutouts({
           pageNumber: page.pageNumber,

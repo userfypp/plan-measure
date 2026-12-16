@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { preloadWhenIdle } from "./idlePreload";
+import { afterPageLoad, preloadWhenIdle } from "./idlePreload";
 
 const originalConnection = Object.getOwnPropertyDescriptor(window.navigator, "connection");
 const originalRequestIdleCallback = Object.getOwnPropertyDescriptor(window, "requestIdleCallback");
@@ -17,6 +17,28 @@ afterEach(() => {
   restoreProperty(window.navigator, "connection", originalConnection);
   restoreProperty(window, "requestIdleCallback", originalRequestIdleCallback);
   restoreProperty(window, "cancelIdleCallback", originalCancelIdleCallback);
+});
+
+it("runs after the page load event, or immediately when it already fired", () => {
+  const readyState = Object.getOwnPropertyDescriptor(document, "readyState");
+  try {
+    Object.defineProperty(document, "readyState", { value: "loading", configurable: true });
+    const callback = vi.fn();
+    afterPageLoad(callback);
+    expect(callback).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event("load"));
+    expect(callback).toHaveBeenCalledOnce();
+    window.dispatchEvent(new Event("load"));
+    expect(callback).toHaveBeenCalledOnce();
+
+    Object.defineProperty(document, "readyState", { value: "complete", configurable: true });
+    const immediate = vi.fn();
+    afterPageLoad(immediate);
+    expect(immediate).toHaveBeenCalledOnce();
+  } finally {
+    if (readyState) Object.defineProperty(document, "readyState", readyState);
+    else delete (document as unknown as Record<string, unknown>).readyState;
+  }
 });
 
 it("runs preloads one at a time and continues after a failure", async () => {

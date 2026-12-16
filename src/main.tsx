@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App";
-import { preloadWhenIdle } from "./app/idlePreload";
+import { afterPageLoad, preloadWhenIdle } from "./app/idlePreload";
 import { installOverlayScrollbars } from "./app/overlayScrollbars";
 import { installScrollHover } from "./app/scrollHover";
 import { ThemeProvider } from "./app/themeState";
@@ -21,7 +21,7 @@ installInputModality();
 installClickFocus();
 
 if (import.meta.env.PROD) {
-  window.addEventListener("load", () =>
+  afterPageLoad(() =>
     preloadWhenIdle([
       () =>
         import("./app/serviceWorkerRegistration").then((module) => module.registerServiceWorker()),
