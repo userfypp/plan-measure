@@ -75,14 +75,21 @@ describe("writeXlsx", () => {
     expect(cells[27]!.getAttribute("r")).toBe("AB1");
   });
 
-  it.each(["", "a".repeat(32), "Bad/name", "Bad[name]"])(
-    "rejects the invalid sheet name %j",
-    (name) => {
-      expect(() => writeXlsx([[name, table]])).toThrow("Invalid spreadsheet sheet name");
-    },
-  );
+  it.each([
+    "",
+    "a".repeat(32),
+    "Bad/name",
+    "Bad[name]",
+    "'Sheet",
+    "Sheet'",
+    "His\ntory",
+    "History",
+    "history",
+  ])("rejects the invalid sheet name %j", (name) => {
+    expect(() => writeXlsx([[name, table]])).toThrow("Invalid spreadsheet sheet name");
+  });
 
-  it.each(["Q&A <\"x\"> 'y'", "a".repeat(31), "Sheet 1", "Ünï"])(
+  it.each(["Q&A <\"x\"> 'y' z", "a".repeat(31), "Sheet 1", "Ünï"])(
     "writes the valid sheet name %j escaped in the workbook",
     (name) => {
       const sheets = part(writeXlsx([[name, table]]), "/xl/workbook.xml").getElementsByTagName(
@@ -95,6 +102,18 @@ describe("writeXlsx", () => {
 
   it.each(["a\\b", "a?b", "a*b", "a]b", "a:b"])("rejects the sheet name %j", (name) => {
     expect(() => writeXlsx([[name, table]])).toThrow("Invalid spreadsheet sheet name");
+  });
+
+  it("preserves CR, LF and TAB in shared strings", () => {
+    const value = "a\r\nb\tc'd";
+    const strings = Array.from(
+      part(
+        writeXlsx([["Data", sheet(["text"], [[value]])]]),
+        "/xl/sharedStrings.xml",
+      ).getElementsByTagName("t"),
+      (node) => node.textContent,
+    );
+    expect(strings).toEqual(["text", value]);
   });
 
   it("stores formula-like text as shared strings, never as formulas", () => {

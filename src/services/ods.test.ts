@@ -69,7 +69,7 @@ describe("writeOds", () => {
   });
 
   it("writes every sheet in order with its name escaped", () => {
-    const names = ["Q&A <\"x\"> 'y'", "Second"];
+    const names = ["Q&A <\"x\"> 'y' z", "Second"];
     const tables = Array.from(
       content(writeOds(names.map((name) => [name, sheet(["x"])] as const))).getElementsByTagNameNS(
         TABLE,
@@ -80,14 +80,26 @@ describe("writeOds", () => {
     expect(tables).toEqual(names);
   });
 
-  it.each(["", "a".repeat(32), "a\\b", "a/b", "a?b", "a*b", "a[b", "a]b", "a:b"])(
-    "rejects the sheet name %j that Excel and LibreOffice refuse",
-    (name) => {
-      expect(() => writeOds([[name, sheet(["x"])]])).toThrow(
-        `Invalid spreadsheet sheet name: ${JSON.stringify(name)}.`,
-      );
-    },
-  );
+  it.each([
+    "",
+    "a".repeat(32),
+    "a\\b",
+    "a/b",
+    "a?b",
+    "a*b",
+    "a[b",
+    "a]b",
+    "a:b",
+    "'Sheet",
+    "Sheet'",
+    "His\ntory",
+    "History",
+    "history",
+  ])("rejects the sheet name %j that Excel and LibreOffice refuse", (name) => {
+    expect(() => writeOds([[name, sheet(["x"])]])).toThrow(
+      `Invalid spreadsheet sheet name: ${JSON.stringify(name)}.`,
+    );
+  });
 
   it("accepts a sheet name of exactly 31 characters", () => {
     const name = "a".repeat(31);
@@ -112,6 +124,29 @@ describe("writeOds", () => {
       writeOds([["Data", sheet(["a", "b", "c", "d"])]]),
     ).getElementsByTagNameNS(TABLE, "table-column")[0]!;
     expect(column.getAttributeNS(TABLE, "number-columns-repeated")).toBe("4");
+  });
+
+  it("omits the column declaration for a table without headers", () => {
+    const table = content(writeOds([["Data", sheet([])]])).getElementsByTagNameNS(
+      TABLE,
+      "table",
+    )[0]!;
+    expect(table.getElementsByTagNameNS(TABLE, "table-column")).toHaveLength(0);
+  });
+
+  it("only marks leading, trailing and repeated spaces with text:s", () => {
+    const TEXT = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+    for (const [value, expected] of [
+      ["a b", 0],
+      ["a  b", 1],
+      [" a ", 2],
+      ["a\tb", 0],
+    ] as const) {
+      const cell = cellsOf(content(writeOds([["Data", sheet(["text"], [[value]])]])))[1]!;
+      const spaces = cell.getElementsByTagNameNS(TEXT, "s");
+      expect(spaces).toHaveLength(expected);
+      if (value === "a  b") expect(spaces[0]!.getAttributeNS(TEXT, "c")).toBe("2");
+    }
   });
 
   it("stores the mimetype first and uncompressed so readers can sniff the package", () => {

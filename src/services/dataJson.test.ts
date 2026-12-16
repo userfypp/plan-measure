@@ -795,6 +795,27 @@ describe("JSON derived quantities", () => {
     expect(() => buildDataJson(infinitePrice)).toThrow(RangeError);
   });
 
+  it("rejects duplicate rate IDs and out-of-range rate values", () => {
+    const duplicate = ratedFixture();
+    duplicate.classificationRates.push(structuredClone(duplicate.classificationRates[0]!));
+    expect(() => buildDataJson(duplicate)).toThrow(/duplicate classification rate ID/);
+
+    for (const edit of [
+      (rates: CurrentSession["classificationRates"][number]) => (rates.derivation!.factorMm = 0),
+      (rates: CurrentSession["classificationRates"][number]) => (rates.price!.amount = -1),
+      (rates: CurrentSession["classificationRates"][number]) => (rates.wastePercent = 0),
+      (rates: CurrentSession["classificationRates"][number]) => (rates.slopeFactor = 1),
+      (rates: CurrentSession["classificationRates"][number]) => {
+        rates.derivation = null;
+        rates.price = null;
+      },
+    ]) {
+      const session = ratedFixture();
+      edit(session.classificationRates[0]!);
+      expect(() => buildDataJson(session)).toThrow(/invalid classification rates/);
+    }
+  });
+
   it("exports schemaVersion 8 with wastePercent, slopeFactor, and adjusted takeoff quantities", () => {
     const session = ratedFixture();
     session.classificationRates[0] = {
