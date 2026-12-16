@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { summarizeScenarios, compareBenchmarks } from "./benchmark.mjs";
 import { gesture, measure, ready } from "./browser.mjs";
 
@@ -40,6 +41,8 @@ export function pageBrowserFixture(directory) {
 export async function pageBrowserBenchmarks({
   context,
   root,
+  results = path.join(root, "results"),
+  capture = false,
   fixtures,
   samples,
   cpus,
@@ -58,6 +61,13 @@ export async function pageBrowserBenchmarks({
     scenarios: [],
   };
   const labels = pageBrowserFixture(path.join(root, ".tmp"));
+  if (capture)
+    output.fixtureHashes = Object.fromEntries(
+      Object.entries({ labels, scan: fixtures.scan }).map(([name, file]) => [
+        name,
+        createHash("sha256").update(fs.readFileSync(file)).digest("hex"),
+      ]),
+    );
   for (let sample = 0; sample < samples; sample++)
     for (const cpu of cpus)
       for (const [fixtureName, file] of [
@@ -79,7 +89,7 @@ export async function pageBrowserBenchmarks({
             gestureTiming,
           });
           fs.writeFileSync(
-            path.join(root, "results/page-browser-latest.json"),
+            path.join(results, "page-browser-latest.json"),
             JSON.stringify(output, null, 2),
           );
           console.log(JSON.stringify(output.rawSamples.at(-1)));
@@ -142,15 +152,34 @@ export async function pageBrowserBenchmarks({
           await c.result.close();
         }
       }
-  return finishPageBrowserRun({ root, output, cpus, recordBaseline, updateBaseline });
+  return finishPageBrowserRun({
+    root,
+    results,
+    capture,
+    output,
+    cpus,
+    recordBaseline,
+    updateBaseline,
+  });
 }
 
-export function finishPageBrowserRun({ root, output, cpus, recordBaseline, updateBaseline }) {
+export function finishPageBrowserRun({
+  root,
+  results = path.join(root, "results"),
+  capture = false,
+  output,
+  cpus,
+  recordBaseline,
+  updateBaseline,
+}) {
+  if (capture && (recordBaseline || updateBaseline))
+    throw Error("A paired capture cannot record a baseline");
   const { samples } = output;
   const baselineFile = path.join(root, "page-browser-baseline.json");
-  const baseline = fs.existsSync(baselineFile)
-    ? JSON.parse(fs.readFileSync(baselineFile, "utf8"))
-    : null;
+  const baseline =
+    !capture && fs.existsSync(baselineFile)
+      ? JSON.parse(fs.readFileSync(baselineFile, "utf8"))
+      : null;
   // A new reference must use its own calibration, including when replacing
   // an older one. Only comparisons scale samples to the saved reference.
   const recording = recordBaseline || updateBaseline;
@@ -193,10 +222,7 @@ export function finishPageBrowserRun({ root, output, cpus, recordBaseline, updat
           ]
         : [];
     });
-  fs.writeFileSync(
-    path.join(root, "results/page-browser-latest.json"),
-    JSON.stringify(output, null, 2),
-  );
+  fs.writeFileSync(path.join(results, "page-browser-latest.json"), JSON.stringify(output, null, 2));
   if (output.panelWarnings.length) console.warn(output.panelWarnings.join("\n"));
   if (recording) {
     if (samples !== 5 || cpus.length !== 2)
@@ -209,7 +235,7 @@ export function finishPageBrowserRun({ root, output, cpus, recordBaseline, updat
     if (measuredSamples.length !== output.scenarios.length * 5)
       throw Error("Incomplete page browser baseline samples.");
     fs.writeFileSync(baselineFile, JSON.stringify(baselineOutput, null, 2) + "\n");
-  } else if (samples === 5 && cpus.length === 2) {
+  } else if (!capture && samples === 5 && cpus.length === 2) {
     if (!baseline)
       throw Error("Missing page browser baseline; record it with --record-page-browser-baseline.");
     const failures = compareBenchmarks(output, baseline);

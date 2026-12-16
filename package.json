@@ -19,6 +19,7 @@
     "perf:size": "node perf/size.mjs",
     "perf:size:diff": "node perf/size-diff.mjs",
     "perf:e2e": "node perf/run.mjs",
+    "perf:e2e:paired": "node perf/paired.mjs",
     "perf:e2e:strict": "node perf/run.mjs --strict",
     "perf:update-baseline": "node perf/run.mjs --update-baseline",
     "perf:selftest": "node --test perf/budgets.check.mjs perf/harness.check.mjs perf/browser.check.mjs",

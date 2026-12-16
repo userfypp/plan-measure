@@ -22,6 +22,7 @@ import { summarizeScenarios, compareBenchmarks } from "./benchmark.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const repo = process.env.PLAN_MEASURE_REPO || path.dirname(root);
+const capture = process.argv.includes("--capture");
 const update = process.argv.includes("--update-baseline");
 const strict = process.argv.includes("--strict");
 const updatePageBrowserBaseline = process.argv.includes("--update-page-browser-baseline");
@@ -33,6 +34,10 @@ const counts = process.env.PERF_COUNT ? [Number(process.env.PERF_COUNT)] : [1000
 const cpus = process.env.PERF_CPU ? [Number(process.env.PERF_CPU)] : [1, 4];
 const partial =
   samples !== 5 || counts.length !== 2 || cpus.length !== 2 || process.env.PERF_SKIP_PDF === "1";
+if (capture && (partial || pageBrowserOnly || update || strict || process.env.PERF_URL))
+  throw Error("A paired capture requires the full matrix, an owned preview and no other mode");
+if (capture && !path.isAbsolute(process.env.PERF_CAPTURE_DIR || ""))
+  throw Error("A paired capture requires an absolute PERF_CAPTURE_DIR");
 if (update && partial)
   throw Error("The baseline requires the full matrix and five samples; remove the PERF_* filters");
 if (
@@ -48,10 +53,13 @@ const { chromium } = await import("playwright");
 const fixtures = generateFixtures(path.join(root, ".tmp"), {
   large: process.env.PERF_SKIP_PDF !== "1",
 });
-fs.mkdirSync(path.join(root, "results"), { recursive: true });
+const results = capture ? process.env.PERF_CAPTURE_DIR : path.join(root, "results");
+fs.mkdirSync(results, { recursive: !capture });
 const baselineFile = path.join(root, "baseline.json");
 const baseline =
-  !update && fs.existsSync(baselineFile) ? JSON.parse(fs.readFileSync(baselineFile)) : null;
+  !update && !capture && fs.existsSync(baselineFile)
+    ? JSON.parse(fs.readFileSync(baselineFile))
+    : null;
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 const sourceCommit = spawnSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" });
 if (sourceCommit.status !== 0) throw Error("Could not identify the checkout commit");
@@ -62,6 +70,7 @@ const sourceDiff = spawnSync(
 );
 if (sourceDiff.status !== 0) throw Error("Could not identify the source diff");
 const buildMetrics = measureSize(path.join(repo, "dist"));
+const index = fs.readFileSync(path.join(repo, "dist/index.html"));
 const environment = {
   sourceCommit: sourceCommit.stdout.trim(),
   sourceDirty: sourceDiff.stdout.length > 0,
@@ -70,14 +79,17 @@ const environment = {
   platform: process.platform,
   arch: process.arch,
   osRelease: os.release(),
-  indexHtmlSha256: sha256(fs.readFileSync(path.join(repo, "dist/index.html"))),
+  indexHtmlSha256: sha256(index),
   startupFiles: buildMetrics.startupFiles.map((file) => ({
     file,
     sha256: sha256(fs.readFileSync(path.join(repo, "dist", file))),
   })),
 };
 const port = Number(process.env.PERF_PORT || 4183);
-const url = process.env.PERF_URL || `http://127.0.0.1:${port}/planispan/`;
+// The pinned reference predates the rebrand and serves /plan-measure/.
+const captureBase = capture && /<script\b[^>]*\bsrc="(\/(?:[\w-]+\/)*)assets\//.exec(index)?.[1];
+if (capture && !captureBase) throw Error("Could not identify the Vite build base");
+const url = process.env.PERF_URL || `http://127.0.0.1:${port}${captureBase || "/planispan/"}`;
 let server;
 if (!process.env.PERF_URL) {
   server = spawn(
@@ -101,12 +113,23 @@ if (!process.env.PERF_URL) {
     for (let attempt = 0; attempt < 60; attempt++) {
       if (server.exitCode !== null) throw Error("Preview exited: " + stderr);
       try {
-        if ((await fetch(url)).ok) break;
+        const response = await fetch(url);
+        if (response.ok && (!capture || Buffer.from(await response.arrayBuffer()).equals(index)))
+          break;
       } catch {
         /* server starting */
       }
       if (attempt === 59) throw Error("Preview not available");
       await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (capture) {
+      // Check the JS that defines each build too, not just its HTML shell.
+      for (const file of [...buildMetrics.startupFiles, ...buildMetrics.viewerFiles]) {
+        const response = await fetch(new URL(file, url), { signal: AbortSignal.timeout(5000) });
+        const local = fs.readFileSync(path.join(repo, "dist", file));
+        if (!response.ok || !Buffer.from(await response.arrayBuffer()).equals(local))
+          throw Error(`Preview did not serve the built asset: ${file}`);
+      }
     }
   } catch (error) {
     server.kill();
@@ -119,6 +142,12 @@ const output = {
   environment,
   createdAt: new Date().toISOString(),
   viewport: { width: 1440, height: 900, dpr: 2 },
+  ...(capture && {
+    fixtureHashes: {
+      control: sha256(fs.readFileSync(fixtures.control)),
+      scan: sha256(fs.readFileSync(fixtures.scan)),
+    },
+  }),
   fixture: {
     seed: 20261009,
     pdfCBytes: fs.existsSync(fixtures.scan) ? fs.statSync(fixtures.scan).size : null,
@@ -172,7 +201,7 @@ async function record(name, sample, c, action, { fps = false } = {}) {
     persistence: c.persistence,
   };
   output.rawSamples.push(row);
-  fs.writeFileSync(path.join(root, "results/latest.json"), JSON.stringify(output, null, 2));
+  fs.writeFileSync(path.join(results, "latest.json"), JSON.stringify(output, null, 2));
   console.log(JSON.stringify(row));
 }
 try {
@@ -273,20 +302,21 @@ try {
             ":\n" +
             output.targetWarnings.join("\n"),
         );
-      if (process.env.GITHUB_STEP_SUMMARY)
+      if (!capture && process.env.GITHUB_STEP_SUMMARY)
         fs.appendFileSync(
           process.env.GITHUB_STEP_SUMMARY,
           `## E2E performance: ${strict ? "strict" : "normal"} mode\n\n${output.targetWarnings.length ? "**Warning: absolute zoom minimums not met.**\n\n" + output.targetWarnings.map((warning) => "- " + warning).join("\n") : "Absolute zoom minimums met."}\n\n`,
         );
     }
-    fs.writeFileSync(path.join(root, "results/latest.json"), JSON.stringify(output, null, 2));
+    fs.writeFileSync(path.join(results, "latest.json"), JSON.stringify(output, null, 2));
     if (update) {
       // Recording a baseline keeps the warnings; strict mode enforces the minimums.
       fs.writeFileSync(baselineFile, JSON.stringify(output, null, 2) + "\n");
       console.log(
         "Baseline updated explicitly. Review and commit the diff; strict mode keeps the FPS minimums.",
       );
-    } else if (partial)
+    } else if (capture) console.log("Editor capture complete; a paired comparison is required.");
+    else if (partial)
       console.log("Partial diagnostic run: does not compare or update the baseline.");
     else {
       if (!baseline) throw Error("Missing perf/baseline.json: run perf:update-baseline explicitly");
@@ -299,6 +329,8 @@ try {
     await pageBrowserBenchmarks({
       context,
       root,
+      results,
+      capture,
       fixtures,
       samples,
       cpus,

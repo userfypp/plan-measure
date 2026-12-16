@@ -56,6 +56,127 @@ test("run rejects partial baseline writes before starting a browser or generatin
     assert.match(result.stderr, /both CPU rates with PDFs enabled/);
   }
   assert.match(cli([]).stderr, /Run npm run build before the benchmark/);
+  for (const [args, env] of [
+    [["--capture", "--update-baseline"], {}],
+    [["--capture", "--update-page-browser-baseline"], {}],
+    [["--capture", "--page-browser-only"], {}],
+    [["--capture"], { PERF_SAMPLES: "4" }],
+    [["--capture"], { PERF_URL: "https://example.com/" }],
+  ])
+    assert.match(
+      cli(args, env).stderr,
+      /requires the full matrix, an owned preview and no other mode/,
+    );
+  assert.match(cli(["--capture"]).stderr, /requires an absolute PERF_CAPTURE_DIR/);
+});
+
+test("paired CLI distinguishes a regression from a mismatched or incomplete capture", (t) => {
+  const dir = temporary(t);
+  const candidate = path.join(dir, "candidate");
+  const reference = path.join(dir, "reference");
+  for (const repo of [candidate, reference]) {
+    fs.mkdirSync(path.join(repo, "dist"), { recursive: true });
+    const git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
+    git("init", "-q");
+    fs.writeFileSync(path.join(repo, "id"), repo === candidate ? "candidate" : "reference");
+    fs.writeFileSync(path.join(repo, ".gitignore"), "/dist/\n/perf/results/\n");
+    fs.writeFileSync(path.join(repo, "dist/index.html"), "<!doctype html>");
+    git("add", ".");
+    git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "fixture");
+  }
+  const ref = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: reference,
+    encoding: "utf8",
+  }).trim();
+  const perf = path.join(candidate, "perf");
+  fs.mkdirSync(perf);
+  for (const file of [
+    "benchmark.mjs",
+    "budgets.mjs",
+    "size-budget.json",
+    "baseline.json",
+    "page-browser-baseline.json",
+  ])
+    fs.copyFileSync(new URL(file, import.meta.url), path.join(perf, file));
+  const pinned = run(candidate, fileURLToPath(new URL("paired.mjs", import.meta.url)), [
+    "--reference-commit",
+  ]);
+  assert.equal(pinned.status, 0, pinned.stderr);
+  const originals = ["baseline.json", "page-browser-baseline.json"].map((file) => [
+    file,
+    fs.readFileSync(path.join(perf, file)),
+  ]);
+  for (const [, bytes] of originals)
+    assert.equal(JSON.parse(bytes).environment.sourceCommit, pinned.stdout.trim());
+  const script = fs.readFileSync(new URL("paired.mjs", import.meta.url), "utf8");
+  fs.writeFileSync(path.join(perf, "paired.mjs"), script.replace(pinned.stdout.trim(), ref));
+  // Stub the measurement worker at the subprocess boundary, not the actual
+  // comparison, archive shape, checkout validation or chosen CLI exit code.
+  fs.writeFileSync(
+    path.join(perf, "run.mjs"),
+    `
+    import assert from "node:assert/strict";
+    import fs from "node:fs";
+    import path from "node:path";
+    import { execFileSync } from "node:child_process";
+    assert.deepEqual(process.argv.slice(2), ["--capture"]);
+    const cwd = process.env.PLAN_MEASURE_REPO;
+    const dir = process.env.PERF_CAPTURE_DIR;
+    const candidate = path.basename(cwd) === "candidate";
+    const variant = candidate ? process.env.TEST_VARIANT : "";
+    fs.mkdirSync(dir);
+    for (const [archive, result, fixtures] of [
+      ["baseline.json", "latest.json", ["control", "scan"]],
+      ["page-browser-baseline.json", "page-browser-latest.json", ["labels", "scan"]],
+    ]) {
+      const { scenarios } = JSON.parse(fs.readFileSync(new URL(archive, import.meta.url)));
+      const output = {
+        schema: 1, samples: 5,
+        environment: {
+          sourceCommit: execFileSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8" }).trim(),
+          sourceDirty: false, node: "node", platform: "linux", arch: "x64", osRelease: "test",
+          indexHtmlSha256: "0".repeat(64),
+        },
+        viewport: { width: 1440, height: 900, dpr: 2 },
+        browser: variant === "browser" ? "other" : "chrome",
+        fixtureHashes: Object.fromEntries(fixtures.map((name) => [name, (variant === "fixture" ? "1" : "0").repeat(64)])),
+        rawSamples: scenarios.flatMap(({ name, metrics }) =>
+          Array.from({ length: 5 }, (_, sample) => ({
+            name, sample, calibrationMs: 5, persistence: "IndexedDB + reapertura",
+            metrics: { ...metrics, elapsedMs: variant === "slowdown" ? 150 : 100 },
+          })),
+        ),
+      };
+      if (variant === "incomplete") output.rawSamples.pop();
+      fs.writeFileSync(path.join(dir, result), JSON.stringify(output));
+    }
+  `,
+  );
+  execFileSync("git", ["add", "perf"], { cwd: candidate });
+  execFileSync(
+    "git",
+    ["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "harness"],
+    { cwd: candidate },
+  );
+  const paired = (TEST_VARIANT) => run(candidate, "perf/paired.mjs", [reference], { TEST_VARIANT });
+  const pass = paired("identity");
+  assert.equal(pass.status, 0, pass.stderr);
+  assert.match(pass.stdout, /editor: PASS[\s\S]*pages: PASS/);
+  const slow = paired("slowdown");
+  assert.equal(slow.status, 1, slow.stderr);
+  assert.match(slow.stdout, /editor: FAIL[\s\S]*elapsedMs: 150\.00 > 100\.00[\s\S]*pages: FAIL/);
+  for (const [variant, message] of [
+    ["browser", /mismatched browser/],
+    ["fixture", /mismatched fixtures/],
+    ["incomplete", /incomplete or duplicate samples/],
+  ]) {
+    const bad = paired(variant);
+    assert.equal(bad.status, 1);
+    assert.match(bad.stderr, message);
+    assert.doesNotMatch(bad.stdout, /: PASS/);
+  }
+  for (const [file, bytes] of originals)
+    assert.deepEqual(fs.readFileSync(path.join(perf, file)), bytes);
 });
 
 test("per-sample calibration scales durations and FPS oppositely but not counts or raw FPS", () => {
