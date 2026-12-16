@@ -11,20 +11,23 @@ const XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 const MAX_DIGIT_WIDTH = 6;
 
 function xmlEscape(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+  return (
+    value
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&apos;")
+      // Character references survive attribute-value and line-ending normalization.
+      .replaceAll("\r", "&#13;")
+      .replaceAll("\n", "&#10;")
+      .replaceAll("\t", "&#9;")
+  );
 }
 
 function sharedStringXml(value: string): string {
-  // Escape literal OOXML _xHHHH_ sequences, and store CR as a character reference because
-  // XML parsers normalize a raw CR to LF.
-  const text = xmlEscape(value.replace(/_(?=x[0-9a-f]{4}_)/gi, "_x005F_")).replaceAll(
-    "\r",
-    "&#13;",
-  );
+  // Escape literal OOXML _xHHHH_ sequences; xmlEscape keeps CR, LF and TAB as references.
+  const text = xmlEscape(value.replace(/_(?=x[0-9a-f]{4}_)/gi, "_x005F_"));
   return `<si><t xml:space="preserve">${text}</t></si>`;
 }
 
