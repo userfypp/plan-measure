@@ -40,11 +40,8 @@ function historyOf(base: CurrentSession): UndoHistory {
           {
             id: name,
             name,
-            type: "line",
-            points: [
-              { x: 0, y: 0 },
-              { x: 1, y: 1 },
-            ],
+            type: "count",
+            points: [{ x: 0, y: 0 }],
             calibrationId: null,
             classificationValueIds: [],
             visible: true,
@@ -67,12 +64,23 @@ async function readRecord(key: string): Promise<unknown> {
   return transaction.objectStore("sessions").get(key);
 }
 
+async function writeRecord(record: unknown): Promise<void> {
+  const transaction = await openSessionsTransaction("readwrite");
+  const store = transaction.objectStore("sessions") as unknown as {
+    put(record: unknown): Promise<unknown>;
+  };
+  await store.put(record);
+  await transaction.done;
+}
+
 async function storedHistoryKeys(): Promise<string[]> {
-  const keys: string[] = [];
-  for (const key of ["undo-history-v1", "undo-history-revision-v1"]) {
-    if (await readRecord(key)) keys.push(key);
-  }
-  return keys;
+  const transaction = await openSessionsTransaction("readonly");
+  const keys = await transaction.objectStore("sessions").getAllKeys();
+  return keys.map(String).filter((key) => key.startsWith("undo-history"));
+}
+
+function expectHistoryStored(keys: string[]) {
+  expect(keys).toEqual(expect.arrayContaining(["undo-history-v1", "undo-history-revision-v1"]));
 }
 
 describe("persisted undo history", () => {
@@ -135,6 +143,72 @@ describe("persisted undo history", () => {
     }
   });
 
+  it("returns null when a stored entry is not a complete valid session", async () => {
+    const { session, revision, projectId } = await openProject();
+    await writeUndoHistory(projectId, revision, historyOf(session));
+    const entry = (await readRecord("undo-history-v1:undo:1")) as {
+      key: string;
+      pageIds: Record<string, string>;
+    };
+    const page = (await readRecord(`undo-history-v1:page:${entry.pageIds[1]}`)) as {
+      key: string;
+      page: { measurements: { points: unknown }[] };
+    };
+    page.page.measurements[0]!.points = [{ x: 0 }];
+
+    await writeRecord(page);
+
+    await expect(loadUndoHistory(projectId, revision, session)).resolves.toBeNull();
+  });
+
+  it("returns null when an entry record is structurally invalid", async () => {
+    const { session, revision, projectId } = await openProject();
+    await writeUndoHistory(projectId, revision, historyOf(session));
+    const entry = (await readRecord("undo-history-v1:undo:1")) as {
+      key: string;
+      session: Record<string, unknown>;
+    };
+    entry.session.settings = null;
+
+    await writeRecord(entry);
+
+    await expect(loadUndoHistory(projectId, revision, session)).resolves.toBeNull();
+  });
+
+  it("only writes the entries and pages the previous write did not store", async () => {
+    const { session, revision, projectId } = await openProject();
+    await writeUndoHistory(projectId, revision, historyOf(session));
+    const loaded = (await loadUndoHistory(projectId, revision, session))!;
+    const previous = loaded.undo[1]!;
+    const next: CurrentSession = {
+      ...previous,
+      pages: { ...previous.pages, 1: { ...previous.pages[1]!, nextCalibrationNumber: 99 } },
+    };
+
+    const writtenKeys: string[] = [];
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: unknown[]) {
+      writtenKeys.push(String((args[0] as { key?: unknown }).key ?? ""));
+      return put.apply(this, args as never);
+    };
+    try {
+      await expect(
+        writeUndoHistory(projectId, revision, { undo: [...loaded.undo, next], redo: loaded.redo }),
+      ).resolves.toBe(true);
+    } finally {
+      IDBObjectStore.prototype.put = put;
+    }
+
+    expect(writtenKeys.filter((key) => /^undo-history-v1:(undo|redo):/.test(key))).toEqual([
+      "undo-history-v1:undo:2",
+    ]);
+    expect(writtenKeys.filter((key) => key.startsWith("undo-history-v1:page:"))).toHaveLength(1);
+    await expect(loadUndoHistory(projectId, revision, session)).resolves.toEqual({
+      undo: [...loaded.undo, next],
+      redo: loaded.redo,
+    });
+  });
+
   it("writes nothing and does not throw when the active revision or project changed", async () => {
     const { session, revision, projectId } = await openProject();
     const history = historyOf(session);
@@ -169,7 +243,7 @@ describe("persisted undo history", () => {
     async function openWithHistory() {
       const opened = await openProject();
       await writeUndoHistory(opened.projectId, opened.revision, historyOf(opened.session));
-      expect(await storedHistoryKeys()).toHaveLength(2);
+      expectHistoryStored(await storedHistoryKeys());
       return opened;
     }
 
@@ -177,7 +251,7 @@ describe("persisted undo history", () => {
       const first = await openWithHistory();
       const second = await replaceSavedSession(baseSession("b.pdf"), pdf, first.revision, "b");
       await writeUndoHistory("b", second, historyOf(baseSession("b.pdf")));
-      expect(await storedHistoryKeys()).toHaveLength(2);
+      expectHistoryStored(await storedHistoryKeys());
 
       await activateSavedProject(first.projectId, second);
 
@@ -217,7 +291,7 @@ describe("persisted undo history", () => {
       await writeUndoHistory(first.projectId, secondRevision, historyOf(first.session));
 
       await expect(discardSavedProject("b", secondRevision)).resolves.toBe(false);
-      expect(await storedHistoryKeys()).toHaveLength(2);
+      expectHistoryStored(await storedHistoryKeys());
 
       await expect(discardSavedProject(first.projectId, secondRevision)).resolves.toBe(true);
       expect(await storedHistoryKeys()).toEqual([]);
