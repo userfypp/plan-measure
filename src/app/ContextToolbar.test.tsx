@@ -225,9 +225,17 @@ describe("ContextToolbar V2", () => {
     );
     expect(container?.querySelector('button[aria-label="Add items"]')).not.toBeNull();
 
+    act(() => workspace!.selectMeasurement(count.id));
     act(() => setSelectedCountItem({ measurementId: "count", index: 1 }));
     expect(container?.querySelector('button[aria-label="Add items"]')).toBeNull();
     expect(buttonByLabel("Rename item 2").textContent).toBe("Gate");
+
+    act(() => buttonByLabel("Details").click());
+    expect(workspace?.measurementDetailsOpen).toBe(true);
+    expect(getSelectedCountItem()).toEqual({ measurementId: "count", index: 1 });
+    expect(container?.querySelector('button[aria-label="Details"]')).toBeNull();
+    act(() => workspace!.closeMeasurementDetails());
+    expect(buttonByLabel("Details")).toBeTruthy();
 
     act(() => buttonByLabel("Rename item 2").click());
     const input = container!.querySelector<HTMLInputElement>(

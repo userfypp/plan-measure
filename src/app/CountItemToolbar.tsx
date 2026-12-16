@@ -29,6 +29,7 @@ function Divider() {
 
 interface ItemToolbarProps {
   measurement: CountMeasurement;
+  detailsControl?: ReactNode;
   index: number;
   /** The counts among them, other than this one, are where the item can move to. */
   pageMeasurements: readonly Measurement[];
@@ -153,6 +154,7 @@ function ItemNameEditor({
 /** The controls of the count item the user picked, in place of the count's own. */
 function ItemToolbar({
   measurement,
+  detailsControl,
   index,
   pageMeasurements,
   pageNumber,
@@ -264,6 +266,7 @@ function ItemToolbar({
           }))
         }
       />
+      {detailsControl}
       <Divider />
       <IconButton
         className={`${styles.selectionIconButton} ${styles.selectionDanger}`}

@@ -189,7 +189,16 @@ export function MeasurementDetails({
       ),
     [page.measurements, measurement.id],
   );
-  const [itemPage, setItemPage] = useState(0);
+  const selectedItem = useSelectedCountItem();
+  const selectedItemIndex =
+    selectedItem?.measurementId === measurement.id ? selectedItem.index : -1;
+  const selectedPage = Math.max(0, Math.floor(selectedItemIndex / COUNT_ITEMS_PER_PAGE));
+  const [itemPage, setItemPage] = useState(selectedPage);
+  const [previousItem, setPreviousItem] = useState(selectedItemIndex);
+  if (previousItem !== selectedItemIndex) {
+    setPreviousItem(selectedItemIndex);
+    if (selectedItemIndex >= 0) setItemPage(selectedPage);
+  }
   const lastItemPage = Math.max(0, Math.ceil(measurement.points.length / COUNT_ITEMS_PER_PAGE) - 1);
   const visibleItemPage = Math.min(itemPage, lastItemPage);
   if (itemPage !== visibleItemPage) setItemPage(visibleItemPage);
@@ -204,7 +213,7 @@ export function MeasurementDetails({
   const [itemsMeasurementId, setItemsMeasurementId] = useState(measurement.id);
   if (itemsMeasurementId !== measurement.id) {
     setItemsMeasurementId(measurement.id);
-    setItemPage(0);
+    setItemPage(selectedPage);
     setRenamingItem(null);
     setHoveredItem(null);
     setFocusedItem(null);
@@ -216,9 +225,12 @@ export function MeasurementDetails({
   // The row being renamed wins, then the hovered one, then the one holding keyboard focus.
   const activeItem = renamingItem ?? hoveredItem ?? focusedItem;
   const activeItemOnPage = measurement.type === "count" ? activeItem : null;
-  const selectedItem = useSelectedCountItem();
-  const selectedItemIndex =
-    selectedItem?.measurementId === measurement.id ? selectedItem.index : -1;
+  useLayoutEffect(() => {
+    if (selectedItemIndex < 0) return;
+    itemsListRef.current
+      ?.querySelector<HTMLElement>('[data-selected="true"]')
+      ?.scrollIntoView?.({ block: "nearest" });
+  }, [measurement.id, selectedItemIndex]);
   useEffect(() => {
     if (activeItemOnPage === null) return;
     setFocusedCountItem({ measurementId: measurement.id, index: activeItemOnPage });

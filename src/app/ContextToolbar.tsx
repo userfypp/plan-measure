@@ -795,16 +795,30 @@ export function ContextToolbar({
     !polygonCutoutDisabledReason,
   );
 
+  const detailsControl = singleSelection && (
+    <>
+      <ToolbarShortcuts
+        handlers={{
+          "measurement.toggleDetails": measurementDetailsOpen
+            ? onCloseMeasurementDetails
+            : onOpenMeasurementDetails,
+        }}
+      />
+      {!measurementDetailsOpen && (
+        <ShortcutButton
+          label="Details"
+          icon={<DetailsIcon />}
+          actionId="measurement.toggleDetails"
+          onClick={onOpenMeasurementDetails}
+        />
+      )}
+    </>
+  );
   const toolbar = (
     <ToolbarComposite label="Selected measurement controls" contextKind="selection">
       <ToolbarShortcuts
         handlers={{
           "edit.duplicate": duplicateDisabled ? null : onDuplicateSelectedMeasurement,
-          "measurement.toggleDetails": singleSelection
-            ? measurementDetailsOpen
-              ? onCloseMeasurementDetails
-              : onOpenMeasurementDetails
-            : null,
           "measurement.toggleVisibility": toggleSelectedVisibility,
           "count.addItems":
             singleSelection &&
@@ -874,14 +888,7 @@ export function ContextToolbar({
         disabled={duplicateDisabled}
         onClick={onDuplicateSelectedMeasurement}
       />
-      {singleSelection && !measurementDetailsOpen && (
-        <ShortcutButton
-          label="Details"
-          icon={<DetailsIcon />}
-          actionId="measurement.toggleDetails"
-          onClick={onOpenMeasurementDetails}
-        />
-      )}
+      {detailsControl}
       {selectedMeasurements && onEditSelectedMeasurements && classificationCatalog && (
         <MeasurementClassificationMenu
           measurements={selectedMeasurements}
@@ -929,6 +936,7 @@ export function ContextToolbar({
     <Suspense fallback={toolbar}>
       <CountItemToolbar
         measurement={selectedCount}
+        detailsControl={detailsControl}
         onMove={onMoveItem}
         onDeleteCount={onDeleteSelectedMeasurement}
       >
