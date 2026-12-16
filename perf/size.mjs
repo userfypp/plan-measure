@@ -22,18 +22,18 @@ export function measureSize(dist) {
   // Static imports only; import() is precisely the deferred loading to protect.
   function staticGraph(urls) {
     const files = new Set();
-    function visit(url) {
-      const file = local(url);
+    function visit(file) {
       if (files.has(file)) return;
       files.add(file);
       const js = fs.readFileSync(file, "utf8");
       for (const match of js.matchAll(
         /(?:\bimport\s*(?:[^;"']*?\bfrom\s*)?|\bexport\s*[^;"']*?\bfrom\s*)["'](\.[^"']+\.m?js)["']/g,
       )) {
-        visit("/assets/" + path.basename(match[1]));
+        // Resolve against the importing chunk, so subdirectories and relative segments work.
+        visit(path.resolve(path.dirname(file), match[1]));
       }
     }
-    urls.forEach(visit);
+    urls.forEach((url) => visit(local(url)));
     return files;
   }
   const startupFiles = staticGraph([...entries, ...preloads]);

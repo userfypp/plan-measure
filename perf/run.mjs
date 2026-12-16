@@ -24,7 +24,9 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const repo = process.env.PLAN_MEASURE_REPO || path.dirname(root);
 const update = process.argv.includes("--update-baseline");
 const strict = process.argv.includes("--strict");
-const recordPageBrowserBaseline = process.argv.includes("--record-page-browser-baseline");
+const updatePageBrowserBaseline = process.argv.includes("--update-page-browser-baseline");
+const recordPageBrowserBaseline =
+  updatePageBrowserBaseline || process.argv.includes("--record-page-browser-baseline");
 const pageBrowserOnly = recordPageBrowserBaseline || process.argv.includes("--page-browser-only");
 const samples = Number(process.env.PERF_SAMPLES || 5);
 const counts = process.env.PERF_COUNT ? [Number(process.env.PERF_COUNT)] : [1000, 5000];
@@ -321,6 +323,7 @@ try {
       environment,
       browser: output.browser,
       recordBaseline: recordPageBrowserBaseline,
+      updateBaseline: updatePageBrowserBaseline,
     });
 } finally {
   await browser?.close();
