@@ -129,14 +129,19 @@ describe("CSV + Takeoff zip with more than 500 measurements", () => {
 
     // 300 * 2 m + 201 * 3 m = 600 m + 603 m
     expect(table(files["project-totals.csv"]!)).toMatchObject([
-      { section: "project", group: "Project totals", measurement_count: "501", length: "1203" },
+      {
+        section: "project",
+        group: "Project totals",
+        measurement_count: "501.00",
+        length: "1203.00",
+      },
     ]);
     expect(table(files["by-page.csv"]!)).toMatchObject([
-      { group: "i", measurement_count: "300", length: "600" },
-      { group: "ii", measurement_count: "201", length: "603" },
+      { group: "i", measurement_count: "300.00", length: "600.00" },
+      { group: "ii", measurement_count: "201.00", length: "603.00" },
     ]);
     expect(table(files["by-type.csv"]!)).toMatchObject([
-      { group: "Line", measurement_count: "501", length: "1203" },
+      { group: "Line", measurement_count: "501.00", length: "1203.00" },
     ]);
   });
 
