@@ -21,6 +21,8 @@ const scope = self.registration.scope;
 const shellUrl = new URL("index.html", scope).href;
 const pdfjsUrl = new URL(PDFJS_PREFIX, scope).href;
 const assetsUrl = new URL("assets/", scope).href;
+/** Full guide clips currently downloading, shared by the ranges that request them at once. */
+const inFlightVideos = new Map();
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -103,14 +105,26 @@ async function asset(request) {
 
 // Cache the complete short guide clip once. A browser may request only a few
 // bytes first, then seek within the clip. Cache Storage cannot store 206s.
+function videoResponse(url) {
+  let pending = inFlightVideos.get(url);
+  if (!pending) {
+    pending = asset(new Request(url)).finally(() => inFlightVideos.delete(url));
+    inFlightVideos.set(url, pending);
+  }
+  // Each range gets its own body; the shared response must stay unconsumed.
+  return pending.then((response) => response.clone());
+}
+
 async function videoRange(request, range) {
-  const match = /^bytes=(\d+)-(\d*)$/.exec(range);
+  const match = /^bytes=(?:(\d+)-(\d*)|-(\d+))$/.exec(range);
   if (!match) return fetch(request);
-  const response = await asset(new Request(request.url));
+  const response = await videoResponse(request.url);
   if (response.status !== 200) return response;
   const blob = await response.blob();
-  const start = Number(match[1]);
-  const end = match[2] ? Math.min(Number(match[2]), blob.size - 1) : blob.size - 1;
+  const suffix = match[3] ? Number(match[3]) : null;
+  const start = suffix === null ? Number(match[1]) : Math.max(0, blob.size - suffix);
+  const end =
+    suffix === null && match[2] ? Math.min(Number(match[2]), blob.size - 1) : blob.size - 1;
   if (start > end) {
     return new Response(null, {
       status: 416,
@@ -123,6 +137,7 @@ async function videoRange(request, range) {
       "Accept-Ranges": "bytes",
       "Content-Length": String(end - start + 1),
       "Content-Range": `bytes ${start}-${end}/${blob.size}`,
+      "Content-Type": response.headers.get("Content-Type") || "video/mp4",
     },
   });
 }

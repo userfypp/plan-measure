@@ -188,6 +188,7 @@ try {
         return [
           response.status,
           response.headers.get("Content-Range"),
+          response.headers.get("Content-Type"),
           (await response.arrayBuffer()).byteLength,
         ];
       },
@@ -195,9 +196,16 @@ try {
     );
   await check("Guide video caches on demand", async () => {
     assert(!precache.some((file) => file.endsWith(".mp4")), "Guide videos should load on demand");
-    const [status, header, length] = await range("bytes=0-1");
     assert(
-      status === 206 && header.startsWith("bytes 0-1/") && length === 2,
+      !precache.some((file) => file.startsWith("assets/guide/") && file.endsWith(".jpg")),
+      "Guide posters should load on demand",
+    );
+    const [status, header, type, length] = await range("bytes=0-1");
+    assert(
+      status === 206 &&
+        header.startsWith("bytes 0-1/") &&
+        type?.startsWith("video/mp4") &&
+        length === 2,
       "Missing video range",
     );
   });
@@ -214,10 +222,21 @@ try {
   });
 
   await check("Offline guide video seeking", async () => {
-    const [status, header, length] = await range("bytes=512-1023");
+    const [status, header, type, length] = await range("bytes=512-1023");
     assert(
-      status === 206 && header.startsWith("bytes 512-1023/") && length === 512,
+      status === 206 &&
+        header.startsWith("bytes 512-1023/") &&
+        type?.startsWith("video/mp4") &&
+        length === 512,
       "Missing cached range",
+    );
+    const [suffixStatus, suffixHeader, suffixType, suffixLength] = await range("bytes=-128");
+    assert(
+      suffixStatus === 206 &&
+        /^bytes \d+-\d+\/\d+$/.test(suffixHeader) &&
+        suffixType?.startsWith("video/mp4") &&
+        suffixLength === 128,
+      "Missing suffix range",
     );
   });
 
