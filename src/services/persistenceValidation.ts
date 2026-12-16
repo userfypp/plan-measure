@@ -213,9 +213,7 @@ function hasValidSessionHeader(
     (value.currentPage as number) >= 1 &&
     (value.currentPage as number) <= (value.pageCount as number) &&
     isObject(value.settings) &&
-    (allowArchitecturalUnits ? ["mm", "cm", "m", "in", "ft", "ft-in"] : ["mm", "cm", "m"]).includes(
-      String(value.settings.displayUnit),
-    ) &&
+    (allowArchitecturalUnits || ["mm", "cm", "m"].includes(String(value.settings.displayUnit))) &&
     typeof value.settings.showLabels === "boolean" &&
     typeof value.settings.showMeasurements === "boolean" &&
     typeof value.settings.showCalibration === "boolean" &&
