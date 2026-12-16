@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
+import { runViewerInput } from "./viewer-input.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.KEYBOARD_PORT || 4185);
@@ -335,6 +336,7 @@ try {
     process.stdout.write(`${name}… `);
     try {
       all[name] = await runEngine(name);
+      await runViewerInput(engines[name], url);
       console.log("ok");
     } catch (error) {
       console.log("failed");
