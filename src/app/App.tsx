@@ -10,7 +10,8 @@ import {
 } from "react";
 import { MODULE_RELOAD_REQUIRED, retryableImport } from "./retryableImport";
 import { recoverableLazy } from "./recoverableLazy";
-import { preloadWhenIdle } from "./idlePreload";
+import { afterPageLoad, preloadWhenIdle } from "./idlePreload";
+import type { AppUpdate } from "./serviceWorkerRegistration";
 import { loadViewerModule } from "./viewerModule";
 import { preloadViewerDock } from "./ViewerDockContainer";
 import { preloadSettingsDialog } from "./SettingsButton";
@@ -464,6 +465,7 @@ function PlanispanApp() {
     exportProject,
     openProject,
     hasUnsavedMemoryProject,
+    canReloadForUpdate,
     refreshSavedProjects,
     discardRecovery,
     discardProject,
@@ -490,6 +492,20 @@ function PlanispanApp() {
     closeAllOverlays,
     setError,
   });
+  const [update, setUpdate] = useState<AppUpdate | null>(null);
+  useEffect(() => {
+    if (import.meta.env.MODE !== "production") return;
+    const controller = new AbortController();
+    afterPageLoad(() =>
+      preloadWhenIdle([
+        () =>
+          import("./serviceWorkerRegistration").then(({ registerServiceWorker }) =>
+            registerServiceWorker(setUpdate, controller.signal),
+          ),
+      ]),
+    );
+    return () => controller.abort();
+  }, []);
   const shortcutsNotice = useShortcutsNotice({
     recoveryChecked,
     quiet: recoveryChecked && !recoveryIssue && !loading,
@@ -1340,6 +1356,22 @@ function PlanispanApp() {
           ) : undefined
         }
         onDismissNotice={shortcutsNotice.dismiss}
+        updateNotice={
+          update && (
+            <update.Notice
+              key={update.id}
+              worker={update.worker}
+              store={saveStatusStore}
+              projectOpen={Boolean(session)}
+              blocked={
+                !recoveryChecked || loading || projectOperationPending || summaryExportBlocked
+              }
+              canReload={canReloadForUpdate}
+              reload={() => window.location.reload()}
+              dismiss={() => setUpdate(null)}
+            />
+          )
+        }
       >
         {confirmAutosaveReload && (
           <ConfirmationDialog

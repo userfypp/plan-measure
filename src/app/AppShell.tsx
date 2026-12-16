@@ -56,6 +56,7 @@ interface AppShellProps {
   statusAutoDismiss?: boolean;
   statusActions?: ReactNode;
   onDismissStatus?: () => void;
+  updateNotice?: ReactNode;
   noticeMessage?: string | null;
   noticeActions?: ReactNode;
   onDismissNotice?: () => void;
@@ -102,6 +103,7 @@ export function AppShell({
   statusAutoDismiss,
   statusActions,
   onDismissStatus,
+  updateNotice,
   noticeMessage,
   noticeActions,
   onDismissNotice,
@@ -152,7 +154,7 @@ export function AppShell({
         onRecoveredPlanStartupWorkspaceChange={onRecoveredPlanStartupWorkspaceChange}
       />
       <div className={styles.content}>
-        {(statusMessage || noticeMessage || errorNotifications.length > 0) && (
+        {(statusMessage || noticeMessage || updateNotice || errorNotifications.length > 0) && (
           <div className={styles.statusRow}>
             {statusMessage && (
               <StatusNotification
@@ -173,6 +175,7 @@ export function AppShell({
                 onDismiss={onDismissNotice}
               />
             )}
+            {updateNotice}
             {errorNotifications.map(({ id, message }) => (
               <StatusNotification
                 key={id}

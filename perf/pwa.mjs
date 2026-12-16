@@ -252,6 +252,48 @@ try {
     const violations = await readCspViolations();
     assert(violations.length === 0, `CSP violations: ${violations.join("; ")}`);
   });
+
+  await check("Explicit update with two app windows", async () => {
+    const updates = await browser.newContext({ serviceWorkers: "allow" });
+    try {
+      // Use a distinct script URL for the previous registration. Both workers run the
+      // emitted code, and the second window gets the production app's real update flow.
+      const first = await updates.newPage();
+      await first.route(url, (route) =>
+        route.fulfill({ contentType: "text/html", body: "<title>Previous version</title>" }),
+      );
+      await first.goto(url);
+      await first.evaluate(async () => {
+        await navigator.serviceWorker.register("./sw.js?previous");
+        await navigator.serviceWorker.ready;
+      });
+      const app = await updates.newPage();
+      app.on("pageerror", (error) => problems.push(`Update: ${error.message}`));
+      await app.goto(url);
+      const reload = app.getByRole("button", { name: "Reload", exact: true });
+      await reload.click();
+      await app.getByText("Close other Planispan tabs", { exact: false }).waitFor();
+      assert(
+        await app.evaluate(async () => {
+          const registration = await navigator.serviceWorker.getRegistration();
+          return (
+            navigator.serviceWorker.controller?.scriptURL.endsWith("?previous") &&
+            registration?.waiting?.state === "installed"
+          );
+        }),
+        "The old worker should still be active while another window is open",
+      );
+      await first.close();
+      await Promise.all([app.waitForEvent("load"), reload.click()]);
+      assert(
+        await app.evaluate(() => navigator.serviceWorker.controller?.scriptURL.endsWith("/sw.js")),
+        "Reload did not activate the new worker",
+      );
+      await app.getByRole("heading", { name: "Open a plan to start measuring" }).waitFor();
+    } finally {
+      await updates.close();
+    }
+  });
 } catch (error) {
   problems.push(String(error));
 } finally {
