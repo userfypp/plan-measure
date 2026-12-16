@@ -901,6 +901,18 @@ describe("the saved currency and classification rates", () => {
       );
     }
   });
+
+  it("rejects cutouts in schemas that predate them instead of failing to migrate them", () => {
+    const base = JSON.parse(serializeSession(session())) as Json;
+    base.pages["1"].measurements[0].cutouts = "texto";
+    for (const schemaVersion of [4, 10, 15, 16, 18]) {
+      const candidate = structuredClone(base);
+      candidate.schemaVersion = schemaVersion;
+      expect(() => deserializeSession(JSON.stringify(candidate))).toThrow(
+        "The saved state for page 1 is invalid.",
+      );
+    }
+  });
 });
 
 describe("the V5 to V10 validation branches", () => {
