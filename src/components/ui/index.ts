@@ -19,6 +19,7 @@ export {
   ChevronLeftIcon,
   ChevronRightIcon,
   CloseIcon,
+  CollapseIcon,
   CopyIcon,
   EditPointsIcon,
   ExpandIcon,

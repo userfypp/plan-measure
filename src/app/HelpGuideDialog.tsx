@@ -1,5 +1,13 @@
-import { useId, useState, useRef } from "react";
-import { Button, Dialog, ExpandIcon, IconButton, ScaleCheckIcon, Select } from "../components/ui";
+import { useEffect, useId, useState, useRef } from "react";
+import {
+  Button,
+  CollapseIcon,
+  Dialog,
+  ExpandIcon,
+  IconButton,
+  ScaleCheckIcon,
+  Select,
+} from "../components/ui";
 import { requestSettingsDialog } from "./settingsDialogRequest";
 import { useTheme } from "./themeState";
 import styles from "./HelpGuideDialog.module.css";
@@ -174,27 +182,60 @@ const timestamp = (seconds: number) =>
 function Lesson({ topic, clip }: { topic: Topic; clip: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const player = useRef<HTMLDivElement>(null);
+  const pendingSeek = useRef<number | null>(null);
   const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState<number>(topic.duration);
   const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const finished = time >= duration;
   const active = topic.steps.filter(([start]) => time >= start).length - 1;
-  const action = playing ? "Pause" : time >= topic.duration ? "Replay" : "Play";
+  const action = playing && !finished ? "Pause" : finished ? "Replay" : "Play";
+
+  useEffect(() => {
+    const onChange = () => setFullscreen(document.fullscreenElement === player.current);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
 
   function play(start?: number) {
     const node = video.current;
     if (!node) return;
-    if (failed) {
+    if (start === undefined && !node.paused && !finished) {
+      node.pause();
+      return;
+    }
+    if (start === undefined && (node.ended || finished)) start = 0;
+    const reloading = failed;
+    if (reloading) {
       setFailed(false);
       node.load();
     }
-    if (start !== undefined) node.currentTime = start;
-    else if (!node.paused) {
-      node.pause();
-      return;
+    if (start !== undefined) {
+      setTime(start);
+      pendingSeek.current = start;
+      // Ignored before metadata arrives; onLoadedMetadata applies it again.
+      node.currentTime = start;
+      if (node.readyState > 0) pendingSeek.current = null;
+      else if (!reloading) node.load();
     }
     void node.play().catch((error: Error) => {
       if (error.name !== "AbortError") setFailed(true);
     });
+  }
+
+  function seek(next: number) {
+    setTime(next);
+    const node = video.current;
+    if (!node) return;
+    pendingSeek.current = next;
+    node.currentTime = next;
+    if (node.readyState > 0) {
+      pendingSeek.current = null;
+    } else if (node.preload !== "auto" || failed) {
+      node.preload = "auto";
+      node.load();
+    }
   }
 
   return (
@@ -216,9 +257,27 @@ function Lesson({ topic, clip }: { topic: Topic; clip: string }) {
             poster={new URL(`../../assets/guide/${clip}.jpg`, import.meta.url).href}
             src={new URL(`../../assets/guide/${clip}.mp4`, import.meta.url).href}
             onError={() => setFailed(true)}
-            onLoadedMetadata={() => setFailed(false)}
+            onLoadedMetadata={(event) => {
+              const node = event.currentTarget;
+              setFailed(false);
+              setDuration(
+                Number.isFinite(node.duration) && node.duration > 0
+                  ? node.duration
+                  : topic.duration,
+              );
+              const seek = pendingSeek.current;
+              if (seek !== null) {
+                pendingSeek.current = null;
+                node.currentTime = seek;
+                setTime(seek);
+              }
+            }}
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
+            onEnded={(event) => {
+              setPlaying(false);
+              setTime(event.currentTarget.duration || duration);
+            }}
             onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
           />
         </button>
@@ -247,29 +306,23 @@ function Lesson({ topic, clip }: { topic: Topic; clip: string }) {
           <input
             type="range"
             min="0"
-            max={topic.duration}
+            max={duration}
             step="0.1"
             value={time}
             aria-label="Video position"
             aria-valuetext={timestamp(time)}
-            onChange={(e) => {
-              const next = e.target.valueAsNumber;
-              if (video.current) {
-                if (video.current.readyState === 0) video.current.preload = "auto";
-                video.current.currentTime = next;
-              }
-              setTime(next);
-            }}
+            onChange={(e) => seek(e.target.valueAsNumber)}
           />
           <span>
-            {timestamp(time)} / {timestamp(topic.duration)}
+            {timestamp(time)} / {timestamp(duration)}
           </span>
           {document.fullscreenEnabled && (
             <IconButton
               quiet
-              aria-label="Toggle fullscreen"
-              tooltip="Toggle fullscreen"
-              icon={<ExpandIcon />}
+              aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+              tooltip={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+              pressed={fullscreen}
+              icon={fullscreen ? <CollapseIcon /> : <ExpandIcon />}
               onClick={() => {
                 void (
                   document.fullscreenElement
@@ -322,7 +375,10 @@ export default function HelpGuideDialog({ onClose }: { onClose: () => void }) {
       title="Help & getting started"
       className={styles.dialog}
       bodyClassName={styles.body}
-      onClose={onClose}
+      onClose={() => {
+        if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+        else onClose();
+      }}
       actions={
         <>
           <a
