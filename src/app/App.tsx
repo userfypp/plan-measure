@@ -55,7 +55,7 @@ import {
   pasteMeasurementsClipboard,
   registerMeasurementClipboardInvalidation,
 } from "./measurementClipboard";
-import { isAlignedXyReference, isAreaMeasurementType } from "../utils/geometry";
+import { isAlignedXyReference, isAreaMeasurement, isAreaMeasurementType } from "../utils/geometry";
 import { readClassificationDeleteConfirmationPreference } from "./classificationDeletePreference";
 import { readMeasurementDeleteConfirmationPreference } from "./measurementDeletePreference";
 import { readScaleDeleteConfirmationPreference } from "./scaleDeletePreference";
@@ -1526,11 +1526,7 @@ function PlanispanApp() {
                           onStartPolygonCutout={beginAreaCutout}
                           polygonCutoutDisabledReason={polygonCutoutDisabledReason}
                           onRemovePolygonCutout={(index) => {
-                            if (
-                              selectedMeasurement.type === "count" ||
-                              !isAreaMeasurementType(selectedMeasurement.type)
-                            )
-                              return;
+                            if (!isAreaMeasurement(selectedMeasurement)) return;
                             setPolygonCutouts({
                               pageNumber: currentPage.pageNumber,
                               id: selectedMeasurement.id,

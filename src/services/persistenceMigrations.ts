@@ -1,5 +1,6 @@
 import type {
   AreaCutout,
+  Measurement,
   PageState,
   Point,
   SessionV1,
@@ -24,7 +25,7 @@ import type {
   SessionV20,
 } from "../types/domain";
 import { canonicalRates } from "../utils/classificationRates";
-import { isAreaMeasurementType } from "../utils/geometry";
+import { isAreaMeasurement } from "../utils/geometry";
 import { isValidCustomPageLabel } from "../utils/pageLabels";
 import { pickDefaultMeasurementFilters } from "../features/measurements/defaultMeasurementFilters";
 
@@ -97,7 +98,7 @@ export function migrateSessionV19(session: SessionV19): SessionV20 {
     pages[pageNumber] = {
       ...page,
       measurements: page.measurements.map((measurement) => {
-        if (measurement.type === "count" || !measurement.cutouts?.length) return measurement;
+        if (!isAreaMeasurement(measurement) || !measurement.cutouts?.length) return measurement;
         const rawCutouts = measurement.cutouts as ReadonlyArray<AreaCutout | Point[]>;
         return {
           ...measurement,
@@ -321,40 +322,42 @@ export function canonicalizeSessionV10(session: SessionV10 | SessionV12 | Sessio
       ),
       activeCalibrationId: page.activeCalibrationId,
       nextCalibrationNumber: page.nextCalibrationNumber,
-      measurements: page.measurements.map((measurement) => ({
-        ...(measurement.type === "count"
-          ? { type: "count" as const, calibrationId: null }
-          : { type: measurement.type, calibrationId: measurement.calibrationId }),
-        id: measurement.id,
-        name: measurement.name,
-        points: measurement.points.map((point) => ({ ...point })),
-        classificationValueIds: [...measurement.classificationValueIds],
-        visible: measurement.visible,
-        ...(measurement.note === undefined ? {} : { note: measurement.note }),
-        ...(measurement.type === "count" || measurement.color === undefined
-          ? {}
-          : { color: measurement.color }),
-        ...(measurement.type !== "count" &&
-        isAreaMeasurementType(measurement.type) &&
-        measurement.cutouts?.length
-          ? {
-              cutouts: (measurement.cutouts as ReadonlyArray<AreaCutout | Point[]>).map((entry) =>
-                Array.isArray(entry)
-                  ? entry.map((point) => ({ x: point.x, y: point.y }))
-                  : {
-                      type: entry.type,
-                      points: entry.points.map((point) => ({ x: point.x, y: point.y })),
-                    },
-              ) as AreaCutout[],
-            }
-          : {}),
-        ...(measurement.labelOffset
-          ? { labelOffset: { x: measurement.labelOffset.x, y: measurement.labelOffset.y } }
-          : {}),
-        ...(measurement.type === "count" && measurement.itemNames
-          ? { itemNames: [...measurement.itemNames] }
-          : {}),
-      })),
+      measurements: page.measurements.map(
+        (measurement) =>
+          ({
+            ...(measurement.type === "count"
+              ? { type: "count" as const, calibrationId: null }
+              : { type: measurement.type, calibrationId: measurement.calibrationId }),
+            id: measurement.id,
+            name: measurement.name,
+            points: measurement.points.map((point) => ({ ...point })),
+            classificationValueIds: [...measurement.classificationValueIds],
+            visible: measurement.visible,
+            ...(measurement.note === undefined ? {} : { note: measurement.note }),
+            ...(measurement.type !== "cloud" || measurement.color === undefined
+              ? {}
+              : { color: measurement.color }),
+            ...(isAreaMeasurement(measurement) && measurement.cutouts?.length
+              ? {
+                  cutouts: (measurement.cutouts as ReadonlyArray<AreaCutout | Point[]>).map(
+                    (entry) =>
+                      Array.isArray(entry)
+                        ? entry.map((point) => ({ x: point.x, y: point.y }))
+                        : {
+                            type: entry.type,
+                            points: entry.points.map((point) => ({ x: point.x, y: point.y })),
+                          },
+                  ) as AreaCutout[],
+                }
+              : {}),
+            ...(measurement.labelOffset
+              ? { labelOffset: { x: measurement.labelOffset.x, y: measurement.labelOffset.y } }
+              : {}),
+            ...(measurement.type === "count" && measurement.itemNames
+              ? { itemNames: [...measurement.itemNames] }
+              : {}),
+          }) as Measurement,
+      ),
       nextMeasurementNumber: { ...page.nextMeasurementNumber },
     };
   }
