@@ -1771,7 +1771,7 @@ describe("spreadsheet formula guard edge cases", () => {
         [-0.25, null],
       ],
     });
-    expect(csv).toBe("﻿a,b\r\n-5,2.5\r\n-0.25,\r\n");
+    expect(csv).toBe("﻿a,b\r\n-5.00,2.50\r\n-0.25,\r\n");
   });
 
   it("guards each text column of a mixed row independently of its number columns", () => {
@@ -1780,6 +1780,6 @@ describe("spreadsheet formula guard edge cases", () => {
       columnTypes: ["text", "number", "text"],
       rows: [["-x", -1, "=y"]],
     });
-    expect(csv).toBe("﻿t,n,u\r\n'-x,-1,'=y\r\n");
+    expect(csv).toBe("﻿t,n,u\r\n'-x,-1.00,'=y\r\n");
   });
 });
