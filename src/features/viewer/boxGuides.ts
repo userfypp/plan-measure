@@ -5,7 +5,7 @@ import type {
   Point,
 } from "../../types/domain";
 import { formatLinearValue } from "../../utils/format";
-import { calibrationScaleX, calibrationScaleY } from "../../utils/geometry";
+import { calibrationScaleX, calibrationScaleY, isValidPageCalibration } from "../../utils/geometry";
 
 export interface BoxGuideBounds {
   minX: number;
@@ -51,6 +51,9 @@ export function boxGuideDimensionTexts(
   decimalPlaces: MeasurementDecimalPlaces,
 ): BoxGuideDimensions {
   if (calibration) {
+    if (!isValidPageCalibration(calibration)) {
+      return { width: "Repair required", height: "Repair required" };
+    }
     return {
       width: scaledDimensionText(
         width * calibrationScaleX(calibration),
