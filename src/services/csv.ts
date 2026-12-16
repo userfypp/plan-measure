@@ -633,15 +633,14 @@ function serializeCsvCell(value: string | number, type: CsvColumnType): string {
   return escapeCsv(safeValue);
 }
 
-function serializeCsv(
+function serializeCsvRow(
+  row: readonly ExportCell[],
   headers: readonly string[],
   columnTypes: readonly CsvColumnType[],
-  rows: readonly (readonly ExportCell[])[],
-  formattedNumberColumns: ReadonlySet<string> = new Set(),
+  formattedNumberColumns: ReadonlySet<string>,
 ): string {
-  const serializedHeader = headers.map((header) => serializeCsvCell(header, "text"));
-  const serializedRows = rows.map((row) =>
-    row.map((value, index) =>
+  return row
+    .map((value, index) =>
       serializeCsvCell(
         value === null
           ? ""
@@ -652,14 +651,46 @@ function serializeCsv(
             : value,
         columnTypes[index]!,
       ),
-    ),
-  );
-  const contents = [serializedHeader, ...serializedRows].map((row) => row.join(",")).join("\r\n");
-  return `\uFEFF${contents}\r\n`;
+    )
+    .join(",");
+}
+
+function serializeCsv(
+  headers: readonly string[],
+  columnTypes: readonly CsvColumnType[],
+  rows: readonly (readonly ExportCell[])[],
+  formattedNumberColumns: ReadonlySet<string> = new Set(),
+): string {
+  const lines = [
+    headers.map((header) => serializeCsvCell(header, "text")).join(","),
+    ...rows.map((row) => serializeCsvRow(row, headers, columnTypes, formattedNumberColumns)),
+  ];
+  return `\uFEFF${lines.join("\r\n")}\r\n`;
 }
 
 export function serializeExportTableCsv(table: ExportTable): string {
-  return serializeCsv(table.headers, table.columnTypes, table.rows);
+  return serializeCsv(
+    table.headers,
+    table.columnTypes,
+    table.rows,
+    new Set(table.headers.filter((_, index) => table.columnTypes[index] === "number")),
+  );
+}
+
+interface IndexedClassificationValue {
+  dimension: CurrentSession["classificationCatalog"]["dimensions"][number];
+  value: ClassificationValue;
+}
+
+/** Catalog values by ID, built once per export instead of scanned for every measurement. */
+function classificationValueIndex(
+  session: CurrentSession,
+): Map<string, IndexedClassificationValue> {
+  const index = new Map<string, IndexedClassificationValue>();
+  for (const dimension of session.classificationCatalog.dimensions) {
+    for (const value of dimension.values) index.set(value.id, { dimension, value });
+  }
+  return index;
 }
 
 function createCsvRowContext(
@@ -668,6 +699,7 @@ function createCsvRowContext(
   measurement: Measurement,
   page: PageState,
   session: CurrentSession,
+  classificationIndex: ReadonlyMap<string, IndexedClassificationValue>,
 ): CsvRowContext {
   // Counts and unmeasured clouds (markup) carry no scale or measures, so their cells stay empty.
   const calibration = getMeasuringCalibration(page, measurement, session.settings.measureClouds);
@@ -733,12 +765,11 @@ function createCsvRowContext(
     );
   }
   const classificationValues = new Map<string, ClassificationValue | null>();
-  for (const dimension of session.classificationCatalog.dimensions) {
-    classificationValues.set(
-      dimension.id,
-      dimension.values.find((value) => measurement.classificationValueIds.includes(value.id)) ??
-        null,
-    );
+  for (const valueId of measurement.classificationValueIds) {
+    const indexed = classificationIndex.get(valueId);
+    if (indexed && !classificationValues.has(indexed.dimension.id)) {
+      classificationValues.set(indexed.dimension.id, indexed.value);
+    }
   }
   return {
     pdfName: session.pdf.name,
@@ -813,24 +844,35 @@ function invalidMeasurementsMessage(
   return `Repair ${invalid.length} invalid measurements before exporting: ${list}.`;
 }
 
+/** Blocks an export that would silently write a corrupt measurement (recovery mode included). */
+function assertExportableMeasurement(
+  session: CurrentSession,
+  measurement: Measurement,
+  pageLabels: readonly string[] | null,
+): void {
+  if (!hasValidMeasurementPoints(measurement.type, measurement.points)) {
+    throw new Error(invalidMeasurementsMessage(session, pageLabels));
+  }
+}
+
 function* measurementRows(
   session: CurrentSession,
   pageLabels: readonly string[] | null,
   columns: readonly CsvColumnDefinition[],
 ): Generator<ExportCell[]> {
+  const classificationIndex = classificationValueIndex(session);
   for (let pageNumber = 1; pageNumber <= session.pageCount; pageNumber += 1) {
     const page = session.pages[pageNumber];
     if (!page) continue;
     for (const measurement of page.measurements) {
-      if (!hasValidMeasurementPoints(measurement.type, measurement.points)) {
-        throw new Error(invalidMeasurementsMessage(session, pageLabels));
-      }
+      assertExportableMeasurement(session, measurement, pageLabels);
       const context = createCsvRowContext(
         pageNumber,
         effectivePageLabel(pageNumber, session.pageLabelOverrides, pageLabels),
         measurement,
         page,
         session,
+        classificationIndex,
       );
       yield columns.map((column) => {
         const value = column.extract(context);
@@ -908,13 +950,19 @@ export async function buildCsvInBatches(
     "perimeter_mm",
     "area_mm2",
   ]);
-  const prefix = serializeCsv(headers, columnTypes, [], formattedColumns);
-  const parts = [prefix];
+  const headerLine = headers.map((header) => serializeCsvCell(header, "text")).join(",");
+  const parts = [`\uFEFF${headerLine}`];
   let batch: ExportCell[][] = [];
   let count = 0;
   let batchStarted = performance.now();
   function flush() {
-    parts.push(serializeCsv(headers, columnTypes, batch, formattedColumns).slice(prefix.length));
+    if (batch.length) {
+      parts.push(
+        batch
+          .map((row) => serializeCsvRow(row, headers, columnTypes, formattedColumns))
+          .join("\r\n"),
+      );
+    }
     batch = [];
   }
   for (const row of measurementRows(session, pageLabels, columns)) {
@@ -928,7 +976,7 @@ export async function buildCsvInBatches(
   }
   if (count === 0) throw new NoMeasurementsError();
   if (batch.length) flush();
-  return parts.join("");
+  return `${parts.join("\r\n")}\r\n`;
 }
 
 export async function downloadCsvInBatches(
@@ -979,17 +1027,24 @@ export function buildClassificationAssignmentsTable(
   pageLabels: readonly string[] | null = null,
 ): ExportTable {
   const rows: (string | number)[][] = [];
+  const classificationIndex = classificationValueIndex(session);
   let measurementCount = 0;
 
   for (let pageNumber = 1; pageNumber <= session.pageCount; pageNumber += 1) {
     const page = session.pages[pageNumber];
     if (!page) continue;
     for (const measurement of page.measurements) {
+      assertExportableMeasurement(session, measurement, pageLabels);
       measurementCount += 1;
+      const assignedValues = new Map<string, ClassificationValue>();
+      for (const valueId of measurement.classificationValueIds) {
+        const indexed = classificationIndex.get(valueId);
+        if (indexed && !assignedValues.has(indexed.dimension.id)) {
+          assignedValues.set(indexed.dimension.id, indexed.value);
+        }
+      }
       for (const dimension of session.classificationCatalog.dimensions) {
-        const value = dimension.values.find((candidate) =>
-          measurement.classificationValueIds.includes(candidate.id),
-        );
+        const value = assignedValues.get(dimension.id);
         if (!value) continue;
         rows.push([
           session.pdf.name,
@@ -1090,14 +1145,13 @@ export function buildCountItemsTable(
   pageLabels: readonly string[] | null = null,
 ): ExportTable {
   const rows: (string | number)[][] = [];
-  let measurementCount = 0;
 
   for (let pageNumber = 1; pageNumber <= session.pageCount; pageNumber += 1) {
     const page = session.pages[pageNumber];
     if (!page) continue;
     const label = effectivePageLabel(pageNumber, session.pageLabelOverrides, pageLabels);
     for (const measurement of page.measurements) {
-      measurementCount += 1;
+      assertExportableMeasurement(session, measurement, pageLabels);
       if (measurement.type !== "count") continue;
       for (let index = 0; index < measurement.points.length; index += 1) {
         rows.push([
@@ -1114,7 +1168,7 @@ export function buildCountItemsTable(
     }
   }
 
-  if (measurementCount === 0) throw new NoMeasurementsError();
+  if (rows.length === 0) throw new NoMeasurementsError();
   return {
     headers: [...COUNT_ITEM_HEADERS],
     columnTypes: [...COUNT_ITEM_COLUMN_TYPES],

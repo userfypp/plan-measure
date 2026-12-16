@@ -6,6 +6,7 @@ import type {
   AreaCutout,
   AreaMeasurementType,
   PageCalibration,
+  AreaPathMeasurement,
   PathMeasurement,
   Point,
 } from "../types/domain";
@@ -275,7 +276,7 @@ describe("area cutouts (polygon, rectangle, ellipse)", () => {
       { type: "SET_POLYGON_CUTOUTS", pageNumber: 1, id: "poly-1", cutouts: [cutoutA] },
     );
     expect(added.error).toBeNull();
-    const withCutout = added.session!.pages[1]!.measurements[0] as PathMeasurement;
+    const withCutout = added.session!.pages[1]!.measurements[0] as AreaPathMeasurement;
     expect(withCutout.cutouts).toStrictEqual([cutoutA]);
 
     // Add valid rectangle cutout to ellipse
@@ -286,7 +287,8 @@ describe("area cutouts (polygon, rectangle, ellipse)", () => {
       cutouts: [{ type: "rectangle", points: centeredHoleBox }],
     });
     expect(addedEllipse.error).toBeNull();
-    const ellipseWithCutout = addedEllipse.session!.pages[1]!.measurements[1] as PathMeasurement;
+    const ellipseWithCutout = addedEllipse.session!.pages[1]!
+      .measurements[1] as AreaPathMeasurement;
     expect(ellipseWithCutout.cutouts).toStrictEqual([
       { type: "rectangle", points: centeredHoleBox },
     ]);
@@ -332,7 +334,7 @@ describe("area cutouts (polygon, rectangle, ellipse)", () => {
       points: outerSquare.map((p) => ({ x: p.x + 10, y: p.y + 5 })),
       cutouts: [{ type: "polygon", points: holeA.map((p) => ({ x: p.x + 10, y: p.y + 5 })) }],
     });
-    const movedPoly = moved.session!.pages[1]!.measurements[0] as PathMeasurement;
+    const movedPoly = moved.session!.pages[1]!.measurements[0] as AreaPathMeasurement;
     expect(movedPoly.cutouts![0]!.points[0]).toStrictEqual({ x: 20, y: 15 });
 
     // Removing the last cutout removes the property cleanly

@@ -16,7 +16,7 @@ import {
 import {
   areEffectivelyIdentical,
   constrainOrthogonal,
-  isAreaMeasurementType,
+  isAreaMeasurement,
   isMeasurementType,
   measurementPathSpecs,
 } from "../../utils/geometry";
@@ -550,7 +550,7 @@ function measurementSnapTargets(
   };
 
   const pushCutoutTargets = (startOffset: number) => {
-    if (measurement.type === "count" || !isAreaMeasurementType(measurement.type)) return;
+    if (!isAreaMeasurement(measurement)) return;
     if (!measurement.cutouts?.length) return;
     let offset = startOffset;
     for (const cutout of measurement.cutouts) {

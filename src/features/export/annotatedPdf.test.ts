@@ -15,7 +15,12 @@ import {
   degrees,
 } from "pdf-lib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CurrentSession, PageState, PathMeasurement } from "../../types/domain";
+import type {
+  CurrentSession,
+  LinearPathMeasurement,
+  PageState,
+  PathMeasurement,
+} from "../../types/domain";
 import {
   annotatedPdfFileName,
   createAnnotatedPdf,
@@ -477,7 +482,7 @@ describe("annotated PDF export", () => {
   it("exports a rectangle as a polygon and an ellipse and cloud as one bordered path each", async () => {
     const source = await sourcePdf();
     const session = sessionFixture();
-    const base = session.pages[1]!.measurements[0]! as PathMeasurement;
+    const base = session.pages[1]!.measurements[0]! as LinearPathMeasurement;
     const box = [
       { x: 20, y: 20 },
       { x: 120, y: 20 },
@@ -520,7 +525,7 @@ describe("annotated PDF export", () => {
   it("draws clouds in review red by default, in their own color when set, with a thicker stroke and faint fill", async () => {
     const source = await sourcePdf();
     const session = sessionFixture();
-    const base = session.pages[1]!.measurements[0]! as PathMeasurement;
+    const base = session.pages[1]!.measurements[0]! as LinearPathMeasurement;
     const ring = [
       { x: 20, y: 100 },
       { x: 120, y: 100 },

@@ -159,41 +159,54 @@ export function createPlanCompareSession(dependencies: Partial<PlanCompareDepend
     set({ phase: "loading", message: null, result: null, align: "off", mismatch: null, fitWidth });
     try {
       const otherPdfPage = await document.getPage(otherPage);
-      if (job.signal.aborted) return;
-      const otherBounds = logicalPageBoundsFromViewport(otherPdfPage.getViewport({ scale: 1 }));
-      const differs =
-        Math.abs(bounds.width - otherBounds.width) > bounds.width * 0.01 ||
-        Math.abs(bounds.height - otherBounds.height) > bounds.height * 0.01;
-      const mismatch = differs ? { base: bounds, other: otherBounds } : null;
-      const factor = fitWidth ? bounds.width / otherBounds.width : 1;
-      // Both rasters must fit the pixel budget at the same effective resolution.
-      scale = Math.min(
-        chooseRasterScale(DETAIL_FEATURE_SIZE, bounds.width, bounds.height),
-        chooseRasterScale(
-          DETAIL_FEATURE_SIZE,
-          otherBounds.width * factor,
-          otherBounds.height * factor,
-        ),
-      );
-      const now: GrayImage = await renderGray(pdfPage, bounds, scale, job.signal);
-      if (job.signal.aborted) return;
-      const before: GrayImage = await renderGray(
-        otherPdfPage,
-        otherBounds,
-        scale * factor,
-        job.signal,
-      );
-      if (job.signal.aborted) return;
-      diff = createDiff(now, before, {
-        onResult: (image) => {
-          if (job.signal.aborted) return;
-          set({ phase: "ready", message: null, mismatch, result: { ...image, pageNumber, scale } });
-        },
-        onError: (message) => {
-          if (!job.signal.aborted) fail(message);
-        },
-      });
-      requestDiff();
+      try {
+        if (job.signal.aborted) return;
+        const otherBounds = logicalPageBoundsFromViewport(otherPdfPage.getViewport({ scale: 1 }));
+        const differs =
+          Math.abs(bounds.width - otherBounds.width) > bounds.width * 0.01 ||
+          Math.abs(bounds.height - otherBounds.height) > bounds.height * 0.01;
+        const mismatch = differs ? { base: bounds, other: otherBounds } : null;
+        const factor =
+          fitWidth && bounds.width > 0 && otherBounds.width > 0
+            ? bounds.width / otherBounds.width
+            : 1;
+        // Both rasters must fit the pixel budget at the same effective resolution.
+        scale = Math.min(
+          chooseRasterScale(DETAIL_FEATURE_SIZE, bounds.width, bounds.height),
+          chooseRasterScale(
+            DETAIL_FEATURE_SIZE,
+            otherBounds.width * factor,
+            otherBounds.height * factor,
+          ),
+        );
+        const now: GrayImage = await renderGray(pdfPage, bounds, scale, job.signal);
+        if (job.signal.aborted) return;
+        const before: GrayImage = await renderGray(
+          otherPdfPage,
+          otherBounds,
+          scale * factor,
+          job.signal,
+        );
+        if (job.signal.aborted) return;
+        diff = createDiff(now, before, {
+          onResult: (image) => {
+            if (job.signal.aborted) return;
+            set({
+              phase: "ready",
+              message: null,
+              mismatch,
+              result: { ...image, pageNumber, scale },
+            });
+          },
+          onError: (message) => {
+            if (!job.signal.aborted) fail(message);
+          },
+        });
+        requestDiff();
+      } finally {
+        // The decoded page is large and no longer needed once both rasters exist.
+        otherPdfPage.cleanup();
+      }
     } catch {
       if (!job.signal.aborted) fail(PLAN_COMPARE_PAGE_PROBLEM);
     }

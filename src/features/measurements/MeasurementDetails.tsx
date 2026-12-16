@@ -27,7 +27,7 @@ import type {
 import { getMeasurementCalibration, isCloudMeasured } from "../../utils/calibration";
 import { countItemLabel, countItemName } from "../../utils/countItems";
 import { formatAreaValue } from "../../utils/format";
-import { cutoutResultsMm, isAreaMeasurementType, measurementPathSpecs } from "../../utils/geometry";
+import { cutoutResultsMm, isAreaMeasurement, measurementPathSpecs } from "../../utils/geometry";
 import { ClassificationAssignment } from "../classification/ClassificationAssignment";
 import { scaleDisplayMetadata } from "../viewer/scaleDisplay";
 import { setFocusedCountItem, setSelectedCountItem, useSelectedCountItem } from "./countItemFocus";
@@ -322,8 +322,7 @@ export function MeasurementDetails({
           )}
         </dl>
 
-        {measurement.type !== "count" &&
-          isAreaMeasurementType(measurement.type) &&
+        {isAreaMeasurement(measurement) &&
           (onStartPolygonCutout || measurement.cutouts?.length) && (
             <section className={styles.section} aria-label="Area cutouts">
               <div className={styles.itemsHeader}>
