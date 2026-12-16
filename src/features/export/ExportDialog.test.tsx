@@ -116,6 +116,7 @@ function renderDialog(
         session={session}
         pageLabels={["1"]}
         onExportAnnotatedPdf={annotatedPdfExporter ?? undefined}
+        onReviewMeasurements={vi.fn()}
         onClose={onClose}
       />,
     );
@@ -977,6 +978,18 @@ describe("CSV summary bundles", () => {
     await act(async () => button("Export CSV")!.click());
     expect(mocks.downloadCountItemsCsv).toHaveBeenCalledWith(session, ["1"]);
   });
+});
+
+it("does not link an unrelated failure even when its text looks like a repair message", async () => {
+  const { onClose } = renderDialog();
+  const message = "Repair the invalid Line on page 1 before exporting.";
+  mocks.downloadCsv.mockImplementationOnce(() => {
+    throw new Error(message);
+  });
+  await act(async () => button("Export CSV")!.click());
+  expect(mocks.setError).toHaveBeenCalledWith(message);
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(button("Review measurements")).toBeUndefined();
 });
 
 it("retains CSV bundle controls and preferences after a failed export", async () => {

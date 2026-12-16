@@ -1,4 +1,4 @@
-import { memo, useId, useMemo, useState } from "react";
+import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useNumberFormatKey } from "../../utils/appPreferences";
 import {
   Badge,
@@ -55,6 +55,7 @@ export interface TakeoffWorkspaceProps {
     dimensionId?: string | null,
   ) => void;
   navigationBlocked?: boolean;
+  reviewExcludedRequest?: number;
 }
 
 interface QuantityFormats {
@@ -143,7 +144,20 @@ export const TakeoffWorkspace = memo(function TakeoffWorkspace(props: TakeoffWor
   };
   useNumberFormatKey();
   const excludedListId = useId();
-  const [inspectExcluded, setInspectExcluded] = useState(false);
+  const request = props.reviewExcludedRequest ?? 0;
+  const [inspection, setInspection] = useState({ request: 0, open: false });
+  const inspectExcluded = inspection.request !== request || inspection.open;
+  const excludedSection = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!request) return;
+    // Wait for Export to restore focus to its trigger before focusing the first repair.
+    const frame = window.requestAnimationFrame(() => {
+      const section = excludedSection.current;
+      const row = section?.querySelector<HTMLButtonElement>("li button:enabled");
+      (row ?? section?.querySelector("button"))?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [request]);
 
   const overall = useMemo(
     () =>
@@ -226,7 +240,11 @@ export const TakeoffWorkspace = memo(function TakeoffWorkspace(props: TakeoffWor
         </section>
 
         {overall.excludedCount > 0 && (
-          <section className={styles.block} aria-label="Excluded measurements">
+          <section
+            ref={excludedSection}
+            className={styles.block}
+            aria-label="Excluded measurements"
+          >
             <div className={styles.notice}>
               <p role="status">
                 {overall.excludedCount} measurement
@@ -239,12 +257,13 @@ export const TakeoffWorkspace = memo(function TakeoffWorkspace(props: TakeoffWor
                 tooltip="Inspect"
                 aria-expanded={inspectExcluded}
                 aria-controls={excludedListId}
-                onClick={() => setInspectExcluded((open) => !open)}
+                onClick={() => setInspection({ request, open: !inspectExcluded })}
               />
             </div>
             {inspectExcluded && overall.excludedMeasurements.length > 0 && (
               <>
                 <SourceMeasurements
+                  key={request}
                   id={excludedListId}
                   sources={overall.excludedMeasurements}
                   onOpen={props.onOpenMeasurement}
