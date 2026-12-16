@@ -3,6 +3,12 @@
 import { act, useLayoutEffect, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ControlledResizeObserver,
+  rect,
+  stubResizeObserver,
+  stubMediaQuery,
+} from "../test/domTestUtils";
 import { beginCalibrationFlow, selectCalibrationReference } from "./calibrationFlow";
 import { beginCalibrationReferenceEdit } from "./calibrationReferenceEdit";
 import { WorkspaceShell } from "./WorkspaceShell";
@@ -10,45 +16,6 @@ import { useWorkspaceDrawerPresentation } from "./WorkspaceDrawerContext";
 import { useWorkspaceState, WorkspaceProvider } from "./workspaceState";
 
 const noop = () => undefined;
-
-function rect(width: number, height: number): DOMRect {
-  return {
-    x: 0,
-    y: 0,
-    width,
-    height,
-    top: 0,
-    right: width,
-    bottom: height,
-    left: 0,
-    toJSON: () => ({}),
-  } as DOMRect;
-}
-
-class ControlledResizeObserver implements ResizeObserver {
-  static instances: ControlledResizeObserver[] = [];
-  readonly callback: ResizeObserverCallback;
-  target: Element | null = null;
-
-  constructor(callback: ResizeObserverCallback) {
-    this.callback = callback;
-    ControlledResizeObserver.instances.push(this);
-  }
-
-  observe(target: Element): void {
-    if (!this.target) this.target = target;
-  }
-  unobserve(): void {}
-  disconnect(): void {}
-
-  emit(width: number, height: number): void {
-    if (!this.target) throw new Error("ResizeObserver has no target.");
-    this.callback(
-      [{ target: this.target, contentRect: rect(width, height) } as ResizeObserverEntry],
-      this,
-    );
-  }
-}
 
 function StatefulPanel() {
   const [count, setCount] = useState(0);
@@ -96,31 +63,6 @@ function AuthoringPanel({ onStart }: { onStart: () => void }) {
   );
 }
 
-function createFinePointerController(initial: boolean) {
-  let matches = initial;
-  const listeners = new Set<EventListener>();
-  const media = {
-    get matches() {
-      return matches;
-    },
-    media: "(any-pointer: fine)",
-    onchange: null,
-    addEventListener: (_type: string, listener: EventListener) => listeners.add(listener),
-    removeEventListener: (_type: string, listener: EventListener) => listeners.delete(listener),
-    addListener: () => undefined,
-    removeListener: () => undefined,
-    dispatchEvent: () => true,
-  } as MediaQueryList;
-  return {
-    media,
-    set(value: boolean) {
-      matches = value;
-      const event = new Event("change");
-      listeners.forEach((listener) => listener(event));
-    },
-  };
-}
-
 let workspaceProbe: ReturnType<typeof useWorkspaceState> | null = null;
 
 function WorkspaceProbe() {
@@ -140,7 +82,7 @@ describe("WorkspaceShell responsive layout", () => {
   let shellWidth: number;
   let viewerWidth: number;
   let viewerHeight: number;
-  let pointer: ReturnType<typeof createFinePointerController>;
+  let pointer: ReturnType<typeof stubMediaQuery>;
 
   beforeEach(() => {
     (
@@ -149,14 +91,9 @@ describe("WorkspaceShell responsive layout", () => {
     shellWidth = 1200;
     viewerWidth = 912;
     viewerHeight = 700;
-    pointer = createFinePointerController(true);
-    ControlledResizeObserver.instances = [];
+    pointer = stubMediaQuery("(any-pointer: fine)", true);
     workspaceProbe = null;
-    vi.stubGlobal("ResizeObserver", ControlledResizeObserver);
-    vi.stubGlobal(
-      "matchMedia",
-      vi.fn(() => pointer.media),
-    );
+    stubResizeObserver();
     vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
       callback(0);
       return 1;
@@ -233,8 +170,8 @@ describe("WorkspaceShell responsive layout", () => {
   }
 
   function viewerObserver(): ControlledResizeObserver {
-    const observer = ControlledResizeObserver.instances.find(
-      (candidate) => candidate.target?.getAttribute("data-authoring-capability") !== null,
+    const observer = ControlledResizeObserver.instances.find((candidate) =>
+      candidate.target?.hasAttribute("data-authoring-capability"),
     );
     if (!observer) throw new Error("Viewer ResizeObserver was not installed.");
     return observer;

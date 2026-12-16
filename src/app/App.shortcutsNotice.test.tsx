@@ -3,7 +3,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { stubDialogMethods, stubMatchMedia } from "../test/domTestUtils";
+import { stubDialogMethods, stubMatchMedia, stubResizeObserver } from "../test/domTestUtils";
 import {
   resetShortcutsNoticeForTests,
   SHORTCUTS_NOTICE_STORAGE_KEY,
@@ -119,14 +119,7 @@ beforeEach(() => {
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
   ).IS_REACT_ACT_ENVIRONMENT = true;
   stubMatchMedia();
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  );
+  stubResizeObserver();
   restoreDialog = stubDialogMethods();
   lifecycle.recoveryChecked = true;
   lifecycle.recoveryIssue = null;

@@ -29,7 +29,12 @@ import {
   ViewerInteractionCommandsProvider,
 } from "./ViewerInteractionCommands";
 import { ViewerBottomExclusionProvider } from "./viewerLayout";
-import { stubMatchMedia } from "../../test/domTestUtils";
+import {
+  ControlledResizeObserver,
+  rect,
+  stubMatchMedia,
+  stubResizeObserver,
+} from "../../test/domTestUtils";
 const pdfJs = vi.hoisted(() => ({
   getDocument: vi.fn(),
   workerOptions: {} as { workerSrc?: string },
@@ -161,40 +166,6 @@ function createPageState(pageNumber: number): PageState {
   };
 }
 
-class ControlledResizeObserver implements ResizeObserver {
-  static instances: ControlledResizeObserver[] = [];
-
-  readonly callback: ResizeObserverCallback;
-  target: Element | null = null;
-
-  constructor(callback: ResizeObserverCallback) {
-    this.callback = callback;
-    ControlledResizeObserver.instances.push(this);
-  }
-
-  observe(target: Element): void {
-    this.target = target;
-  }
-
-  unobserve(): void {}
-
-  disconnect(): void {}
-
-  emit(width: number, height: number): void {
-    if (!this.target) throw new Error("ResizeObserver has no observed target.");
-    const contentRect = rect(width, height) as DOMRectReadOnly;
-    this.callback(
-      [
-        {
-          target: this.target,
-          contentRect,
-        } as ResizeObserverEntry,
-      ],
-      this,
-    );
-  }
-}
-
 interface Deferred<T> {
   promise: Promise<T>;
   resolve: (value: T | PromiseLike<T>) => void;
@@ -290,20 +261,6 @@ function createPdfDocument(pages: Record<number, PDFPageProxy>): {
   return { document, getPage };
 }
 
-function rect(width: number, height: number): DOMRect {
-  return {
-    x: 0,
-    y: 0,
-    width,
-    height,
-    top: 0,
-    right: width,
-    bottom: height,
-    left: 0,
-    toJSON: () => ({}),
-  } as DOMRect;
-}
-
 function ErrorProbe() {
   const { state } = useAppState();
   return <output data-testid="viewer-error">{state.error ?? ""}</output>;
@@ -396,7 +353,6 @@ beforeEach(() => {
   stubMatchMedia();
   viewerRect = rect(VIEWER_WIDTH, VIEWER_HEIGHT);
   drawImage = vi.fn();
-  ControlledResizeObserver.instances = [];
   konvaCapture.circles.length = 0;
   konvaCapture.lines.length = 0;
   konvaCapture.rects.length = 0;
@@ -409,7 +365,7 @@ beforeEach(() => {
   workspaceProbe = null;
   interactionProbe = null;
   pdfJs.getDocument.mockReset();
-  vi.stubGlobal("ResizeObserver", ControlledResizeObserver);
+  stubResizeObserver();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
     () => ({ drawImage }) as unknown as CanvasRenderingContext2D,
   );

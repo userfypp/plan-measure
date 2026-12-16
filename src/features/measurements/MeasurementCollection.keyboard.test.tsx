@@ -3,6 +3,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubResizeObserver } from "../../test/domTestUtils";
 import type { MeasurementViewModel } from "./measurementViewModels";
 import { MeasurementCollection } from "./MeasurementCollection";
 
@@ -515,35 +516,14 @@ describe("large measurement collection", () => {
   }
 
   it("updates virtual offsets from observed variable row heights", () => {
-    let notify: ResizeObserverCallback | undefined;
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        constructor(callback: ResizeObserverCallback) {
-          notify = callback;
-        }
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      },
-    );
-    try {
-      renderCollection(largeMeasurements);
-      const row = control("perf-0", "selection").closest<HTMLElement>('[role="listitem"]')!;
-      vi.spyOn(row, "getBoundingClientRect").mockReturnValue({ height: 500 } as DOMRect);
-      const observation: ResizeObserverEntry = {
-        target: row,
-        contentRect: row.getBoundingClientRect(),
-        borderBoxSize: [],
-        contentBoxSize: [],
-        devicePixelContentBoxSize: [],
-      };
-      act(() => notify!([observation], {} as ResizeObserver));
-      expect(container!.querySelector('[data-measurement-id="perf-9"]')).toBeNull();
-      expect(control("perf-7", "selection")).toBeDefined();
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const observers = stubResizeObserver();
+    renderCollection(largeMeasurements);
+    const row = control("perf-0", "selection").closest<HTMLElement>('[role="listitem"]')!;
+    vi.spyOn(row, "getBoundingClientRect").mockReturnValue({ height: 500 } as DOMRect);
+    const observer = observers.find(({ targets }) => targets.has(row))!;
+    act(() => observer.emit(0, 500, row));
+    expect(container!.querySelector('[data-measurement-id="perf-9"]')).toBeNull();
+    expect(control("perf-7", "selection")).toBeDefined();
   });
 
   it("virtualizes group headers and navigates rows across offscreen groups", () => {

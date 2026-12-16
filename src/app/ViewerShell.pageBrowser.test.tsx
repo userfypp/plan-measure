@@ -8,7 +8,7 @@ import { ViewerShell } from "./ViewerShell";
 import { createEmptySession, SessionProvider, useSessionState } from "./sessionState";
 import { WorkspaceProvider } from "./workspaceState";
 import { useViewerNavigationRegistration } from "../features/viewer/ViewerNavigation";
-import { stubMatchMedia } from "../test/domTestUtils";
+import { stubMatchMedia, stubResizeObserver } from "../test/domTestUtils";
 
 let root: Root, container: HTMLDivElement;
 const shapes = vi.fn(),
@@ -80,13 +80,7 @@ beforeEach(() => {
   (
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
   ).IS_REACT_ACT_ENVIRONMENT = true;
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      disconnect() {}
-    },
-  );
+  stubResizeObserver();
   stubMatchMedia();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     drawImage: vi.fn(),

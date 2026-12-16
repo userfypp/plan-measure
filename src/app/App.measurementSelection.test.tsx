@@ -18,6 +18,7 @@ import {
 } from "../features/measurements/countItemFocus";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubResizeObserver } from "../test/domTestUtils";
 
 describe("App multiple measurement selection", () => {
   function assignedSession() {
@@ -191,15 +192,9 @@ describe("App Takeoff source navigation", () => {
 });
 
 describe("App page browser navigation purity", () => {
-  beforeEach(() =>
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        observe() {}
-        disconnect() {}
-      },
-    ),
-  );
+  beforeEach(() => {
+    stubResizeObserver();
+  });
   afterEach(() => vi.unstubAllGlobals());
   it("keeps opening/search local and uses the same navigation effects as the viewer controls", async () => {
     const session = buildSession(uniformScale(), { withMeasurement: true });

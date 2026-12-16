@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubResizeObserver } from "../../test/domTestUtils";
 import { PageBrowser } from "./PageBrowser";
 import {
   PAGE_OVERSCAN,
@@ -67,14 +68,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   navigate.mockClear();
   close.mockClear();
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      disconnect() {}
-    },
-  );
-  Object.defineProperty(window, "innerWidth", { value: 1200, configurable: true });
+  stubResizeObserver();
+  vi.stubGlobal("innerWidth", 1200);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(320);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     drawImage: vi.fn(),
@@ -313,7 +308,7 @@ describe("page browser", () => {
     expect(navigate).not.toHaveBeenCalled();
   });
   it("closes with Escape, outside pointer and navigation in the narrow layout; supports one page", async () => {
-    Object.defineProperty(window, "innerWidth", { value: 500, configurable: true });
+    vi.stubGlobal("innerWidth", 500);
     await mount(1, false, 1);
     expect(container.textContent).toContain("1 page");
     await key(input("Search labels"), "Escape");

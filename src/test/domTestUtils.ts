@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { onTestFinished, vi } from "vitest";
 
 const DIALOG_METHODS = ["show", "showModal", "close"] as const;
 
@@ -54,4 +54,118 @@ export function stubMatchMedia(matches: (query: string) => boolean = () => false
         }) as MediaQueryList,
     ),
   );
+}
+
+/** Like vi.stubGlobal for a property on a prototype, including methods missing in jsdom. */
+export function stubProperty(target: object, key: string, value: unknown): void {
+  const descriptor = Object.getOwnPropertyDescriptor(target, key);
+  Object.defineProperty(target, key, { configurable: true, writable: true, value });
+  onTestFinished(() => {
+    if (descriptor) Object.defineProperty(target, key, descriptor);
+    else Reflect.deleteProperty(target, key);
+  });
+}
+
+/** A live query for tests that exercise subscriptions rather than a fixed match. */
+export function stubMediaQuery(query: string, initial: boolean) {
+  let matches = initial;
+  const listeners = new Set<(event: MediaQueryListEvent) => void>();
+  const media = {
+    get matches() {
+      return matches;
+    },
+    media: query,
+    onchange: null,
+    addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) =>
+      listeners.add(listener),
+    removeEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) =>
+      listeners.delete(listener),
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    dispatchEvent: () => true,
+  } as MediaQueryList;
+  vi.stubGlobal("matchMedia", (requested: string) =>
+    requested === query
+      ? media
+      : {
+          ...media,
+          media: requested,
+          matches: false,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        },
+  );
+  return {
+    get listenerCount() {
+      return listeners.size;
+    },
+    set(value: boolean) {
+      matches = value;
+      const event = { matches: value, media: query } as MediaQueryListEvent;
+      listeners.forEach((listener) => listener(event));
+    },
+  };
+}
+
+export function rect(width: number, height: number): DOMRect {
+  return {
+    x: 0,
+    y: 0,
+    width,
+    height,
+    top: 0,
+    right: width,
+    bottom: height,
+    left: 0,
+    toJSON: () => ({}),
+  };
+}
+
+export class ControlledResizeObserver implements ResizeObserver {
+  static instances: ControlledResizeObserver[] = [];
+  readonly targets = new Set<Element>();
+  readonly callback: ResizeObserverCallback;
+
+  constructor(callback: ResizeObserverCallback) {
+    this.callback = callback;
+    ControlledResizeObserver.instances.push(this);
+  }
+
+  get target() {
+    return this.targets.values().next().value;
+  }
+  observe(target: Element) {
+    this.targets.add(target);
+  }
+  unobserve(target: Element) {
+    this.targets.delete(target);
+  }
+  disconnect = vi.fn(() => this.targets.clear());
+
+  emit(width: number, height: number, target = this.target) {
+    if (!target || !this.targets.has(target))
+      throw new Error("Cannot resize an unobserved element.");
+    this.callback(
+      [
+        {
+          target,
+          contentRect: rect(width, height),
+          borderBoxSize: [],
+          contentBoxSize: [],
+          devicePixelContentBoxSize: [],
+        },
+      ],
+      this,
+    );
+  }
+}
+
+/** Install an inert observer; send only explicit deliveries to currently observed elements. */
+export function stubResizeObserver() {
+  ControlledResizeObserver.instances = [];
+  vi.stubGlobal("ResizeObserver", ControlledResizeObserver);
+  onTestFinished(() => {
+    ControlledResizeObserver.instances = [];
+  });
+  return ControlledResizeObserver.instances;
 }
