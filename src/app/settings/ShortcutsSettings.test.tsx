@@ -151,6 +151,7 @@ describe("ShortcutsSettings layout", () => {
   it("lists every action, then the read-only Fixed keys, with no group headings", () => {
     expect(host!.querySelectorAll("h3")).toHaveLength(0);
     expect(rowLabels()).toHaveLength(CATALOG.length + FIXED_KEYS.length);
+    expect(slot("Settings shortcut 1: Ctrl+Shift+E").textContent).toBe("Ctrl+Shift+E");
     expect(slot("Line shortcut 1: L").textContent).toBe("L");
     expect(slot("Add shortcut for Calibrate").textContent).toBe("Add");
     expect(slot("Zoom in shortcut 1: +")).toBeTruthy();
@@ -623,7 +624,7 @@ describe("ShortcutsSettings search", () => {
     expect(rowLabels()).toEqual(["Undo"]);
 
     setSearch("ctrl shift");
-    expect(rowLabels()).toEqual(["Redo"]);
+    expect(rowLabels()).toEqual(["Redo", "Settings"]);
   });
 
   it("searches the Fixed keys too", () => {

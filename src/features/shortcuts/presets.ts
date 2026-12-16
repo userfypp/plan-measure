@@ -66,7 +66,7 @@ const DUPLICATE_RENAME_AND_APP: PartialBindings = {
   "edit.rename": ["F2"],
   "app.projects": ["Mod+O"],
   "app.export": ["Mod+E"],
-  "app.settings": ["Mod+,"],
+  "app.settings": DEFAULT_BINDINGS["app.settings"],
 };
 
 const KEYBOARD_FIRST = preset({

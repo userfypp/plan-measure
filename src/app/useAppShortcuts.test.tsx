@@ -68,7 +68,8 @@ describe("project, export and settings shortcuts", () => {
 
     expect(press("o", mod).defaultPrevented).toBe(true);
     expect(press("e", { metaKey: true }).defaultPrevented).toBe(true);
-    expect(press(",", mod).defaultPrevented).toBe(true);
+    expect(press(",", { metaKey: true }).defaultPrevented).toBe(false);
+    expect(press("E", { metaKey: true, shiftKey: true }).defaultPrevented).toBe(true);
     unsubscribe();
 
     expect(calls.openProjectLibrary).toHaveBeenCalledOnce();
@@ -95,7 +96,7 @@ describe("project, export and settings shortcuts", () => {
 
     expect(press("o", mod).defaultPrevented).toBe(false);
     press("e", mod);
-    press(",", mod);
+    press("E", { metaKey: true, shiftKey: true });
     dialog.remove();
     unsubscribe();
 
