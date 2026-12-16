@@ -14,7 +14,7 @@ import { getMeasuringCalibration } from "../../utils/calibration";
 import { normalizeRotation } from "../../utils/coordinates";
 import { formatMeasurement } from "../../utils/format";
 import {
-  isAreaMeasurementType,
+  isAreaMeasurement,
   measurementPathSpecs,
   measurementTypeRequiresScale,
 } from "../../utils/geometry";
@@ -375,7 +375,7 @@ function drawMeasurementGeometry(
   if (points.length < 2) return;
 
   const cutoutOutlines =
-    isAreaMeasurementType(measurement.type) && measurement.cutouts?.length
+    isAreaMeasurement(measurement) && measurement.cutouts?.length
       ? measurement.cutouts.map((cutout) => ({
           type: cutout.type,
           ring: (cutout.type === "ellipse"

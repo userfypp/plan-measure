@@ -423,7 +423,7 @@ describe("native item counts", () => {
         { x: 0, y: 0 },
         { x: 10, y: 0 },
       ],
-      calibrationId: null,
+      calibrationId: "scale",
       classificationValueIds: [],
       visible: true,
     });

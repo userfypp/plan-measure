@@ -1,6 +1,7 @@
 import type {
   AreaCutout,
   AreaMeasurementType,
+  AreaPathMeasurement,
   Calibration,
   Measurement,
   MeasurementType,
@@ -17,6 +18,11 @@ import {
 
 export function isAreaMeasurementType(type: unknown): type is AreaMeasurementType {
   return type === "polygon" || type === "rectangle" || type === "ellipse";
+}
+
+/** Narrows a measurement to the area shapes, the only ones that can carry cutouts. */
+export function isAreaMeasurement(measurement: Measurement): measurement is AreaPathMeasurement {
+  return isAreaMeasurementType(measurement.type);
 }
 
 export interface MeasurementPathSpec {

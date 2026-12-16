@@ -10,7 +10,7 @@ import {
   calibrationScaleY,
   hasValidAreaCutouts,
   hasValidMeasurementPoints,
-  isAreaMeasurementType,
+  isAreaMeasurement,
   isMeasurementType,
   isValidPageCalibration,
   measurementResultsMm,
@@ -116,8 +116,7 @@ export function buildDataJson(
   const hasTypedAreaCutouts = Object.values(session.pages).some((page) =>
     page.measurements.some(
       (measurement) =>
-        measurement.type !== "count" &&
-        isAreaMeasurementType(measurement.type) &&
+        isAreaMeasurement(measurement) &&
         Boolean(measurement.cutouts?.length) &&
         (measurement.type !== "polygon" ||
           measurement.cutouts!.some((cutout) => cutout.type !== "polygon")),
@@ -137,8 +136,7 @@ export function buildDataJson(
       if (
         !isMeasurementType(measurement.type) ||
         !hasValidMeasurementPoints(measurement.type, measurement.points) ||
-        (measurement.type !== "count" &&
-          isAreaMeasurementType(measurement.type) &&
+        (isAreaMeasurement(measurement) &&
           !hasValidAreaCutouts(measurement.type, measurement.points, measurement.cutouts))
       ) {
         throw new Error(`Measurement ${measurement.id} has invalid geometry for JSON export.`);
@@ -182,15 +180,13 @@ export function buildDataJson(
         name: measurement.name,
         note: measurement.note ?? null,
         type: measurement.type,
-        ...(measurement.type !== "count" && measurement.color !== undefined
+        ...(measurement.type === "cloud" && measurement.color !== undefined
           ? { color: measurement.color }
           : {}),
         visible: measurement.visible,
         calibrationId: measurement.calibrationId,
         points: measurement.points.map(pointData),
-        ...(measurement.type !== "count" &&
-        isAreaMeasurementType(measurement.type) &&
-        measurement.cutouts?.length
+        ...(isAreaMeasurement(measurement) && measurement.cutouts?.length
           ? {
               cutouts: hasTypedAreaCutouts
                 ? measurement.cutouts.map((cutout) => ({
@@ -224,10 +220,7 @@ export function buildDataJson(
     hasTypedAreaCutouts ||
     Object.values(session.pages).some((page) =>
       page.measurements.some(
-        (measurement) =>
-          measurement.type !== "count" &&
-          isAreaMeasurementType(measurement.type) &&
-          Boolean(measurement.cutouts?.length),
+        (measurement) => isAreaMeasurement(measurement) && Boolean(measurement.cutouts?.length),
       ),
     );
   const hasRates = session.classificationRates.length > 0;

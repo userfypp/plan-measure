@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createEmptySession } from "../app/sessionState";
-import type { CurrentSession } from "../types/domain";
+import type { CurrentSession, Measurement } from "../types/domain";
 import { buildDataJson, downloadDataJson } from "./dataJson";
 
 function fixture(): CurrentSession {
@@ -377,7 +377,7 @@ describe("public JSON data export", () => {
         name: "Line 1",
         type: "line",
         points: points.slice(0, 2),
-      },
+      } as Measurement,
     ];
     expect(() => buildDataJson(session)).toThrow(/missing calibration/);
   });

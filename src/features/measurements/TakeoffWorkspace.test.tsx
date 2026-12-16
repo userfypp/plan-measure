@@ -33,19 +33,20 @@ function fixture() {
         referenceDistanceMm: 1000,
       },
     ];
-  const measurement = (id: string, overrides: Partial<PathMeasurement> = {}): PathMeasurement => ({
-    id,
-    name: id,
-    type: "line",
-    points: [
-      { x: 0, y: 0 },
-      { x: 10, y: 0 },
-    ],
-    calibrationId: "scale",
-    classificationValueIds: [],
-    visible: true,
-    ...overrides,
-  });
+  const measurement = (id: string, overrides: Partial<PathMeasurement> = {}): PathMeasurement =>
+    ({
+      id,
+      name: id,
+      type: "line",
+      points: [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+      ],
+      calibrationId: "scale",
+      classificationValueIds: [],
+      visible: true,
+      ...overrides,
+    }) as PathMeasurement;
   session.pages[1]!.measurements = [
     measurement("Visible", { classificationValueIds: ["old"] }),
     measurement("Missing", { calibrationId: "gone" }),

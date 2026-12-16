@@ -1562,7 +1562,7 @@ describe("SessionState", () => {
         points: cloudPoints,
         classificationValueIds: [],
         visible: true,
-      };
+      } as unknown as Measurement;
 
       const rejected = sessionReducer(state, {
         type: "PASTE_MEASUREMENT",
@@ -1578,7 +1578,7 @@ describe("SessionState", () => {
 
     it("keeps rejecting a paste of a line without a calibration on the same page", () => {
       const state = { session: session(), error: null } as SessionCommandResult;
-      const line: Measurement = {
+      const line = {
         id: "line-orphan",
         type: "line",
         name: "Line orphan",
@@ -1589,7 +1589,7 @@ describe("SessionState", () => {
         ],
         classificationValueIds: [],
         visible: true,
-      };
+      } as unknown as Measurement;
 
       const rejected = sessionReducer(state, {
         type: "PASTE_MEASUREMENT",

@@ -37,7 +37,7 @@ function measurement(overrides: Partial<PathMeasurement> = {}): PathMeasurement 
     classificationValueIds: [],
     visible: true,
     ...overrides,
-  };
+  } as PathMeasurement;
 }
 
 function page(measurements: Measurement[]): PageState {
