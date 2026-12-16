@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { PDFDocument, PDFName, decodePDFRawStream } from "pdf-lib";
 import { compareBenchmarks, summarizeScenarios } from "./benchmark.mjs";
 import { generateFixtures, writeScan } from "./fixtures.mjs";
-import { pageBrowserFixture } from "./page-browser.mjs";
+import { finishPageBrowserRun, pageBrowserFixture } from "./page-browser.mjs";
 
 function temporary(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "planispan-harness-"));
@@ -94,6 +94,57 @@ test("the editor baseline replays exactly from its raw samples", () => {
     summarizeScenarios(baseline.rawSamples, baseline, { rawFps: true }),
     baseline.scenarios,
   );
+});
+
+test("page browser recording and replacement replay at their own calibration", (t) => {
+  const root = temporary(t);
+  fs.mkdirSync(path.join(root, "results"));
+  const file = path.join(root, "page-browser-baseline.json");
+  const { scenarios } = JSON.parse(
+    fs.readFileSync(new URL("./page-browser-baseline.json", import.meta.url)),
+  );
+  const run = (scale, options = {}, slowdown = 1) => {
+    const rawSamples = scenarios.flatMap(({ name, metrics }) =>
+      Array.from({ length: 5 }, (_, sample) => ({
+        name,
+        sample,
+        calibrationMs: 5 * scale,
+        metrics: {
+          ...metrics,
+          maxPauseMs: 16 * scale,
+          elapsedMs: 100 * scale * slowdown,
+          ...("fps" in metrics ? { fps: 60 / scale } : {}),
+        },
+      })),
+    );
+    return finishPageBrowserRun({
+      root,
+      cpus: [1, 4],
+      output: { schema: 1, samples: 5, rawSamples },
+      ...options,
+    });
+  };
+  run(1, { recordBaseline: true });
+  const initial = fs.readFileSync(file, "utf8");
+  assert.deepEqual(run(1).scenarios, JSON.parse(initial).scenarios);
+  assert.throws(() => run(2, { recordBaseline: true }), /baseline already exists/);
+  assert.equal(fs.readFileSync(file, "utf8"), initial);
+
+  // The update flag also sets recordBaseline in run.mjs. A twice-as-slow
+  // machine must not store timings in the previous machine's units.
+  run(2, { recordBaseline: true, updateBaseline: true });
+  const updated = fs.readFileSync(file, "utf8");
+  assert.deepEqual(run(2).scenarios, JSON.parse(updated).scenarios);
+  for (const row of run(1).scenarios) {
+    assert.equal(row.referenceCalibrationMs, 10);
+    assert.equal(row.metrics.elapsedMs, 200);
+    if ("fps" in row.metrics) assert.equal(row.metrics.fps, 30);
+  }
+  assert.throws(
+    () => run(2, {}, 1.5),
+    /Page browser budgets failed:[\s\S]*elapsedMs: 300\.00 > 200\.00/,
+  );
+  assert.equal(fs.readFileSync(file, "utf8"), updated);
 });
 
 test("a platform mismatch is explicit and never suppresses relative or strict failures", () => {

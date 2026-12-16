@@ -246,10 +246,12 @@ skips it. To run only that benchmark:
 npm run perf:e2e -- --page-browser-only
 ```
 
-`--record-page-browser-baseline` writes its baseline. It needs five samples at both
-CPU rates and refuses to overwrite an existing file, so a regression cannot be
-hidden by re-recording; to replace it deliberately, delete the file in the same
-pull request and explain why.
+`--record-page-browser-baseline` creates a reference and refuses to overwrite
+an existing file. To replace it deliberately, use `--update-page-browser-baseline`.
+Both commands require five samples at both CPU rates with PDFs enabled and
+normalize the recording to its own calibration. Keep the previous results for
+comparison, explain the change in the pull request and verify it with a fresh
+`--page-browser-only` run. Never replace a reference to hide a regression.
 
 ## Canvas rendering rules
 
