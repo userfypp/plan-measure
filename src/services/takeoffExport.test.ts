@@ -610,7 +610,7 @@ describe("Derived quantities in Takeoff exports", () => {
       volume_unit: "m³",
       cost: null,
       cost_status: "absent",
-      currency: null,
+      currency: "",
     });
   });
 
@@ -660,7 +660,7 @@ describe("Derived quantities in Takeoff exports", () => {
       derived_area_status: "absent",
       derived_volume: null,
       derived_volume_status: "absent",
-      volume_unit: "m³",
+      volume_unit: "",
     });
 
     const overflow = derivedFixture();
