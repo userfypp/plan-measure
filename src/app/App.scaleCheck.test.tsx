@@ -69,7 +69,9 @@ describe("App scale check", () => {
       expect(container!.querySelector('[data-testid="history"]')!.textContent).toBe("false:false");
       expect(lifecycleHarness.autosave).not.toHaveBeenCalled();
       act(() => buttonByText("Dismiss").click());
-      expect(document.querySelector("dialog")).toBeNull();
+      expect(
+        document.querySelector(`[role="group"][aria-label="Scale check: ${scale.name}"]`),
+      ).toBeNull();
       expect(currentSession()).toBe(persisted);
       expect(lifecycleHarness.autosave).not.toHaveBeenCalled();
     },
@@ -162,6 +164,22 @@ describe("App scale check", () => {
     submitDistance("1");
     expect(lifecycleHarness.autosave).not.toHaveBeenCalled();
   });
+  it.each(["0", "-1", "text"])(
+    "rejects a fresh invalid distance of %s before reporting a result",
+    async (value) => {
+      await startCheck(buildSession(uniformScale()));
+      act(() => buttonByText("Mark check points").click());
+      const dialog = document.querySelector("dialog")!;
+      expect(dialog.querySelector('[role="alert"]')).toBeNull();
+      submitDistance(value);
+      expect(dialog.open).toBe(true);
+      expect(dialog.querySelector('[role="alert"]')?.textContent).toContain(
+        "Enter a distance greater than zero.",
+      );
+      expect(lifecycleHarness.autosave).not.toHaveBeenCalled();
+    },
+  );
+
   it("validates the shared input and cancels both marking and the result with Escape", async () => {
     const initial = buildSession(uniformScale());
     await startCheck(initial);
@@ -169,22 +187,19 @@ describe("App scale check", () => {
     expect(document.querySelector('[aria-label="Check scale controls"]')).toBeNull();
     await act(async () => buttonByLabel("Check scale Ground floor").click());
     act(() => buttonByText("Mark check points").click());
-    for (const value of ["0", "-1", "text"]) {
-      submitDistance(value);
-      expect(document.querySelector('[role="alert"]')?.textContent).toContain(
-        "Enter a distance greater than zero.",
-      );
-    }
     submitDistance("1e308");
     expect(document.querySelector('[role="alert"]')?.textContent).toContain(
       "Enter a valid distance that is not excessively large.",
     );
     submitDistance("1e-300");
-    expect(document.querySelector('[role="status"][aria-live="polite"]')?.textContent).toContain(
-      "Unavailable:",
-    );
+    const result = () =>
+      document.querySelector('[role="group"][aria-label="Scale check: Ground floor"]');
+    expect(result()?.textContent).toContain("Unavailable:");
     act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-    expect(document.querySelector("dialog")).toBeNull();
+    expect(result()).toBeNull();
+    expect(
+      document.querySelector('[role="status"][aria-live="polite"]')?.textContent,
+    ).not.toContain("Unavailable:");
     expect(lifecycleHarness.autosave).not.toHaveBeenCalled();
   });
   it.each(["page", "scale", "project"])("clears a result on %s changes", async (change) => {
@@ -205,6 +220,7 @@ describe("App scale check", () => {
       else next.pdf.name = "another.pdf";
       act(() => lifecycleHarness.loadSession!(next));
     }
+    if (change === "page") expect(currentSession().currentPage).toBe(2);
     expect(result()).toBeNull();
   });
 });

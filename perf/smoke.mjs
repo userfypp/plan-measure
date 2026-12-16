@@ -1,11 +1,12 @@
 /* global document, window, KeyboardEvent -- used in browser callbacks. */
 // Opens the production build in Chromium and fails on any page error: the start screen, then the
-// sample project with its PDF drawn and its measurements listed. Run `npm run build` first.
+// sample project, and a fresh two-page plan measured and exported. Run `npm run build` first.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkDrawingFlow } from "./plan-workflow.mjs";
 import { checkWorkspaceGeometry } from "./workspace-geometry.mjs";
 import { chromium } from "playwright";
 
@@ -207,6 +208,11 @@ try {
     }
   });
   await check("Workspace drawer and dock geometry", () => checkWorkspaceGeometry(page));
+  await check("Two-sheet X/Y takeoff and JSON readback", async () => {
+    await page.getByRole("button", { name: "Close project" }).click();
+    await page.getByRole("heading", { name: "Open a plan to start measuring" }).waitFor();
+    await checkDrawingFlow(page);
+  });
 } catch (error) {
   problems.push(String(error));
 } finally {

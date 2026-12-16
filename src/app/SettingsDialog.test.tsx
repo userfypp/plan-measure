@@ -388,6 +388,10 @@ describe("SettingsDialog", () => {
     expect(onViewSettingsChange).toHaveBeenLastCalledWith({ displayUnit: "ft" });
     choose("Polygon area", "Acres");
     expect(onViewSettingsChange).toHaveBeenLastCalledWith({ areaDisplay: "ac" });
+    act(() => switchControl("Labels").click());
+    expect(onViewSettingsChange).toHaveBeenLastCalledWith({ showLabels: false });
+    act(() => switchControl("Measurements").click());
+    expect(onViewSettingsChange).toHaveBeenLastCalledWith({ showMeasurements: false });
     expect(switchControl("Calibration").checked).toBe(false);
     act(() => switchControl("Calibration").click());
     expect(onViewSettingsChange).toHaveBeenLastCalledWith({ showCalibration: true });
@@ -773,6 +777,34 @@ describe("SettingsDialog", () => {
       labelTextColor: "red",
       afterFinishing: "select",
       zoomStep: "coarse",
+    });
+  });
+
+  it("routes keyboard authoring to App and persists the viewer and snapping switches independently", async () => {
+    const onKeyboardAuthoringEnabledChange = vi.fn();
+    renderSettings({ onKeyboardAuthoringEnabledChange });
+    await openSettings();
+    act(() => switchControl("Keyboard drawing and editing").click());
+    expect(onKeyboardAuthoringEnabledChange).toHaveBeenCalledExactlyOnceWith(true);
+    act(() => switchControl("Right-click context menu").click());
+    expect(getAppPreferences().viewerContextMenu).toBe(false);
+    openTab("Drawing");
+    for (const [label, key, enabled] of [
+      ["Snap on by default", "snapDefault", true],
+      ["Snap to plan geometry", "snapToPdfGeometry", false],
+      ["Ortho on by default", "orthoDefault", true],
+    ] as const) {
+      const before = getAppPreferences();
+      act(() => switchControl(label).click());
+      expect(switchControl(label).checked).toBe(enabled);
+      expect(getAppPreferences()).toEqual({ ...before, [key]: enabled });
+    }
+    const saved = JSON.parse(window.localStorage.getItem(APP_PREFERENCES_STORAGE_KEY)!);
+    expect(saved).toMatchObject({
+      viewerContextMenu: false,
+      snapDefault: true,
+      snapToPdfGeometry: false,
+      orthoDefault: true,
     });
   });
 
@@ -1177,15 +1209,21 @@ describe("SettingsDialog", () => {
   });
 
   it("exposes independent deletion confirmation switches in Confirmations", async () => {
+    const onConfirmValueDeletionChange = vi.fn();
+    const onConfirmDimensionDeletionChange = vi.fn();
     const { onConfirmMeasurementDeletionChange } = renderSettings({
-      onConfirmValueDeletionChange: vi.fn(),
-      onConfirmDimensionDeletionChange: vi.fn(),
+      onConfirmValueDeletionChange,
+      onConfirmDimensionDeletionChange,
     });
     await openSettings();
     openTab("Confirmations");
 
-    expect(switchControl("Confirm before deleting values")).not.toBeNull();
-    expect(switchControl("Confirm before deleting dimensions")).not.toBeNull();
+    act(() => switchControl("Confirm before deleting values").click());
+    expect(onConfirmValueDeletionChange).toHaveBeenCalledExactlyOnceWith(false);
+    expect(onConfirmDimensionDeletionChange).not.toHaveBeenCalled();
+    act(() => switchControl("Confirm before deleting dimensions").click());
+    expect(onConfirmDimensionDeletionChange).toHaveBeenCalledExactlyOnceWith(false);
+    expect(onConfirmMeasurementDeletionChange).not.toHaveBeenCalled();
     const measurements = switchControl("Confirm before deleting measurements");
     expect(measurements.checked).toBe(true);
     act(() => measurements.click());

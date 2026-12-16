@@ -26,10 +26,13 @@ const setRatioPayload = {
   calibration: createPageCalibrationFromRatio({ mode: "uniform" as const, denominator: 60 }),
 };
 
-function DeleteRequest() {
+function DeleteRequest({ measurementIds }: { measurementIds?: string[] }) {
   const { requestDeleteMeasurement } = useOverlayState();
   return (
-    <button type="button" onClick={() => requestDeleteMeasurement(deletePayload)}>
+    <button
+      type="button"
+      onClick={() => requestDeleteMeasurement(measurementIds ? { measurementIds } : deletePayload)}
+    >
       Request delete
     </button>
   );
@@ -109,6 +112,32 @@ afterEach(() => {
 });
 
 describe("OverlayHost measurement deletion", () => {
+  it.each([
+    { ids: ["first"], title: "Delete 1 measurement?" },
+    { ids: ["first", "second", "third"], title: "Delete 3 measurements?" },
+  ])("labels a captured selection as “$title” and forwards all ids", ({ ids, title }) => {
+    const confirm = vi.fn();
+    act(() =>
+      root!.render(
+        <OverlayProvider>
+          <DeleteRequest measurementIds={ids} />
+          <OverlayHost onConfirmationConfirm={confirm} />
+        </OverlayProvider>,
+      ),
+    );
+    openDeleteConfirmation();
+    expect(document.querySelector("dialog h2")!.textContent).toBe(title);
+    expect(document.querySelector("dialog")!.textContent).toContain(
+      "The selected measurements will be removed. You can undo this change.",
+    );
+    act(() => buttonByText("Delete").click());
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(
+      { type: "deleteMeasurement", payload: { measurementIds: ids } },
+      { dontAskAgain: false },
+    );
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
   it("uses the destructive confirmation and forwards Don’t ask again only on Delete", () => {
     const confirm = vi.fn();
     const cancel = vi.fn();

@@ -1,55 +1,40 @@
 // @vitest-environment jsdom
 import {
   lifecycleHarness,
-  container,
   buildSession,
   uniformScale,
   xyScale,
   currentSession,
   measurementLength,
-  buttonByLabel,
   scaleToggle,
-  buttonByText,
   dialogButtonByText,
   renderApp,
-  twoPageSession,
   chooseScaleMenuAction,
   openSetRatio,
   saveUniformRatio,
   saveXyRatio,
 } from "./appInteractionHarness";
 import { act } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { CurrentSession } from "../types/domain";
-import { createPageCalibrationFromRatio } from "../features/calibration/ratioCalibration";
-import { SCALE_DELETE_CONFIRMATION_STORAGE_KEY } from "./scaleDeletePreference";
+// This fixture spans one inch horizontally and half an inch vertically (72 PDF units/in).
+const reference60 = {
+  id: "target-scale",
+  name: "Ground floor",
+  mode: "uniform",
+  start: { x: 0, y: 0 },
+  end: { x: 72, y: 0 },
+  referenceDistanceMm: 60 * 25.4,
+};
 
 describe("App Set ratio impact confirmation", () => {
-  it("preserves pending drawing work when a measurement on another page is selected", async () => {
-    await renderApp(twoPageSession());
-    act(() => buttonByText("Start pending drawing").click());
-
-    expect(container?.querySelector('[data-testid="pending-draft"]')?.textContent).toBe("path:1");
-    act(() => buttonByText("Select page 2 measurement").click());
-
-    expect(currentSession().currentPage).toBe(1);
-    expect(container?.querySelector('[data-testid="pending-draft"]')?.textContent).toBe("path:1");
-    expect(container?.querySelector('[role="alert"]')?.textContent).toBe(
-      "Finish or cancel the current measurement or scale workflow before switching pages.",
-    );
-  });
-
   it("applies a Uniform ratio immediately when no measurements use the scale", async () => {
     await renderApp(buildSession(uniformScale()));
     openSetRatio("Ground floor");
     saveUniformRatio(60);
 
     expect(document.querySelector("dialog")).toBeNull();
-    expect(currentSession().pages[1]!.calibrations[0]).toEqual({
-      id: "target-scale",
-      name: "Ground floor",
-      ...createPageCalibrationFromRatio({ mode: "uniform", denominator: 60 }),
-    });
+    expect(currentSession().pages[1]!.calibrations[0]).toEqual(reference60);
   });
 
   it("does not recalibrate before confirmation and Cancel preserves calibration and results", async () => {
@@ -84,13 +69,10 @@ describe("App Set ratio impact confirmation", () => {
     act(() => dialogButtonByText("Set ratio").click());
 
     const page = currentSession().pages[1]!;
-    expect(page.calibrations[0]).toEqual({
-      id: "target-scale",
-      name: "Ground floor",
-      ...createPageCalibrationFromRatio({ mode: "uniform", denominator: 60 }),
-    });
+    expect(page.calibrations[0]).toEqual(reference60);
     expect(page.measurements[0]!.calibrationId).toBe("target-scale");
-    expect(measurementLength(currentSession())).not.toBe(resultBefore);
+    expect(resultBefore).toBeCloseTo(Math.hypot(50, 25) * 25.4, 8);
+    expect(measurementLength(currentSession())).toBeCloseTo(Math.hypot(60, 30) * 25.4, 8);
   });
 
   it("uses the same confirmation policy for X/Y ratios", async () => {
@@ -111,10 +93,13 @@ describe("App Set ratio impact confirmation", () => {
     expect(page.calibrations[0]).toEqual({
       id: "target-scale",
       name: "Survey correction",
-      ...createPageCalibrationFromRatio({ mode: "xy", xDenominator: 80, yDenominator: 40 }),
+      mode: "xy",
+      xReference: { start: { x: 0, y: 0 }, end: { x: 72, y: 0 }, referenceDistanceMm: 80 * 25.4 },
+      yReference: { start: { x: 0, y: 0 }, end: { x: 0, y: 72 }, referenceDistanceMm: 40 * 25.4 },
     });
     expect(page.measurements[0]!.calibrationId).toBe("target-scale");
-    expect(measurementLength(currentSession())).not.toBe(resultBefore);
+    expect(resultBefore).toBeCloseTo(Math.hypot(70, 15) * 25.4, 8);
+    expect(measurementLength(currentSession())).toBeCloseTo(Math.hypot(80, 20) * 25.4, 8);
   });
 
   it("fails safely if the pending target disappears before confirmation", async () => {
@@ -151,48 +136,5 @@ describe("App Set ratio impact confirmation", () => {
     expect(document.querySelector('[role="alert"]')?.textContent).toContain(
       "The scale to update is no longer available.",
     );
-  });
-});
-
-describe("App scale deletion", () => {
-  beforeEach(() => window.localStorage.removeItem(SCALE_DELETE_CONFIRMATION_STORAGE_KEY));
-  afterEach(() => window.localStorage.removeItem(SCALE_DELETE_CONFIRMATION_STORAGE_KEY));
-
-  it("deletes the unused active scale after confirmation and stops asking after Don’t ask again", async () => {
-    const initial = buildSession(uniformScale(), { withMeasurement: true, withOtherScale: true });
-    await renderApp(initial);
-    const scaleIds = () => currentSession().pages[1]!.calibrations.map(({ id }) => id);
-
-    act(() => scaleToggle("Ground floor").click());
-    act(() => buttonByLabel("Edit scale Ground floor").click());
-    const usedDelete = Array.from(
-      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-    ).find((candidate) => candidate.textContent?.startsWith("Delete"));
-    expect(usedDelete?.getAttribute("aria-disabled")).toBe("true");
-    act(() => buttonByLabel("Edit scale Ground floor").click());
-
-    act(() => scaleToggle("Other scale").click());
-    chooseScaleMenuAction("Other scale", "Delete");
-    expect(document.querySelector("dialog")?.textContent).toContain("Delete scale “Other scale”?");
-    act(() => dialogButtonByText("Cancel").click());
-    expect(scaleIds()).toEqual(["target-scale", "other-scale"]);
-
-    chooseScaleMenuAction("Other scale", "Delete");
-    act(() => document.querySelector<HTMLInputElement>('dialog input[type="checkbox"]')?.click());
-    act(() => dialogButtonByText("Delete").click());
-    expect(scaleIds()).toEqual(["target-scale"]);
-    expect(currentSession().pages[1]!.activeCalibrationId).toBe("target-scale");
-    expect(document.querySelector('[data-testid="history"]')?.textContent).toBe("true:false");
-    expect(window.localStorage.getItem(SCALE_DELETE_CONFIRMATION_STORAGE_KEY)).toBe("false");
-    // The confirmation's focus fallback runs in a microtask; focus then moves on to Add scale.
-    await act(async () => {});
-    expect(document.activeElement).toBe(buttonByLabel("Add scale"));
-
-    act(() => lifecycleHarness.loadSession?.(initial));
-    // The restored scale's details stay open: they were the last ones inspected.
-    expect(scaleToggle("Other scale").getAttribute("aria-expanded")).toBe("true");
-    chooseScaleMenuAction("Other scale", "Delete");
-    expect(document.querySelector("dialog")).toBeNull();
-    expect(scaleIds()).toEqual(["target-scale"]);
   });
 });

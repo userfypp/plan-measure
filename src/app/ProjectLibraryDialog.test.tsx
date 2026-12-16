@@ -113,6 +113,47 @@ afterEach(() => {
 });
 
 describe("ProjectLibraryDialog", () => {
+  it.each(["Close", "Escape"])("dismisses with %s without starting a project operation", (way) => {
+    const callbacks = render();
+    const dialog = container!.querySelector("dialog")!;
+    expect(dialog.open).toBe(true);
+    const close = Array.from(dialog.querySelectorAll("button")).find(
+      (b) => b.textContent === "Close",
+    )!;
+    if (way === "Close") act(() => close.click());
+    else
+      act(() =>
+        close.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+        ),
+      );
+    expect(callbacks.onClose).toHaveBeenCalledOnce();
+    expect(callbacks.onOpenProject).not.toHaveBeenCalled();
+    expect(callbacks.onRequestDiscard).not.toHaveBeenCalled();
+  });
+
+  it("formats each row's own date, page count and singular/plural label", () => {
+    try {
+      setAppPreference("dateFormat", "with-time");
+      const savedProjects = [{ ...projects[0]!, pageCount: 1 }, projects[1]!];
+      render({ savedProjects });
+      const rows = container!.querySelectorAll('[aria-label="Saved projects"] > li');
+      expect(rows).toHaveLength(2);
+      const format = new Intl.DateTimeFormat(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      });
+      savedProjects.forEach(({ savedAt, name }, index) => {
+        expect(rows[index]!.querySelector("h3")!.textContent).toBe(name);
+        expect(rows[index]!.querySelector("p")!.textContent).toBe(
+          (index === 0 ? "1 page" : "4 pages") + " · Saved " + format.format(savedAt),
+        );
+      });
+    } finally {
+      act(() => resetAppPreferences());
+    }
+  });
+
   it("shows saved project details and opens a selected project", () => {
     const callbacks = render();
 
@@ -339,6 +380,9 @@ describe("ProjectLibraryDialog", () => {
       (button) => button.textContent === "Open PDF",
     );
     expect(openPdf?.disabled).toBe(true);
+    const controls = Array.from(container!.querySelectorAll("button"));
+    expect(controls.find((b) => b.textContent === "Import project")?.disabled).toBe(true);
+    expect(controls.find((b) => b.textContent === "Close")?.disabled).toBe(false);
   });
 
   it("offers export for an open project even when it is absent from local storage", () => {
