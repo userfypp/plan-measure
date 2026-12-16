@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { ToolbarComposite } from "../../app/ContextToolbar";
+import { ToolbarComposite } from "../../app/ToolbarComposite";
 import toolbarStyles from "../../app/ContextToolbar.module.css";
 import { Button, Select } from "../../components/ui";
 import { isBlockingOverlayOpen } from "../../utils/shortcuts/dispatcher";

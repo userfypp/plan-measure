@@ -18,7 +18,6 @@ import {
   stopPlanCompare,
 } from "../features/planCompare/planCompareStore";
 import { resetAppPreferences, setAppPreference } from "../utils/appPreferences";
-import { CountItemToolbar } from "./countItemToolbarLazy";
 import {
   getSelectedCountItem,
   setSelectedCountItem,
@@ -194,8 +193,32 @@ describe("ContextToolbar V2", () => {
     expect(onAddCountItems).toHaveBeenCalledOnce();
   });
 
-  it("swaps the count's controls for the picked item's rename, move and delete", async () => {
-    await CountItemToolbar.preload();
+  it("renders item controls on the first selection without mounting count actions", () => {
+    const count = {
+      id: "count",
+      name: "Plug",
+      type: "count" as const,
+      calibrationId: null,
+      points: [{ x: 1, y: 2 }],
+      classificationValueIds: [],
+      visible: true,
+    };
+    session.session = pageOf([count]);
+    setSelectedCountItem({ measurementId: count.id, index: 0 });
+    renderToolbar(
+      props({
+        selectedMeasurements: [count],
+        selectedMeasurementId: count.id,
+        selectedMeasurementName: count.name,
+        onMoveItem: vi.fn(),
+        onAddCountItems: vi.fn(),
+      }),
+    );
+    expect(buttonByLabel("Rename item 1")).toBeTruthy();
+    expect(container?.querySelector('[aria-label="Selected measurement controls"]')).toBeNull();
+  });
+
+  it("swaps the count's controls for the picked item's rename, move and delete", () => {
     const count = {
       id: "count",
       name: "Plug",
@@ -287,8 +310,7 @@ describe("ContextToolbar V2", () => {
     expect(getSelectedCountItem()).toBeNull();
   });
 
-  it("restores the default item name when the rename is emptied", async () => {
-    await CountItemToolbar.preload();
+  it("restores the default item name when the rename is emptied", () => {
     const count = {
       id: "count",
       name: "Plug",

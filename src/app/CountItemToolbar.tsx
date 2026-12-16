@@ -19,7 +19,7 @@ import type { CountMeasurement, Measurement } from "../types/domain";
 import { isBlockingOverlayOpen, useShortcutHandlers } from "../utils/shortcuts/dispatcher";
 import { useShortcutAria, useShortcutLabel } from "../utils/shortcuts/store";
 import { countItemLabel, countItemName } from "../utils/countItems";
-import { ToolbarComposite } from "./ContextToolbar";
+import { ToolbarComposite } from "./ToolbarComposite";
 import { useSessionState } from "./sessionState";
 import styles from "./ContextToolbar.module.css";
 

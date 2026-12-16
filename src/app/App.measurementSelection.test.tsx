@@ -16,7 +16,6 @@ import {
   getSelectedCountItem,
   setSelectedCountItem,
 } from "../features/measurements/countItemFocus";
-import { CountItemToolbar } from "./countItemToolbarLazy";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -58,7 +57,6 @@ describe("App multiple measurement selection", () => {
         ],
       },
     ];
-    await CountItemToolbar.preload();
     await renderApp(session);
     act(() => buttonByText("Select page 2 measurement").click());
     act(() => setSelectedCountItem({ measurementId: "page-two-line", index: 1 }));

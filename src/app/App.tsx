@@ -33,7 +33,6 @@ import { usePdfPageLabels } from "./usePdfPageLabels";
 import { useFileDropZone } from "./useFileDropZone";
 import { useAppPreferenceSetters } from "./useAppPreferenceSetters";
 import { setSelectedCountItem } from "../features/measurements/countItemFocus";
-import { CountItemToolbar } from "./countItemToolbarLazy";
 import { useMeasurementShortcuts } from "./useMeasurementShortcuts";
 import { useAppShortcuts } from "./useAppShortcuts";
 import { useCalibrationActions } from "./useCalibrationActions";
@@ -530,7 +529,6 @@ function PlanispanApp() {
       TakeoffClassificationsDialog.preload,
       SymbolCountBar.preload,
       PlanCompareBar.preload,
-      CountItemToolbar.preload,
     ]);
   }, [planOpen]);
 

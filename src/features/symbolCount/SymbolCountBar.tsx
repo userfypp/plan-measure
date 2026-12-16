@@ -1,4 +1,4 @@
-import { ToolbarComposite } from "../../app/ContextToolbar";
+import { ToolbarComposite } from "../../app/ToolbarComposite";
 import toolbarStyles from "../../app/ContextToolbar.module.css";
 import { Button, Select, Switch } from "../../components/ui";
 import {
