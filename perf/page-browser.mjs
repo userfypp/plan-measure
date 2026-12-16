@@ -48,10 +48,6 @@ export async function pageBrowserBenchmarks({
   recordBaseline = false,
   updateBaseline = false,
 }) {
-  const baselineFile = path.join(root, "page-browser-baseline.json");
-  const baseline = fs.existsSync(baselineFile)
-    ? JSON.parse(fs.readFileSync(baselineFile, "utf8"))
-    : null;
   const output = {
     schema: 1,
     samples,
@@ -146,7 +142,19 @@ export async function pageBrowserBenchmarks({
           await c.result.close();
         }
       }
-  output.scenarios = summarizeScenarios(output.rawSamples, baseline);
+  return finishPageBrowserRun({ root, output, cpus, recordBaseline, updateBaseline });
+}
+
+export function finishPageBrowserRun({ root, output, cpus, recordBaseline, updateBaseline }) {
+  const { samples } = output;
+  const baselineFile = path.join(root, "page-browser-baseline.json");
+  const baseline = fs.existsSync(baselineFile)
+    ? JSON.parse(fs.readFileSync(baselineFile, "utf8"))
+    : null;
+  // A new reference must use its own calibration, including when replacing
+  // an older one. Only comparisons scale samples to the saved reference.
+  const recording = recordBaseline || updateBaseline;
+  output.scenarios = summarizeScenarios(output.rawSamples, recording ? null : baseline);
   output.panelComparison = output.scenarios
     .filter((row) => /\/open-(pan|zoom)$/.test(row.name))
     .map((row) => {
@@ -190,7 +198,7 @@ export async function pageBrowserBenchmarks({
     JSON.stringify(output, null, 2),
   );
   if (output.panelWarnings.length) console.warn(output.panelWarnings.join("\n"));
-  if (recordBaseline || updateBaseline) {
+  if (recording) {
     if (samples !== 5 || cpus.length !== 2)
       throw Error("The page browser baseline requires five samples at both CPU rates.");
     if (baseline && !updateBaseline)
