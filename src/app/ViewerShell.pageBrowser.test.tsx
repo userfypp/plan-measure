@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppProvider } from "./state";
+import * as pageModel from "../features/pages/pageBrowserModel";
 import { ViewerShell } from "./ViewerShell";
 import { createEmptySession, SessionProvider, useSessionState } from "./sessionState";
 import { WorkspaceProvider } from "./workspaceState";
@@ -26,22 +27,23 @@ let pdf: PDFDocumentProxy;
 function ViewerProbe() {
   shapes();
   const register = useViewerNavigationRegistration();
+  const [zoom, setZoom] = useState(1);
   const { session, updatePage } = useSessionState();
   useLayoutEffect(() => {
     if (session)
       register?.({
         pageNumber: session.currentPage,
         pageCount: session.pageCount,
-        zoom: 1,
+        zoom,
         onPageChange: (number) => {
           pageChange(number);
           updatePage(number);
         },
-        onZoomIn: vi.fn(),
+        onZoomIn: () => setZoom((current) => current + 1),
         onZoomOut: vi.fn(),
         onFit: vi.fn(),
       });
-  }, [register, session, updatePage]);
+  }, [register, session, updatePage, zoom]);
   return <div data-testid="shapes" />;
 }
 function MeasurementProbe() {
@@ -64,6 +66,7 @@ function Harness() {
       >
         Replace test document
       </button>
+      <button onClick={() => setDocument(pdf)}>Restore test document</button>
       <ViewerShell pdfDocument={document} sourcePageLabels={null}>
         <ViewerProbe />
       </ViewerShell>
@@ -146,6 +149,24 @@ it.each(["focus", "hover"])(
   },
 );
 
+it("updates the dock during zoom without rebuilding the open Pages rows", async () => {
+  const labels = vi.spyOn(pageModel, "pageBrowserLabel");
+  await renderShell();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await click("Pages");
+  await act(async () => vi.dynamicImportSettled());
+  await act(async () => vi.runAllTimersAsync());
+  expect(labels).toHaveBeenCalled();
+  labels.mockClear();
+  await click("Zoom in");
+  expect(container.querySelector('[aria-label="Zoom controls"]')?.textContent).toContain("200%");
+  expect(labels).not.toHaveBeenCalled();
+  await click("Next page");
+  expect(container.querySelector('[aria-current="page"]')?.getAttribute("data-page-number")).toBe(
+    "2",
+  );
+});
+
 it("isolates Pages state/thumbnail updates from shapes and measurements, with no requests while closed", async () => {
   await renderShell();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -184,6 +205,9 @@ it("isolates Pages state/thumbnail updates from shapes and measurements, with no
   expect(
     container.querySelector('[aria-controls="page-browser"]')?.getAttribute("aria-pressed"),
   ).toBe("false");
+  // Replacing the PDF must forget the old open panel, not just hide it while the PDF differs.
+  await click("Restore test document");
+  expect(container.querySelector('aside[aria-label="Pages"]')).toBeNull();
 });
 it("fades the page browser in once per opening, whether its skeleton or the panel mounts first", async () => {
   const animate = vi.fn();

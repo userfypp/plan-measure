@@ -10,7 +10,7 @@ import { WorkspaceProvider } from "../../app/workspaceState";
 import { PageBrowser } from "./PageBrowser";
 import { PageBrowserHost, prefetchPageThumbnails } from "./PageBrowserHost";
 import { PAGE_OVERSCAN, PAGE_ROW_HEIGHT } from "./pageBrowserModel";
-import { DEFERRED_PREVIEW_FILE_BYTES } from "./thumbnailQueue";
+import { DEFERRED_PREVIEW_FILE_BYTES, parkedThumbnails } from "./thumbnailQueue";
 import { releaseRetainedThumbnails } from "./thumbnailRetention";
 import { resetAppPreferences, setAppPreference } from "../../utils/appPreferences";
 
@@ -444,6 +444,24 @@ describe("previews across openings", () => {
       Number(canvas.getAttribute("aria-label")!.replace(/\D+/g, "")),
     );
   }
+  it("mounts the cached canvases themselves, detaching without either copying or discarding them", async () => {
+    await render(1);
+    await act(async () => vi.advanceTimersByTimeAsync(10));
+    const first = container.querySelector<HTMLCanvasElement>(
+      'canvas[aria-label="Thumbnail for page 1"]',
+    )!;
+    expect(first.width).toBeGreaterThan(0);
+    await act(async () => root.render(null));
+    expect(parkedThumbnails(pdf).get(1)).toBe(first);
+    expect(first.parentNode).toBeNull();
+    expect(first.width).toBeGreaterThan(0);
+
+    await render(1);
+    expect(container.querySelector('[data-page-number="1"] canvas')).toBe(first);
+    await act(async () => root.render(null));
+    releaseRetainedThumbnails();
+    expect([first.width, first.height]).toEqual([0, 0]);
+  });
   it("paints the previews of an earlier opening in its first frame without rendering again", async () => {
     await render(250);
     await act(async () => vi.advanceTimersByTimeAsync(10));
