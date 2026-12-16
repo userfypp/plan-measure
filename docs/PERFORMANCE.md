@@ -212,11 +212,10 @@ identify the build and interpret differences. If `sourceDirty` is true, the comm
 alone does not describe the source; the hashes identify the measured artifact.
 This data is informational: switching commits, having a source diff, or merging
 to main does not invalidate the comparison or require regenerating the baseline.
-Both benchmark suites warn when the platform, architecture, or Chromium version
-differs from the reference. All existing budgets still apply, but cross-platform
-results are not like-for-like: confirm on a matching runner before attributing
-differences to the code. A new platform needs a deliberately recorded and
-reviewed reference, never an automatic update on a shared runner.
+Standalone invocations warn when the platform, architecture, or Chromium version
+differs from the saved reference. All existing budgets still apply, but
+cross-platform results are not like-for-like: confirm on a matching runner
+before attributing differences to the code.
 
 The harness rejects invalid calibration, negative samples, and incomplete metric
 sets before taking medians. A drop of more than 30% in DOM nodes, mounted shapes,
@@ -389,10 +388,33 @@ kept. The update command only records evidence: afterwards, run `npm run perf:e2
 to verify the budgets.
 
 The `performance.yml` workflow runs the size checks and selftests on PRs and main
-(the comparison with the base only on PRs); e2e in normal mode via
-`workflow_dispatch` and a weekly cron. Strict mode, which also enforces the
-absolute targets, is optional and only runs by hand. Shared runners are noisy,
-and normalization does not turn them into a lab. A failure there requires confirmation before
-accepting new references. It never updates the baseline automatically. The
-scenarios are synthetic; CPU 4x does not identify a physical device. Playwright's
-WebKit is not equivalent to Safari; this automated layer uses Chromium.
+(the comparison with the base only on PRs). Manual dispatch and the weekly
+cron additionally run both browser suites against the original reference
+source, pinned at `6fe54a11583e33e4ee8358fc3d8ed491edbb8511`. The two clean
+builds use their own app lockfiles but run sequentially on **one** Ubuntu runner
+with the current harness, the same Chromium and five samples per scenario.
+The comparator checks capture identity, workload and completeness, then
+normalizes the candidate to the reference measured on that runner. It applies
+the same budgets; the macOS files still supply the standalone references and
+the expected scenario/metric shape, but not the CI timings. Both raw captures
+and the comparison are uploaded even on a budget failure. Partial outputs from
+a failed capture are diagnostic only. This never updates either saved reference.
+
+To reproduce the paired mode locally with the current harness and a clean
+candidate checkout (build it first and install the browser as above):
+
+```sh
+reference="$(node perf/paired.mjs --reference-commit)"
+git fetch --no-tags --depth=1 origin "$reference"
+git worktree add --detach ../planispan-perf-reference "$reference"
+(cd ../planispan-perf-reference && npm ci --ignore-scripts && npm run build)
+npm run perf:e2e:paired -- ../planispan-perf-reference
+```
+
+The paired mode saves results in `perf/results/paired-*` and accepts
+`--strict` after the checkout path to enforce the existing raw zoom targets.
+The internal capture mode is measurement only, not a budget verdict. Shared
+runners are noisy even with pairing; investigate a failure before interpreting
+it as an app regression. The scenarios are synthetic; CPU 4x does not identify
+a physical device. Playwright's WebKit is not equivalent to Safari; this
+automated layer uses Chromium.

@@ -81,11 +81,21 @@ jobs:
       - run: npm ci --ignore-scripts --prefix perf
       - run: ./perf/node_modules/.bin/playwright install --with-deps chromium
       - run: npm run build
-      - name: Run the benchmark in normal mode (scheduled and manual runs; never updates the baseline)
-        run: npm run perf:e2e
-      - name: Print metrics for diagnosis
-        if: always()
+      - name: Build the pinned reference
         run: |
-          if [ -f perf/results/latest.json ]; then
-            node --input-type=module -e 'import fs from "node:fs"; const r=JSON.parse(fs.readFileSync("perf/results/latest.json")); console.log(JSON.stringify({browser:r.browser,scenarios:r.scenarios},null,2));'
-          fi
+          reference="$(node perf/paired.mjs --reference-commit)"
+          git fetch --no-tags --depth=1 origin "$reference"
+          git worktree add --detach "$RUNNER_TEMP/planispan-reference" "$reference"
+          cd "$RUNNER_TEMP/planispan-reference"
+          npm ci --ignore-scripts
+          npm run build
+      - name: Compare both builds on this runner (never writes a baseline)
+        run: npm run perf:e2e:paired -- "$RUNNER_TEMP/planispan-reference"
+      - name: Upload paired captures and comparison
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paired-e2e-performance
+          path: perf/results/paired-*/
+          if-no-files-found: ignore
+          retention-days: 14
