@@ -341,6 +341,9 @@ export const DEFAULT_BINDINGS: Readonly<Record<ActionId, readonly string[]>> = O
   "workspace.classifications": keys("4"),
   "app.projects": keys("Mod+O"),
   "app.export": keys("Mod+E"),
-  "app.settings": keys("Mod+,"),
+  // Safari owns Command-comma. Keep the native shortcut in the desktop app.
+  "app.settings": keys(
+    typeof window !== "undefined" && "__TAURI_INTERNALS__" in window ? "Mod+," : "Mod+Shift+E",
+  ),
   "app.toggleTheme": keys(),
 });

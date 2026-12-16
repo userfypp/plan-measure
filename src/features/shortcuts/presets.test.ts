@@ -134,7 +134,7 @@ describe("default preset", () => {
     expect(keys["page.panel"]).toEqual(["T"]);
     expect(keys["workspace.scales"]).toEqual(["3"]);
     expect(keys["workspace.classifications"]).toEqual(["4"]);
-    expect(keys["app.settings"]).toEqual(["Mod+,"]);
+    expect(keys["app.settings"]).toEqual(["Mod+Shift+E"]);
     expect(keys["tool.calibrate"]).toEqual([]);
   });
 });
@@ -269,7 +269,7 @@ describe("other presets", () => {
       expect([keys["app.projects"], keys["app.export"], keys["app.settings"]], id).toEqual([
         ["Mod+O"],
         ["Mod+E"],
-        ["Mod+,"],
+        ["Mod+Shift+E"],
       ]);
     }
   });
