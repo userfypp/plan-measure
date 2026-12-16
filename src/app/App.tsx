@@ -323,6 +323,8 @@ function PlanispanApp() {
   // Session-only: the Y step and later scales open on the unit last confirmed.
   const [calibrationUnit, setCalibrationUnit] = useState<CalibrationInputUnit>("m");
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
+  const [review, setReview] = useState({ version: -1, request: 0 });
+  const reviewRequest = review.version === workspaceVersion ? review.request : 0;
   const [ExportDialog, setExportDialog] = useState<ExportDialogComponent | null>(null);
   const classificationRates = session?.classificationRates;
   // The currency can only be cleared while no price depends on it.
@@ -1419,6 +1421,7 @@ function PlanispanApp() {
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
+            revealWorkspaceRequest={reviewRequest}
             pdfDocument={activePdf.document}
             sourcePageLabels={sourcePageLabels}
             sourcePageLabelsPending={sourcePageLabelsPending}
@@ -1458,6 +1461,7 @@ function PlanispanApp() {
                     <Suspense fallback={null}>
                       <TakeoffWorkspace
                         key={workspaceVersion}
+                        reviewExcludedRequest={reviewRequest}
                         pages={previewPages ?? session.pages}
                         catalog={session.classificationCatalog}
                         classificationRates={session.classificationRates}
@@ -1902,6 +1906,11 @@ function PlanispanApp() {
           <ExportDialog
             session={session}
             summaryBlocked={summaryExportBlocked}
+            onReviewMeasurements={() => {
+              setExportDialogOpen(false);
+              setWorkspaceModule("takeoff");
+              setReview({ version: workspaceVersion, request: reviewRequest + 1 });
+            }}
             pageLabels={sourcePageLabels}
             onExportAnnotatedPdf={
               activePdf

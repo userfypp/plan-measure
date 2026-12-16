@@ -11,6 +11,7 @@ import {
   downloadCsvInBatches,
   getCsvColumnDescriptors,
   hasCountMeasurements,
+  InvalidMeasurementsError,
   normalizeCsvExportSettings,
   setCsvColumnEnabled,
   type CsvColumnDescriptor,
@@ -33,6 +34,7 @@ export interface ExportDialogProps {
   pageLabels: readonly string[] | null;
   onExportAnnotatedPdf?: () => Promise<void>;
   summaryBlocked?: boolean;
+  onReviewMeasurements?: () => void;
   onClose: () => void;
 }
 
@@ -80,6 +82,7 @@ export function ExportDialog({
   session,
   pageLabels,
   onExportAnnotatedPdf,
+  onReviewMeasurements,
   onClose,
   summaryBlocked = false,
 }: ExportDialogProps) {
@@ -100,7 +103,8 @@ export function ExportDialog({
     selection.breakdowns.length ||
     selection.classificationDimensionIds.length,
   );
-  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | InvalidMeasurementsError | null>(null);
+  const repairMessageId = useId();
   const [exportInProgress, setExportInProgress] = useState(false);
   const formId = useId();
   const columnPanelId = useId();
@@ -176,7 +180,7 @@ export function ExportDialog({
   }
 
   function updateSummarySelection(next: TakeoffSelection) {
-    setSummaryError(null);
+    setExportError(null);
     setSelection(next);
   }
 
@@ -188,7 +192,7 @@ export function ExportDialog({
       (exportsTakeoff && summaryBlockedMessage)
     )
       return;
-    setSummaryError(null);
+    setExportError(null);
     exportInProgressRef.current = true;
     setExportInProgress(true);
     try {
@@ -245,7 +249,8 @@ export function ExportDialog({
       exportInProgressRef.current = false;
       setExportInProgress(false);
       const message = error instanceof Error ? error.message : "The file could not be exported.";
-      if (exportsTakeoff) setSummaryError(message);
+      if (error instanceof InvalidMeasurementsError && onReviewMeasurements) setExportError(error);
+      else if (exportsTakeoff) setExportError(message);
       else {
         setError(message);
         onClose();
@@ -266,7 +271,9 @@ export function ExportDialog({
             : "Missing or non-calculable quantities export as blank cells with a status."
         }`
       : null;
-  const summaryAlert = exportsTakeoff ? summaryBlockedMessage || summaryError : null;
+  const summaryAlert = exportsTakeoff
+    ? summaryBlockedMessage || (typeof exportError === "string" ? exportError : null)
+    : null;
 
   return (
     <Dialog
@@ -347,7 +354,7 @@ export function ExportDialog({
                     }),
                   )}
                   onChange={(nextFormat) => {
-                    setSummaryError(null);
+                    setExportError(null);
                     setFormat(nextFormat);
                   }}
                 />
@@ -392,7 +399,7 @@ export function ExportDialog({
                       { value: "takeoff", label: "Takeoff summary" },
                     ]}
                     onChange={(nextDataset) => {
-                      setSummaryError(null);
+                      setExportError(null);
                       setDataset(nextDataset);
                     }}
                   />
@@ -561,11 +568,32 @@ export function ExportDialog({
                 onChange={updateSummarySelection}
               />
             )}
+            {exportError instanceof InvalidMeasurementsError && (
+              <div className={styles.repairNotice}>
+                <p id={repairMessageId} role="alert">
+                  {exportError.message}
+                </p>
+                <Button
+                  size="compact"
+                  variant="ghost"
+                  aria-describedby={repairMessageId}
+                  ref={focusReviewButton}
+                  onClick={onReviewMeasurements}
+                >
+                  Review measurements
+                </Button>
+              </div>
+            )}
           </div>
         </fieldset>
       </form>
     </Dialog>
   );
+}
+
+// The error can appear below the fold; reveal its action to pointer and keyboard users.
+function focusReviewButton(button: HTMLButtonElement | null) {
+  button?.focus();
 }
 
 function ClassificationGroups({

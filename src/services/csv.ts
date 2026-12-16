@@ -812,6 +812,13 @@ export interface ExportTable {
   rows: ExportCell[][];
 }
 
+export class InvalidMeasurementsError extends Error {
+  constructor(session: CurrentSession, pageLabels: readonly string[] | null) {
+    super(invalidMeasurementsMessage(session, pageLabels));
+    this.name = "InvalidMeasurementsError";
+  }
+}
+
 const NAMED_INVALID_MEASUREMENTS = 3;
 
 /** Names the measurements that block a CSV, XLSX or ODS export, so they can be found. */
@@ -851,7 +858,7 @@ function assertExportableMeasurement(
   pageLabels: readonly string[] | null,
 ): void {
   if (!hasValidMeasurementPoints(measurement.type, measurement.points)) {
-    throw new Error(invalidMeasurementsMessage(session, pageLabels));
+    throw new InvalidMeasurementsError(session, pageLabels);
   }
 }
 

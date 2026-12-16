@@ -3,6 +3,8 @@ dialog.dialog {
   width: min(var(--dialog-width-export), calc(100vw - var(--space-32)));
   max-height: calc(100dvh - var(--geometry-export-dialog-top) - var(--space-16));
   margin-block: var(--geometry-export-dialog-top) auto;
+  /* Focusing an offscreen error must scroll only the body, never the title and footer. */
+  overflow: clip;
 }
 
 /* Preserve native fieldset disabling without its anonymous layout box. */
@@ -445,6 +447,28 @@ dialog.dialog {
   color: var(--color-status-warning);
 }
 
+.repairNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  /* The ghost button supplies its own inset on the right. */
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-16);
+  border: var(--border-width) solid var(--color-divider);
+  border-radius: var(--radius-overlay);
+  background: var(--color-surface-panel);
+}
+
+.repairNotice p {
+  flex: 1 1 24ch;
+  margin: 0;
+  padding-block: var(--space-4);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-base);
+  color: var(--color-status-warning);
+  overflow-wrap: anywhere;
+}
+
 .exportFooter {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -542,6 +566,16 @@ dialog.dialog {
 }
 
 @media (max-width: 520px) {
+  /* Align the wrapped action label with the repair message. */
+  .repairNotice {
+    padding-inline-start: var(--space-4);
+  }
+
+  .repairNotice p {
+    flex-basis: 100%;
+    padding-inline-start: calc(var(--space-12) + var(--border-width));
+  }
+
   .exportFields {
     grid-template-columns: minmax(0, 1fr);
   }

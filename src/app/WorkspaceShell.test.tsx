@@ -128,6 +128,7 @@ describe("WorkspaceShell responsive layout", () => {
     onAuthoringCapabilityChange,
     authoringIntentScopeKey,
     keyboardAuthoringEnabled = false,
+    revealWorkspaceRequest,
   }: {
     panel?: ReactNode;
     viewerOverlay?: ReactNode;
@@ -137,6 +138,7 @@ describe("WorkspaceShell responsive layout", () => {
     >[0]["onAuthoringCapabilityChange"];
     authoringIntentScopeKey?: string | number;
     keyboardAuthoringEnabled?: boolean;
+    revealWorkspaceRequest?: number;
   } = {}) {
     act(() => {
       root.render(
@@ -149,6 +151,7 @@ describe("WorkspaceShell responsive layout", () => {
             onDragLeave={noop}
             onDrop={noop}
             workspacePanel={panel}
+            revealWorkspaceRequest={revealWorkspaceRequest}
             toolRail={<div data-testid="tools">Tools</div>}
             viewerOverlay={viewerOverlay}
             viewer={viewer}
@@ -272,6 +275,19 @@ describe("WorkspaceShell responsive layout", () => {
       panelHost().querySelector('button[aria-label="Increment local workspace state"]')
         ?.textContent,
     ).toBe("Count 1");
+  });
+
+  it("reveals the narrow workspace once per external request, not on unrelated renders", () => {
+    shellWidth = viewerWidth = 768;
+    renderShell();
+    expect(panelHost().hidden).toBe(true);
+    renderShell({ revealWorkspaceRequest: 1 });
+    expect(panelHost().hidden).toBe(false);
+    act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    renderShell({ revealWorkspaceRequest: 1 });
+    expect(panelHost().hidden).toBe(true);
+    renderShell({ revealWorkspaceRequest: 2 });
+    expect(panelHost().hidden).toBe(false);
   });
 
   it("exposes the drawer relationship, focuses Workspace on open, and returns focus on Escape", () => {

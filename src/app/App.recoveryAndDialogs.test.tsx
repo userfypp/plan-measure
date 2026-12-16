@@ -7,6 +7,7 @@ import {
   uniformScale,
   currentSession,
   buttonByText,
+  buttonByLabel,
   dialogButtonByText,
   renderApp,
   twoPageSession,
@@ -14,6 +15,7 @@ import {
   saveUniformRatio,
 } from "./appInteractionHarness";
 import { App } from "./App";
+import { chooseSelectOption } from "../components/ui/selectTestUtils";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -21,6 +23,68 @@ import { createSaveStatusStore } from "./saveStatus";
 import { ThemeProvider } from "./themeState";
 
 describe("App deferred export", () => {
+  it.each([
+    ["CSV", "CSV"],
+    ["XLSX", "Excel workbook (.xlsx)"],
+    ["ODS", "OpenDocument spreadsheet (.ods)"],
+  ])(
+    "links %s geometry errors to the expanded repair list and the affected page",
+    async (format, option) => {
+      const session = twoPageSession();
+      const page = session.pages[2]!;
+      const scale = uniformScale();
+      page.calibrations.push(scale);
+      page.measurements.push({
+        type: "polygon",
+        name: "Lobby",
+        id: "lobby",
+        points: [
+          { x: 0, y: 0 },
+          { x: 6, y: 5 },
+          { x: 0, y: 4 },
+          { x: 4, y: 0 },
+        ],
+        calibrationId: scale.id,
+        visible: false,
+        classificationValueIds: [],
+      });
+      await renderApp(session);
+      const before = currentSession();
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await act(async () => {
+          buttonByText("Open export").click();
+          await vi.dynamicImportSettled();
+        });
+        if (format !== "CSV")
+          chooseSelectOption(
+            document.querySelector<HTMLButtonElement>('dialog button[aria-label="Format"]')!,
+            option,
+          );
+        await act(async () => dialogButtonByText(`Export ${format}`).click());
+        const review = dialogButtonByText("Review measurements");
+        expect(document.getElementById(review.getAttribute("aria-describedby")!)?.textContent).toBe(
+          'Repair the invalid Polygon "Lobby" on page 2 before exporting.',
+        );
+        expect(document.activeElement).toBe(review);
+        expect(currentSession()).toBe(before);
+        act(() => review.click());
+        expect(document.querySelector("dialog")).toBeNull();
+        const inspect = buttonByLabel("Inspect excluded measurements");
+        expect(inspect.getAttribute("aria-expanded")).toBe("true");
+        expect(buttonByLabel("Open Lobby on page 2").textContent).toContain(
+          "Measurement points are invalid.",
+        );
+        if (attempt === 0) act(() => inspect.click());
+      }
+      act(() => buttonByLabel("Open Lobby on page 2").click());
+      expect(currentSession().currentPage).toBe(2);
+      expect(container!.querySelector('[data-testid="selected-measurements"]')?.textContent).toBe(
+        "lobby",
+      );
+      expect(container!.querySelector('[data-testid="details-open"]')?.textContent).toBe("true");
+    },
+  );
+
   it("opens the resolved module and keeps closing, reopening and the session", async () => {
     await renderApp(twoPageSession());
     const before = currentSession();

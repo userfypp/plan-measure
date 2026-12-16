@@ -27,6 +27,20 @@
   gap: var(--space-12);
 }
 
+/* Keep recovery warnings clear of the open drawer's header and repair links. */
+.content:has(> [data-workspace-drawer-open="true"]) > .statusRow {
+  right: calc(var(--geometry-workspace-drawer-width) + var(--space-12));
+  max-width: calc(100% - var(--geometry-workspace-drawer-width) - 2 * var(--space-12));
+
+  @media (max-width: 560px) {
+    top: auto;
+    right: var(--space-12);
+    bottom: var(--space-12);
+    max-width: calc(100% - 2 * var(--space-12));
+    max-height: 30%;
+  }
+}
+
 .status {
   flex: 0 0 auto;
   max-width: 100%;

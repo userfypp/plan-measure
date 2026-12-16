@@ -114,6 +114,8 @@ Older data is migrated when possible. If repair is required, autosave stays paus
 
 The `count` column appears when Count markers are present; each count exports its number of points as a numeric quantity, with scale and physical quantities left blank. CSV measurement and workbook columns are configurable; required columns stay enabled. Successful exports remember the selection. JSON ignores column preferences and display units.
 
+If invalid measurements block a CSV, XLSX or ODS export, choose **Review measurements** in the error. Takeoff opens with the excluded measurements expanded. Select a row to go to that measurement on its page. Finish or cancel any current edit before selecting a row.
+
 Spreadsheet exports reject unsupported text or values exceeding format limits. CSV, XLSX and ODS write numbers with 15 significant digits, the precision spreadsheet applications keep, whatever the displayed decimal places; JSON keeps every digit.
 
 For password-protected plans, enter the password when opening the PDF, comparing revisions or reopening a saved project or backup. You can retry or cancel. Planispan keeps the original encrypted PDF and never saves the password. Measurement and spreadsheet exports remain available.

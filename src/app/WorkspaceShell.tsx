@@ -36,6 +36,7 @@ interface WorkspaceShellProps {
   onDragLeave: DragEventHandler<HTMLElement>;
   onDrop: DragEventHandler<HTMLElement>;
   workspacePanel?: ReactNode;
+  revealWorkspaceRequest?: number;
   toolRail?: ReactNode;
   contextToolbar?: ReactNode;
   viewerOverlay?: ReactNode;
@@ -60,6 +61,7 @@ export function WorkspaceShell({
   onDragLeave,
   onDrop,
   workspacePanel,
+  revealWorkspaceRequest = 0,
   toolRail,
   contextToolbar,
   viewerOverlay,
@@ -96,6 +98,11 @@ export function WorkspaceShell({
   } | null>(null);
   const isNarrow = responsiveMode === "narrow";
   const previousIsNarrowRef = useRef(isNarrow);
+  const [lastReveal, setLastReveal] = useState(0);
+  if (lastReveal !== revealWorkspaceRequest) {
+    setLastReveal(revealWorkspaceRequest);
+    if (isNarrow && revealWorkspaceRequest) setWorkspaceDrawerOpen(true);
+  }
   const geometry = workspaceGeometry(responsiveMode, workspaceDrawerOpen);
   const currentCapability = capabilitySnapshot?.current ?? null;
   const capabilityWithoutDrawer = capabilitySnapshot?.withoutDrawer ?? null;
@@ -216,6 +223,7 @@ export function WorkspaceShell({
     if (!isNarrow || !workspaceDrawerOpen) return;
 
     const focusWorkspace = window.requestAnimationFrame(() => {
+      if (workspacePanelRef.current?.contains(document.activeElement)) return;
       const firstControl = workspacePanelRef.current?.querySelector<HTMLElement>(
         'button[aria-label^="Workspace module:"]',
       );
