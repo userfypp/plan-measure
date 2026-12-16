@@ -28,7 +28,10 @@ let session: ReturnType<typeof createPlanCompareSession>;
 
 function makeSession() {
   diff = vi.fn<PlanDiff["diff"]>();
-  getPage = vi.fn(async () => ({ getViewport: () => ({ width: 10, height: 10, rotation: 0 }) }));
+  getPage = vi.fn(async () => ({
+    getViewport: () => ({ width: 10, height: 10, rotation: 0 }),
+    cleanup: () => undefined,
+  }));
   return createPlanCompareSession({
     loadPdf: async () =>
       ({
@@ -92,7 +95,10 @@ afterEach(() => {
 
 describe("PlanCompareBar", () => {
   it("announces different sizes and offers a reversible width fit", async () => {
-    getPage.mockResolvedValue({ getViewport: () => ({ width: 20, height: 30, rotation: 0 }) });
+    getPage.mockResolvedValue({
+      getViewport: () => ({ width: 20, height: 30, rotation: 0 }),
+      cleanup: () => undefined,
+    });
     await showResult();
     expect(container.querySelectorAll('[role="status"]')[1]?.textContent).toContain(
       "10 × 10 vs 20 × 30 pt",
