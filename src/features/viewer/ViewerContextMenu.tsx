@@ -14,6 +14,7 @@ import {
 import { useSessionState } from "../../app/sessionState";
 import { useWorkspaceState } from "../../app/workspaceState";
 import type { LogicalPageBounds, Measurement } from "../../types/domain";
+import { setSelectedCountItem } from "../measurements/countItemFocus";
 import { isAreaMeasurementType } from "../../utils/geometry";
 import {
   closeViewerContextMenu,
@@ -28,6 +29,7 @@ export interface ViewerContextMenuItem {
   tone?: "default" | "danger";
   disabled?: boolean;
   dividerBefore?: boolean;
+  restoreFocus?: boolean;
   onSelect: () => void;
 }
 
@@ -186,7 +188,7 @@ export function ViewerContextMenu({ x, y, items, onClose }: ViewerContextMenuPro
                 .join(" ")}
               onClick={() => {
                 if (item.disabled) return;
-                onClose(false);
+                onClose(item.restoreFocus ?? false);
                 item.onSelect();
               }}
             >
@@ -267,33 +269,45 @@ export function buildViewerContextMenuItems({
   }
   if (request.kind === "measurement") {
     const single = selectedMeasurements.length === 1 ? selectedMeasurements[0]! : null;
+    const count = single?.type === "count";
     const allVisible =
       selectedMeasurements.length > 0 && selectedMeasurements.every((item) => item.visible);
     return [
+      ...(count
+        ? [
+            {
+              id: "select-count",
+              label: "Select entire count",
+              restoreFocus: true,
+              onSelect: () => setSelectedCountItem(null),
+            },
+          ]
+        : []),
       ...(single
         ? [
             {
               id: "details",
-              label: "Details",
+              label: count ? "Count details" : "Details",
+              dividerBefore: count,
               onSelect: onOpenDetails,
             },
           ]
         : []),
       {
         id: "duplicate",
-        label: "Duplicate",
+        label: count ? "Duplicate count" : "Duplicate",
         disabled: duplicateDisabled,
         onSelect: onDuplicate,
       },
       {
         id: "copy",
-        label: "Copy",
+        label: count ? "Copy count" : "Copy",
         disabled: copyDisabled,
         onSelect: onCopy,
       },
       {
         id: "visibility",
-        label: allVisible ? "Hide" : "Show",
+        label: `${allVisible ? "Hide" : "Show"}${count ? " count" : ""}`,
         onSelect: () => onToggleVisibility(!allVisible),
       },
       ...(single && isAreaMeasurementType(single.type)
@@ -308,7 +322,7 @@ export function buildViewerContextMenuItems({
         : []),
       {
         id: "delete",
-        label: "Delete",
+        label: count ? "Delete count" : "Delete",
         tone: "danger" as const,
         dividerBefore: true,
         onSelect: onDelete,

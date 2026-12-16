@@ -143,12 +143,11 @@ export function PencilIcon(props: IconProps) {
   );
 }
 
-/** Move an item to another list: an arrow that starts at the item and ends at the destination bar. */
+/** Move into another count. */
 export function MoveToIcon(props: IconProps) {
   return (
     <Icon {...props}>
-      <circle cx="4.5" cy="10" r="2" />
-      <path d="M6.5 10h8M11.75 7.5 14.25 10l-2.5 2.5M17 5.5v9" />
+      <path d="M3 5.5v3a3 3 0 0 0 3 3h10M12 7l4.5 4.5L12 16" />
     </Icon>
   );
 }

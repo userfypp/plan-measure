@@ -72,6 +72,47 @@
   background: var(--color-selection-surface);
 }
 
+.countParent {
+  composes: focusRing from global;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-8);
+  min-height: var(--selection-control-size);
+  max-width: var(--geometry-context-name-max-width);
+  min-width: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--color-selection-surface);
+  color: var(--color-accent);
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.countParent svg {
+  flex: none;
+}
+
+.countParent span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.countParent:hover {
+  background: var(--color-control-hover-surface);
+}
+
+.itemNavigation {
+  display: flex;
+  align-items: center;
+  flex: none;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+}
+
 .measurementNameTrigger {
   min-width: 0;
   max-width: var(--geometry-context-name-max-width);

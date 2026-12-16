@@ -3,6 +3,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getSelectedCountItem, setSelectedCountItem } from "../measurements/countItemFocus";
 import type { Measurement } from "../../types/domain";
 import {
   buildViewerContextMenuItems,
@@ -101,6 +102,26 @@ function menuItems(): HTMLButtonElement[] {
 }
 
 describe("ViewerContextMenu", () => {
+  it("returns to the entire count and labels actions that affect all items", () => {
+    setSelectedCountItem({ measurementId: "c1", index: 0 });
+    const props = renderHost({
+      request: { kind: "measurement", clientX: 120, clientY: 160, measurementId: "c1" },
+      selectedMeasurements: [{ ...lineMeasurement, type: "count", id: "c1", calibrationId: null }],
+    });
+    expect(menuItems().map((item) => item.textContent)).toEqual([
+      "Select entire count",
+      "Count details",
+      "Duplicate count",
+      "Copy count",
+      "Hide count",
+      "Delete count",
+    ]);
+    act(() => menuItems()[0]!.click());
+    expect(getSelectedCountItem()).toBeNull();
+    expect(props.onClose).toHaveBeenCalledWith(true);
+    expect(props.onDelete).not.toHaveBeenCalled();
+  });
+
   it("shows single area measurement actions including Subtract area and runs callbacks", () => {
     const props = renderHost();
     expect(menuItems().map((item) => item.textContent)).toEqual([

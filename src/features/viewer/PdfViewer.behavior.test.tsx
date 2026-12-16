@@ -12,6 +12,7 @@ import type { CurrentSession, Point, ViewTransform } from "../../types/domain";
 import { resetAppPreferences, setAppPreference } from "../../utils/appPreferences";
 import { initialViewTransform, pageToScreen, screenToPage } from "../../utils/coordinates";
 import { formatLinearValue } from "../../utils/format";
+import { getSelectedCountItem, setSelectedCountItem } from "../measurements/countItemFocus";
 import { PdfViewer } from "./PdfViewer";
 import { AuthoringCapabilityProvider, computeAuthoringCapability } from "./AuthoringCapability";
 import { ViewerNavigationProvider, type ViewerNavigationModel } from "./ViewerNavigation";
@@ -540,6 +541,20 @@ describe("PdfViewer behavior", () => {
       );
       expect(workspaceProbe!.selectedMeasurementId).toBeNull();
       expect(measurements()).toHaveLength(1);
+    });
+
+    it("leaves a picked item before clearing the count on the next Escape", async () => {
+      await mount(createCalibratedSession());
+      await act(async () => workspaceProbe!.chooseTool("count"));
+      await click({ x: 50, y: 60 });
+      const id = measurements()[0]!.id;
+      await act(async () => workspaceProbe!.chooseTool("select", { keepSelection: true }));
+      await act(async () => setSelectedCountItem({ measurementId: id, index: 0 }));
+      await key("Escape");
+      expect(getSelectedCountItem()).toBeNull();
+      expect(workspaceProbe!.selectedMeasurementId).toBe(id);
+      await key("Escape");
+      expect(workspaceProbe!.selectedMeasurementId).toBeNull();
     });
 
     it("steps back one level per Escape: Details first, then the selection", async () => {
