@@ -4,6 +4,7 @@ import { measurementPathSpecs, measurementTypeRequiresScale } from "../../utils/
 import { HOVER_ROW_ATTRIBUTE } from "../../app/scrollHover";
 import { ToolIcon } from "../viewer/ToolIcon";
 import type { MeasurementViewModel } from "./measurementViewModels";
+import { useSelectedCountItem } from "./countItemFocus";
 import { VisibilityIcon } from "./VisibilityIcon";
 import styles from "./MeasurementRow.module.css";
 
@@ -17,6 +18,12 @@ export interface MeasurementRowProps {
   setSize?: number;
   rowRef?: RefCallback<HTMLElement>;
   virtualKey?: string;
+}
+
+// Only the selected count row needs to follow item changes on the canvas.
+function SelectedCountStatus({ id }: { id: string }) {
+  const item = useSelectedCountItem();
+  return item?.measurementId === id ? ` · Item ${item.index + 1} selected` : null;
 }
 
 export const MeasurementRow = memo(function MeasurementRow({
@@ -68,7 +75,7 @@ export const MeasurementRow = memo(function MeasurementRow({
         aria-label={`${viewModel.selected ? "Selected" : "Select"} measurement ${viewModel.name}`}
         aria-pressed={viewModel.selected}
         aria-describedby={detailsId}
-        title={metadata}
+        title={viewModel.selected && viewModel.type === "count" ? "Select entire count" : metadata}
         onClick={(event) =>
           onSelectMeasurement(viewModel.id, event.shiftKey || event.ctrlKey || event.metaKey)
         }
@@ -98,6 +105,9 @@ export const MeasurementRow = memo(function MeasurementRow({
               .join(" ")}
           >
             {metadata}
+            {viewModel.selected && viewModel.type === "count" && (
+              <SelectedCountStatus id={viewModel.id} />
+            )}
           </span>
         </span>
       </button>

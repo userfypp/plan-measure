@@ -42,7 +42,7 @@ export function getSelectedCountItem(): CountItemRef | null {
 
 /** The selected count item; re-renders only when it changes. */
 export function useSelectedCountItem(): CountItemRef | null {
-  return useSyncExternalStore(subscribe, getSelectedCountItem);
+  return useSyncExternalStore(subscribe, getSelectedCountItem, () => null);
 }
 
 /**

@@ -216,6 +216,18 @@ describe("measurement view models", () => {
 });
 
 describe("MeasurementRow accessibility", () => {
+  it("offers whole-count selection on a selected count without changing its pressed state", () => {
+    const markup = renderToStaticMarkup(
+      <MeasurementRow
+        viewModel={{ ...viewModel(true), type: "count", typeLabel: "Count", valueLabel: "2 items" }}
+        onSelectMeasurement={() => undefined}
+        onToggleVisibility={() => undefined}
+      />,
+    );
+    expect(markup).toContain('title="Select entire count"');
+    expect(markup).toContain('aria-pressed="true"');
+  });
+
   it("shows Count metadata without a missing-scale warning", () => {
     const markup = renderToStaticMarkup(
       <MeasurementRow

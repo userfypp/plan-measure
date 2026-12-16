@@ -32,7 +32,7 @@ import { preloadPdfRuntime, usePdfSessionLifecycle } from "./usePdfSessionLifecy
 import { usePdfPageLabels } from "./usePdfPageLabels";
 import { useFileDropZone } from "./useFileDropZone";
 import { useAppPreferenceSetters } from "./useAppPreferenceSetters";
-import { CountItemToolbar } from "./countItemToolbarLazy";
+import { setSelectedCountItem } from "../features/measurements/countItemFocus";
 import { useMeasurementShortcuts } from "./useMeasurementShortcuts";
 import { useAppShortcuts } from "./useAppShortcuts";
 import { useCalibrationActions } from "./useCalibrationActions";
@@ -529,7 +529,6 @@ function PlanispanApp() {
       TakeoffClassificationsDialog.preload,
       SymbolCountBar.preload,
       PlanCompareBar.preload,
-      CountItemToolbar.preload,
     ]);
   }, [planOpen]);
 
@@ -672,6 +671,8 @@ function PlanispanApp() {
         pageChanged();
         updatePage(pageNumber);
       }
+      // Re-selecting the same count is a no-op in the workspace, but leaves item mode.
+      setSelectedCountItem(null);
       selectWorkspaceMeasurement(measurementId, additive);
       clearError();
     },

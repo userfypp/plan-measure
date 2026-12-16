@@ -336,6 +336,22 @@ describe("MeasurementDetails", () => {
     expect(onRenameCountItem).not.toHaveBeenCalled();
   });
 
+  it("opens on the picked item and follows toolbar navigation across pages", () => {
+    const count: Measurement = {
+      ...firstMeasurement,
+      id: "count",
+      type: "count",
+      calibrationId: null,
+      points: Array.from({ length: 55 }, (_, x) => ({ x, y: 1 })),
+    };
+    setSelectedCountItem({ measurementId: count.id, index: 51 });
+    renderDetails(createProps({ measurement: count, onRemoveCountItem: vi.fn() }));
+    const picked = () => container!.querySelector('li[data-selected="true"]')?.textContent;
+    expect(picked()).toContain("Item 52");
+    act(() => setSelectedCountItem({ measurementId: count.id, index: 0 }));
+    expect(picked()).toContain("Item 1");
+  });
+
   it("picks a count item when its row is clicked and marks the item picked on the plan", () => {
     const count: Measurement = {
       ...firstMeasurement,

@@ -2075,6 +2075,13 @@ export function PdfViewer({
       }
     }
     if (measurementId) {
+      const target: Konva.Node = event.target;
+      const itemIndex = target.getAttr("countItemIndex");
+      const preserveGroup =
+        selectedMeasurementIds.length > 1 && selectedMeasurementIds.includes(measurementId);
+      if (typeof itemIndex === "number" && !preserveGroup) {
+        setSelectedCountItem({ measurementId, index: itemIndex });
+      }
       onContextMenu({ kind: "measurement", clientX, clientY, measurementId });
       return;
     }

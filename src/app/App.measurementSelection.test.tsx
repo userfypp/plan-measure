@@ -12,6 +12,10 @@ import {
   renderApp,
   twoPageSession,
 } from "./appInteractionHarness";
+import {
+  getSelectedCountItem,
+  setSelectedCountItem,
+} from "../features/measurements/countItemFocus";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -35,6 +39,35 @@ describe("App multiple measurement selection", () => {
       ];
     return session;
   }
+
+  it("selects the whole count when its sidebar row is pressed again from an item", async () => {
+    const session = assignedSession();
+    session.currentPage = 2;
+    session.pages[2]!.measurements = [
+      {
+        id: "page-two-line",
+        type: "count",
+        name: "Lights",
+        visible: true,
+        calibrationId: null,
+        classificationValueIds: [],
+        points: [
+          { x: 10, y: 20 },
+          { x: 20, y: 20 },
+        ],
+      },
+    ];
+    await renderApp(session);
+    act(() => buttonByText("Select page 2 measurement").click());
+    act(() => setSelectedCountItem({ measurementId: "page-two-line", index: 1 }));
+    expect(buttonByLabel("Rename item 2")).toBeTruthy();
+    act(() => buttonByText("Select page 2 measurement").click());
+    expect(getSelectedCountItem()).toBeNull();
+    expect(buttonByLabel("Add items")).toBeTruthy();
+    expect(container!.querySelector('[data-testid="selected-measurements"]')!.textContent).toBe(
+      "page-two-line",
+    );
+  });
 
   it("duplicates and copies a same-page group while rejecting mixed-page copies", async () => {
     const session = assignedSession();

@@ -112,6 +112,22 @@ describe("CountItemToolbar", () => {
     expect(container.querySelector('button[aria-label="Back to Outlets"]')).not.toBeNull();
   });
 
+  it("keeps the parent visible and cycles between items without modifying the count", () => {
+    const count = countMeasurement("c1", "Lights", 3, ["Lobby", "", "Desk"]);
+    renderToolbar(count);
+    act(() => setSelectedCountItem({ measurementId: count.id, index: 0 }));
+    const button = (label: string) =>
+      container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    expect(button("Back to Lights").textContent).toBe("Lights");
+    act(() => button("Previous item").click());
+    expect(button("Rename item 3").textContent).toBe("Desk");
+    expect(container.textContent).toContain("3 / 3");
+    act(() => button("Next item").click());
+    expect(button("Rename item 1").textContent).toBe("Lobby");
+    expect(getSelectedCountItem()).toEqual({ measurementId: count.id, index: 0 });
+    expect(mocks.removeCountItem).not.toHaveBeenCalled();
+  });
+
   it("clears selected count item when clicking the Back button", () => {
     const measurement = countMeasurement("c1", "Doors", 2);
     renderToolbar(measurement);

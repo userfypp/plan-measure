@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   AnchoredMenu,
   ArrowLeftIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   IconButton,
   Input,
   MoveToIcon,
@@ -17,7 +19,7 @@ import type { CountMeasurement, Measurement } from "../types/domain";
 import { isBlockingOverlayOpen, useShortcutHandlers } from "../utils/shortcuts/dispatcher";
 import { useShortcutAria, useShortcutLabel } from "../utils/shortcuts/store";
 import { countItemLabel, countItemName } from "../utils/countItems";
-import { ToolbarComposite } from "./ContextToolbar";
+import { ToolbarComposite } from "./ToolbarComposite";
 import { useSessionState } from "./sessionState";
 import styles from "./ContextToolbar.module.css";
 
@@ -27,6 +29,7 @@ function Divider() {
 
 interface ItemToolbarProps {
   measurement: CountMeasurement;
+  detailsControl?: ReactNode;
   index: number;
   /** The counts among them, other than this one, are where the item can move to. */
   pageMeasurements: readonly Measurement[];
@@ -151,6 +154,7 @@ function ItemNameEditor({
 /** The controls of the count item the user picked, in place of the count's own. */
 function ItemToolbar({
   measurement,
+  detailsControl,
   index,
   pageMeasurements,
   pageNumber,
@@ -159,6 +163,13 @@ function ItemToolbar({
 }: ItemToolbarProps) {
   const { renameCountItem, removeCountItem } = useSessionState();
   const number = index + 1;
+  const total = measurement.points.length;
+  function stepItem(offset: number) {
+    setSelectedCountItem({
+      measurementId: measurement.id,
+      index: (index + offset + total) % total,
+    });
+  }
   const deleteShortcut = useShortcutLabel("edit.delete");
   const deleteKeyShortcuts = useShortcutAria("edit.delete");
   function deleteItem() {
@@ -188,14 +199,41 @@ function ItemToolbar({
     }));
   return (
     <ToolbarComposite label="Selected count item controls" contextKind="selection">
-      <IconButton
-        className={styles.selectionIconButton}
-        icon={<ArrowLeftIcon />}
-        aria-label={`Back to ${measurement.name}`}
-        tooltip={`Back to ${measurement.name} (Esc)`}
-        tooltipPosition="bottom"
-        onClick={() => setSelectedCountItem(null)}
-      />
+      <Tooltip content={`Select entire count: ${measurement.name} (Esc)`} position="bottom">
+        <button
+          type="button"
+          className={styles.countParent}
+          aria-label={`Back to ${measurement.name}`}
+          onClick={() => setSelectedCountItem(null)}
+        >
+          <ArrowLeftIcon className={styles.selectionIcon} />
+          <span>{measurement.name}</span>
+        </button>
+      </Tooltip>
+      <Divider />
+      {total > 1 && (
+        <div className={styles.itemNavigation}>
+          <IconButton
+            className={styles.selectionIconButton}
+            icon={<ChevronLeftIcon />}
+            aria-label="Previous item"
+            tooltip="Previous item"
+            tooltipPosition="bottom"
+            onClick={() => stepItem(-1)}
+          />
+          <span aria-live="polite" aria-atomic="true">
+            {number} / {total}
+          </span>
+          <IconButton
+            className={styles.selectionIconButton}
+            icon={<ChevronRightIcon />}
+            aria-label="Next item"
+            tooltip="Next item"
+            tooltipPosition="bottom"
+            onClick={() => stepItem(1)}
+          />
+        </div>
+      )}
       <ItemNameEditor
         key={`${measurement.id}:${index}`}
         number={number}
@@ -228,6 +266,7 @@ function ItemToolbar({
           }))
         }
       />
+      {detailsControl}
       <Divider />
       <IconButton
         className={`${styles.selectionIconButton} ${styles.selectionDanger}`}

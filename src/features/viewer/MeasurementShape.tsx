@@ -1466,6 +1466,7 @@ export const MeasurementShape = memo(function MeasurementShape({
           <Circle
             key={index}
             name="measurement-preview-handle"
+            countItemIndex={measurement.type === "count" ? index : undefined}
             x={point.x}
             y={point.y}
             radius={

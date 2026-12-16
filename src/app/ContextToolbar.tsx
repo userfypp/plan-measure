@@ -21,7 +21,7 @@ import {
   Tooltip,
   TrashIcon,
 } from "../components/ui";
-import { useRovingFocusGroup } from "../components/ui/rovingFocus";
+import { ToolbarComposite } from "./ToolbarComposite";
 import { useViewerInteractionCommands } from "../features/viewer/ViewerInteractionCommands";
 import { isAreaMeasurementType, isMeasurementType, measurementPathSpecs } from "../utils/geometry";
 import type { ActionId } from "../utils/shortcuts/bindings";
@@ -35,7 +35,7 @@ import { MEASUREMENT_NAME_EMPTY_ERROR, normalizeMeasurementName } from "../utils
 import { useWorkspaceState } from "./workspaceState";
 import type { AreaMeasurementType, ClassificationCatalog, Measurement } from "../types/domain";
 import type { BulkMeasurementCommand } from "./sessionState";
-import { CountItemToolbar } from "./countItemToolbarLazy";
+import CountItemToolbar from "./CountItemToolbar";
 import { SymbolCountBar } from "../features/symbolCount/symbolCountLazy";
 import { startSymbolCount, useSymbolCount } from "../features/symbolCount/symbolCountStore";
 import { PlanCompareBar } from "../features/planCompare/planCompareLazy";
@@ -116,40 +116,6 @@ function DetailsIcon() {
 
 function Divider() {
   return <span className={styles.divider} aria-hidden="true" />;
-}
-
-export function ToolbarComposite({
-  label,
-  contextKind,
-  drawingTool,
-  children,
-}: {
-  label: string;
-  contextKind: string;
-  drawingTool?: string;
-  children: ReactNode;
-}) {
-  const toolbarRef = useRef<HTMLDivElement>(null);
-  const toolbarFocus = useRovingFocusGroup(toolbarRef, {
-    orientation: "horizontal",
-    itemSelector: "button",
-    suspendWhen: (root) => Boolean(root.querySelector("[data-toolbar-inline-editor]")),
-  });
-
-  return (
-    <div
-      ref={toolbarRef}
-      {...toolbarFocus}
-      className={styles.toolbar}
-      role="toolbar"
-      aria-label={label}
-      aria-orientation="horizontal"
-      data-context-kind={contextKind}
-      data-drawing-tool={drawingTool}
-    >
-      {children}
-    </div>
-  );
 }
 
 function SnapIcon() {
@@ -795,16 +761,30 @@ export function ContextToolbar({
     !polygonCutoutDisabledReason,
   );
 
+  const detailsControl = singleSelection && (
+    <>
+      <ToolbarShortcuts
+        handlers={{
+          "measurement.toggleDetails": measurementDetailsOpen
+            ? onCloseMeasurementDetails
+            : onOpenMeasurementDetails,
+        }}
+      />
+      {!measurementDetailsOpen && (
+        <ShortcutButton
+          label="Details"
+          icon={<DetailsIcon />}
+          actionId="measurement.toggleDetails"
+          onClick={onOpenMeasurementDetails}
+        />
+      )}
+    </>
+  );
   const toolbar = (
     <ToolbarComposite label="Selected measurement controls" contextKind="selection">
       <ToolbarShortcuts
         handlers={{
           "edit.duplicate": duplicateDisabled ? null : onDuplicateSelectedMeasurement,
-          "measurement.toggleDetails": singleSelection
-            ? measurementDetailsOpen
-              ? onCloseMeasurementDetails
-              : onOpenMeasurementDetails
-            : null,
           "measurement.toggleVisibility": toggleSelectedVisibility,
           "count.addItems":
             singleSelection &&
@@ -874,14 +854,7 @@ export function ContextToolbar({
         disabled={duplicateDisabled}
         onClick={onDuplicateSelectedMeasurement}
       />
-      {singleSelection && !measurementDetailsOpen && (
-        <ShortcutButton
-          label="Details"
-          icon={<DetailsIcon />}
-          actionId="measurement.toggleDetails"
-          onClick={onOpenMeasurementDetails}
-        />
-      )}
+      {detailsControl}
       {selectedMeasurements && onEditSelectedMeasurements && classificationCatalog && (
         <MeasurementClassificationMenu
           measurements={selectedMeasurements}
@@ -926,15 +899,14 @@ export function ContextToolbar({
   );
   // A single count swaps its controls for those of the item the user picked, when there is one.
   return selectedCount?.type === "count" ? (
-    <Suspense fallback={toolbar}>
-      <CountItemToolbar
-        measurement={selectedCount}
-        onMove={onMoveItem}
-        onDeleteCount={onDeleteSelectedMeasurement}
-      >
-        {toolbar}
-      </CountItemToolbar>
-    </Suspense>
+    <CountItemToolbar
+      measurement={selectedCount}
+      detailsControl={detailsControl}
+      onMove={onMoveItem}
+      onDeleteCount={onDeleteSelectedMeasurement}
+    >
+      {toolbar}
+    </CountItemToolbar>
   ) : (
     toolbar
   );
