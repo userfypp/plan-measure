@@ -149,6 +149,8 @@ export function usePdfSessionLifecycle({
 }: PdfSessionLifecycleOptions) {
   const [saveStatusStore] = useState(createSaveStatusStore);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  // Undo may restore the persisted object while another snapshot is still being written.
+  const pendingWritesRef = useRef(0);
   const activeProjectOperationQueueRef = useRef<Promise<unknown>>(Promise.resolve());
   const activeProjectOperationCountRef = useRef(0);
   const persistenceGenerationRef = useRef(0);
@@ -268,7 +270,9 @@ export function usePdfSessionLifecycle({
     if (!session) saveStatusStore.set("inactive");
     else if (autosaveStatus === "repair-required") saveStatusStore.set("repair-required");
     else if (autosaveStatus === "available") {
-      saveStatusStore.set(session === persistedSessionRef.current ? "saved" : "saving");
+      saveStatusStore.set(
+        session === persistedSessionRef.current && !pendingWritesRef.current ? "saved" : "saving",
+      );
     }
   }, [session, autosaveStatus, saveStatusStore]);
 
@@ -513,6 +517,7 @@ export function usePdfSessionLifecycle({
       beforeUnloadRegistered = false;
     };
     const finishAutosave = () => {
+      pendingWritesRef.current -= 1;
       removeBeforeUnload();
       // The effect survives a successful save. Release its serialized payload
       // rather than retaining it for the lifetime of the current session.
@@ -521,6 +526,7 @@ export function usePdfSessionLifecycle({
     const queueAutosave = () => {
       if (queued) return;
       queued = true;
+      pendingWritesRef.current += 1;
       saveQueueRef.current = enqueueAutosave(
         saveQueueRef.current,
         snapshot,
@@ -585,6 +591,7 @@ export function usePdfSessionLifecycle({
       queued = true;
       // The synchronous exit transaction supersedes snapshots still waiting in the JS queue.
       const exitGeneration = ++persistenceGenerationRef.current;
+      pendingWritesRef.current += 1;
       saveQueueRef.current = exitSave
         .then((revision) => {
           // Already-started writes must publish their revision for the next exit transaction.
@@ -1513,6 +1520,14 @@ export function usePdfSessionLifecycle({
     exportProject,
     openProject,
     hasUnsavedMemoryProject,
+    // Check the actual snapshot, independent of the optional beforeunload preference.
+    canReloadForUpdate: () =>
+      !disposedRef.current &&
+      !activeProjectOperationCountRef.current &&
+      !pendingWritesRef.current &&
+      latestPdfLoadRef.current === null &&
+      !activationCountRef.current &&
+      !shouldConfirmClose(true, currentSessionRef.current, persistedSessionRef.current),
     refreshSavedProjects,
     continueRecovery,
     discardRecovery,

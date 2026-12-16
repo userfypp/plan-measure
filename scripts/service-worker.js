@@ -6,7 +6,7 @@
 // - Other same-origin GETs: this version's precache, then the run-time caches, then the network.
 //   Hashed assets are stored in the version's run-time cache; the versioned pdf.js resources
 //   (CMaps, WASM, fonts, ICC) in a cache that outlives builds and keeps only the current version.
-// - No skipWaiting() or clients.claim(): a new worker takes over when the old one has no pages.
+// - No automatic takeover. Only a sole app window can explicitly request activation.
 const VERSION = "__VERSION__";
 const PRECACHE_URLS = /*PRECACHE_URLS*/ [];
 const PDFJS_PREFIX = "__PDFJS_PREFIX__";
@@ -40,6 +40,29 @@ self.addEventListener("install", (event) => {
         await cache.put(new URL(path, scope), response.clone());
         if (path === "index.html") await cache.put(scope, response);
       }
+    })(),
+  );
+});
+
+// Activation deletes the previous build's lazy chunks. Never strand another open plan,
+// including an uncontrolled window, without the assets it may still need.
+self.addEventListener("message", (event) => {
+  const client = event.source;
+  if (
+    event.data !== "planispan:update" ||
+    client?.type !== "window" ||
+    !client.url.startsWith(scope)
+  )
+    return;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const open = windows.filter((tab) => tab.url.startsWith(scope));
+      if (open.length !== 1 || open[0].id !== client.id) {
+        client.postMessage("planispan:other-windows");
+        return;
+      }
+      await self.skipWaiting();
     })(),
   );
 });

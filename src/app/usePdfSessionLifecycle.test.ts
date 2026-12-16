@@ -111,6 +111,7 @@ describe("confirmed save status and persistence requests", () => {
       opening = lifecycle!.chooseFile(new File(["pdf"], "plan.pdf", { type: "application/pdf" }));
     });
     await act(flushMacrotask);
+    expect(lifecycle!.canReloadForUpdate()).toBe(false);
     expect(lifecycle!.saveStatusStore.getSnapshot().state).not.toBe("saved");
     expect(request).not.toHaveBeenCalled();
     expect(persist).not.toHaveBeenCalled();
@@ -118,6 +119,7 @@ describe("confirmed save status and persistence requests", () => {
       release();
       await opening;
     });
+    expect(lifecycle!.canReloadForUpdate()).toBe(true);
     expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saved");
     expect(persist).toHaveBeenCalledOnce();
     const edited = {
@@ -130,6 +132,7 @@ describe("confirmed save status and persistence requests", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     await flushUntil(() => lifecycle!.saveStatusStore.getSnapshot().state === "saved");
+    expect(lifecycle!.canReloadForUpdate()).toBe(true);
     expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saved");
     expect((await loadSavedSession())!.session).toEqual(edited);
     expect(persist).toHaveBeenCalledOnce();
@@ -141,6 +144,7 @@ describe("confirmed save status and persistence requests", () => {
     await act(async () => {
       await lifecycle!.continueRecovery();
     });
+    expect(lifecycle!.canReloadForUpdate()).toBe(true);
     expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saved");
     let release!: () => void;
     let started!: () => void;
@@ -156,28 +160,37 @@ describe("confirmed save status and persistence requests", () => {
       await gate;
       return original(...args);
     });
+    const originalSnapshot = harnessSession!;
     const edited = {
       ...harnessSession!,
       settings: { ...harnessSession!.settings, showLabels: false },
     };
     act(() => setHarnessSession!(edited));
+    expect(lifecycle!.canReloadForUpdate()).toBe(false);
     expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saving");
     await act(async () => {
       Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
       document.dispatchEvent(new Event("visibilitychange"));
       await starting;
     });
+    expect(lifecycle!.canReloadForUpdate()).toBe(false);
     expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saving");
     expect((await loadSavedSession())!.session).not.toEqual(edited);
+    // Undo can return the exact last saved object while an older write is still in flight.
+    act(() => setHarnessSession!(originalSnapshot));
+    expect(lifecycle!.canReloadForUpdate()).toBe(false);
+    expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saving");
     const latest = { ...edited, settings: { ...edited.settings, showMeasurements: false } };
     act(() => setHarnessSession!(latest));
     await act(async () => {
       release();
       await gate;
     });
+    expect(lifecycle!.canReloadForUpdate()).toBe(false);
     expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saving");
     act(() => document.dispatchEvent(new Event("visibilitychange")));
     await flushUntil(() => lifecycle!.saveStatusStore.getSnapshot().state === "saved");
+    expect(lifecycle!.canReloadForUpdate()).toBe(true);
     expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saved");
     const saved = (await loadSavedSession())!;
     expect(saved.session).toEqual(latest);
@@ -194,6 +207,7 @@ describe("confirmed save status and persistence requests", () => {
     await act(async () => {
       await lifecycle!.chooseFile(new File(["pdf"], "plan.pdf", { type: "application/pdf" }));
     });
+    expect(lifecycle!.canReloadForUpdate()).toBe(false);
     expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("unavailable");
     expect(lifecycle!.activePdf).not.toBeNull();
     expect(await loadSavedSession()).toBeNull();

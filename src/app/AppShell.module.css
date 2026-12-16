@@ -78,6 +78,22 @@
   color: var(--color-status-info);
 }
 
+/* Align the message and ghost button text; the last button supplies 12px of the inset. */
+.updateNotice {
+  composes: status info;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-16);
+}
+
+.updateNotice > span {
+  padding-block: var(--space-4);
+}
+
+.updateActions {
+  display: flex;
+  gap: var(--space-4);
+}
+
 .content {
   position: relative;
   min-width: 0;
