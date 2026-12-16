@@ -46,6 +46,7 @@ export async function pageBrowserBenchmarks({
   environment,
   browser,
   recordBaseline = false,
+  updateBaseline = false,
 }) {
   const baselineFile = path.join(root, "page-browser-baseline.json");
   const baseline = fs.existsSync(baselineFile)
@@ -209,10 +210,13 @@ export async function pageBrowserBenchmarks({
     JSON.stringify(output, null, 2),
   );
   if (output.panelWarnings.length) console.warn(output.panelWarnings.join("\n"));
-  if (recordBaseline) {
+  if (recordBaseline || updateBaseline) {
     if (samples !== 5 || cpus.length !== 2)
       throw Error("The page browser baseline requires five samples at both CPU rates.");
-    if (baseline) throw Error("The page browser baseline already exists; preserving its entries.");
+    if (baseline && !updateBaseline)
+      throw Error(
+        "The page browser baseline already exists; use --update-page-browser-baseline to replace it.",
+      );
     const { rawSamples: measuredSamples, ...baselineOutput } = output;
     if (measuredSamples.length !== output.scenarios.length * 5)
       throw Error("Incomplete page browser baseline samples.");
