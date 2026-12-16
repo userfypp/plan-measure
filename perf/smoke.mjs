@@ -60,10 +60,11 @@ try {
     process.env.SMOKE_CHROMIUM_PATH ? { executablePath: process.env.SMOKE_CHROMIUM_PATH } : {},
   );
   // Blocked: the offline worker has its own check (`perf/pwa.mjs`).
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     serviceWorkers: "block",
   });
+  const page = await context.newPage();
   page.setDefaultTimeout(60_000);
   page.on("pageerror", (error) => problems.push(`Page error: ${error.message}`));
   page.on("console", (message) => {
@@ -113,6 +114,26 @@ try {
     // The sample ships with measurements; the list holds them even while its panel is closed.
     await page.locator("[data-measurement-id]").first().waitFor({ state: "attached" });
     if (process.env.SMOKE_SCREENSHOT) await page.screenshot({ path: process.env.SMOKE_SCREENSHOT });
+  });
+
+  await check("Opening a project in a second tab", async () => {
+    const other = await context.newPage();
+    other.on("pageerror", (error) => problems.push(`Second tab: ${error.message}`));
+    try {
+      await other.goto(url);
+      const current = other.getByRole("button", { name: /Current/ });
+      await current.waitFor();
+      const warning = other.getByRole("alert").filter({ hasText: "open in another tab" });
+      assert.equal(await warning.count(), 0, "The project list is not an editor");
+      await current.click();
+      await warning.waitFor();
+      assert.equal(await page.getByText(/open in another tab/).count(), 0);
+      await warning.getByRole("button", { name: "Dismiss" }).click();
+      await warning.waitFor({ state: "hidden" });
+      await other.getByRole("button", { name: /Save status and backups/ }).waitFor();
+    } finally {
+      await other.close();
+    }
   });
 
   await page.keyboard.press("1");

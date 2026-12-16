@@ -188,6 +188,19 @@ export function usePdfSessionLifecycle({
   const [autosaveWarning, setAutosaveWarning] = useState<string | null>(null);
   const [autosaveRetryable, setAutosaveRetryable] = useState(false);
 
+  const [tabWarning, setTabWarning] = useState<string | null>(null);
+  // The recovery check sets activeProjectId even on the start screen.
+  const openProjectId = activePdf && session ? activeProjectId : null;
+  useLayoutEffect(() => {
+    if (!openProjectId) return;
+    const controller = new AbortController();
+    void importPdfRuntime().then(
+      ({ watchProjectTab }) => watchProjectTab(openProjectId, controller.signal, setTabWarning),
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [openProjectId]);
+
   function isQuotaExceededError(error: unknown): boolean {
     let current: unknown = error;
     const seen = new Set<unknown>();
@@ -1458,7 +1471,8 @@ export function usePdfSessionLifecycle({
 
   function dismissAutosaveWarning() {
     if (autosaveStatus === "unavailable" || autosaveStatus === "repair-required") return;
-    setAutosaveWarning(null);
+    if (autosaveWarning) setAutosaveWarning(null);
+    else setTabWarning(null);
   }
 
   function confirmPdfReplacement(dialog: OverlayDialog) {
@@ -1487,7 +1501,8 @@ export function usePdfSessionLifecycle({
     loading,
     projectOperationPending,
     saveStatusStore,
-    autosaveWarning,
+    autosaveWarning: autosaveWarning ?? tabWarning,
+    tabWarningVisible: !autosaveWarning && Boolean(tabWarning),
     autosaveFailed: autosaveStatus === "unavailable",
     canRetryAutosave: autosaveStatus === "unavailable" && autosaveRetryable,
     retryAutosave,

@@ -453,6 +453,7 @@ function PlanispanApp() {
     projectOperationPending,
     saveStatusStore,
     autosaveWarning,
+    tabWarningVisible,
     autosaveUnavailable,
     autosaveFailed,
     canRetryAutosave,
@@ -1293,6 +1294,7 @@ function PlanispanApp() {
         errorNotifications={appState.errorNotifications}
         onDismissError={dismissError}
         statusMessage={autosaveWarning}
+        statusAutoDismiss={!tabWarningVisible}
         statusTone="warning"
         statusActions={
           autosaveFailed ? (

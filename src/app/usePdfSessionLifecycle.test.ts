@@ -1,6 +1,7 @@
 /* @vitest-environment jsdom */
 
 import "fake-indexeddb/auto";
+import { stubProperty } from "../test/domTestUtils";
 import { openDB } from "idb";
 import { act, createElement, StrictMode, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -697,6 +698,110 @@ describe("workspace initialization", () => {
     );
     await activateSavedProject("project-a", revision);
   }
+
+  function simulateBusyProject(id: string) {
+    const request = vi.fn(
+      async (name: string, options: LockOptions, callback: LockGrantedCallback<unknown>) => {
+        if (options.ifAvailable) {
+          return callback(name === `planispan:project:${id}` ? null : { name, mode: "exclusive" });
+        }
+        return new Promise((_, reject) =>
+          options.signal!.addEventListener("abort", () => reject(options.signal!.reason)),
+        );
+      },
+    );
+    stubProperty(navigator, "locks", { request });
+    return request;
+  }
+
+  it("only warns for the open project and cancels its wait on switch", async () => {
+    const request = simulateBusyProject("project-a");
+    await seedTwoProjects();
+    await renderLifecycleHarness();
+    expect(lifecycle!.activeProjectId).toBe("project-a");
+    expect(lifecycle!.activePdf).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await lifecycle!.continueRecovery();
+    });
+    await flushUntil(() => lifecycle!.tabWarningVisible);
+    expect(lifecycle!.autosaveWarning).toContain("open in another tab");
+    expect(lifecycle!.autosaveFailed).toBe(false);
+    expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saved");
+    const waiting = request.mock.calls[1]![1].signal!;
+    expect(waiting.aborted).toBe(false);
+    act(() => lifecycle!.dismissAutosaveWarning());
+    expect(lifecycle!.autosaveWarning).toBeNull();
+    expect(waiting.aborted).toBe(false);
+
+    await act(async () => {
+      await lifecycle!.openProject("project-b");
+    });
+    await flushUntil(() => request.mock.calls.length === 3);
+    expect(waiting.aborted).toBe(true);
+    expect(request.mock.calls[2]![0]).toBe("planispan:project:project-b");
+    expect(lifecycle!.autosaveWarning).toBeNull();
+    expect(lifecycle!.activeProjectId).toBe("project-b");
+    await act(async () => {
+      await lifecycle!.closeProject();
+    });
+    await expect(request.mock.results[2]!.value).resolves.toBeUndefined();
+  });
+
+  it("rechecks on back/forward restore and gives actual revision conflicts priority", async () => {
+    const request = simulateBusyProject("project-a");
+    await seedTwoProjects();
+    await renderLifecycleHarness();
+    await act(async () => {
+      await lifecycle!.continueRecovery();
+    });
+    await flushUntil(() => lifecycle!.tabWarningVisible);
+    act(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+    expect(request.mock.calls[1]![1].signal!.aborted).toBe(true);
+    expect(lifecycle!.autosaveWarning).toBeNull();
+    act(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await flushUntil(() => lifecycle!.tabWarningVisible);
+    const saved = (await loadSavedSession())!;
+    const external = {
+      ...saved.session,
+      settings: { ...saved.session.settings, showLabels: false },
+    };
+    await persistenceService.saveSessionMetadata(external, saved.revision, saved.pdfBlob);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const edited = {
+      ...saved.session,
+      settings: { ...saved.session.settings, displayUnit: "mm" as const },
+    };
+    act(() => setHarnessSession!(edited));
+    await flushTimers(450);
+    expect(lifecycle!.tabWarningVisible).toBe(false);
+    expect(lifecycle!.autosaveWarning).toContain("another tab changed");
+    expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("conflict");
+    act(() => lifecycle!.dismissAutosaveWarning());
+    expect(lifecycle!.autosaveWarning).toContain("another tab changed");
+    expect(harnessSession).toBe(edited);
+    expect((await loadSavedSession())!.session).toEqual(external);
+  });
+
+  it("keeps autosave working when the browser denies Web Locks", async () => {
+    const request = vi.fn().mockRejectedValue(new DOMException("blocked", "SecurityError"));
+    stubProperty(navigator, "locks", { request });
+    await seedRecoverySession();
+    await renderLifecycleHarness();
+    await act(async () => {
+      await lifecycle!.continueRecovery();
+    });
+    await flushUntil(() => request.mock.calls.length === 1);
+    const edited = {
+      ...harnessSession!,
+      settings: { ...harnessSession!.settings, showLabels: false },
+    };
+    act(() => setHarnessSession!(edited));
+    await flushTimers(450);
+    expect(lifecycle!.autosaveWarning).toBeNull();
+    expect((await loadSavedSession())!.session).toEqual(edited);
+  });
 
   it.each([
     ["reading the selected project", "loadSavedProject"],

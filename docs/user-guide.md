@@ -90,6 +90,8 @@ PDFs up to 256 MiB can be opened and backed up. Large scans need extra memory, e
 
 The save status shows **Saving…**, **Saved on this device** after confirmation, or **Couldn't save**; repair, another-tab, and storage problems have their own labels. Completed edits autosave in IndexedDB only in this browser. Drafts, Snap, Ortho, zoom and pan are not saved. The undo history of the open project is kept separately and best-effort, so reloading right after an edit can lose it. The app requests persistent storage after a confirmed save when supported; the browser may deny it or ask for permission. Clearing site data still removes saved projects, so keep downloaded backups.
 
+Edit a project in only one tab. In browsers with Web Locks, opening the same saved project in a second tab shows a warning. Dismissing it does not merge changes or block editing. If you have edited both copies, export a backup of each before reloading.
+
 If saving fails:
 
 1. Use **Retry saving** when available.

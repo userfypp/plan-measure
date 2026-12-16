@@ -53,6 +53,7 @@ interface AppShellProps {
   onRecoveredPlanStartupWorkspaceChange?: (workspace: RecoveredPlanStartupWorkspace) => void;
   statusMessage?: string | null;
   statusTone?: StatusTone;
+  statusAutoDismiss?: boolean;
   statusActions?: ReactNode;
   onDismissStatus?: () => void;
   noticeMessage?: string | null;
@@ -98,6 +99,7 @@ export function AppShell({
   onRecoveredPlanStartupWorkspaceChange,
   statusMessage,
   statusTone = "error",
+  statusAutoDismiss,
   statusActions,
   onDismissStatus,
   noticeMessage,
@@ -157,6 +159,7 @@ export function AppShell({
                 key={`status:${statusMessage}`}
                 message={statusMessage}
                 tone={statusTone}
+                autoDismiss={statusAutoDismiss}
                 actions={statusActions}
                 onDismiss={onDismissStatus}
               />
@@ -192,15 +195,17 @@ function StatusNotification({
   tone,
   actions,
   onDismiss,
+  autoDismiss = true,
 }: {
   message: string;
   tone: StatusTone;
   actions?: ReactNode;
   onDismiss?: () => void;
+  autoDismiss?: boolean;
 }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const dismissible = Boolean(onDismiss);
+  const dismissible = autoDismiss && Boolean(onDismiss);
   const dismiss = useEffectEvent(() => onDismiss?.());
 
   useEffect(() => {
