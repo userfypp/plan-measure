@@ -391,7 +391,6 @@
   animation-iteration-count: 1 !important;
   /* 0s, not a tiny non-zero value: Safari still runs 0.001ms transitions, which lags the software cursor. */
   transition-duration: 0s !important;
-  transition-delay: 0s !important;
   scroll-behavior: auto !important;
 }
 
@@ -516,6 +515,8 @@
     --target-current: var(--target-coarse);
     --control-height-compact: 44px;
     --control-height-regular: 44px;
+    /* Keep the Settings dialog as tall as with the explicit large-targets setting. */
+    --geometry-settings-panel-height: 724px;
   }
 }
 
