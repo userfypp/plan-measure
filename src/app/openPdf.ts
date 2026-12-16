@@ -1,6 +1,9 @@
 import { loadPdf } from "../services/pdf";
 import { createPasswordPrompt, registerPasswordPrompt } from "./pdfPasswordPromptActions";
 
+// A plan has already loaded this chunk by the time its editor mounts.
+export { watchProjectTab } from "./projectTab";
+
 export async function openPdf(blob: Blob, name: string, signal: AbortSignal) {
   const controller = new AbortController();
   const abort = () => controller.abort();

@@ -157,6 +157,30 @@ describe("AppShell notifications", () => {
     expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
+  it("keeps a tab warning visible until explicitly dismissed", () => {
+    const dismiss = vi.fn();
+    act(() =>
+      root.render(
+        <AppShell
+          documentName="Plan.pdf"
+          canExport
+          onExport={() => undefined}
+          statusMessage="Open in another tab."
+          statusTone="warning"
+          statusAutoDismiss={false}
+          onDismissStatus={dismiss}
+        >
+          <main>Workspace</main>
+        </AppShell>,
+      ),
+    );
+    advance(60000);
+    expect(dismiss).not.toHaveBeenCalled();
+    expect(messages()).toEqual(["Open in another tab."]);
+    act(() => dismissButton()!.click());
+    expect(dismiss).toHaveBeenCalledOnce();
+  });
+
   it("gives a new message a full timeout and cancels the previous timer", () => {
     const dismiss = vi.fn();
     render("First error", dismiss);
