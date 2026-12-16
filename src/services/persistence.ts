@@ -716,7 +716,50 @@ export async function replaceSavedSession(
   projectId: string = crypto.randomUUID(),
   currentSession?: CurrentSession,
 ): Promise<string> {
-  const serialized = serializeSession(session);
+  return writeReplacedSession(
+    serializeSession(session),
+    session,
+    pdfBlob,
+    expectedRevision,
+    projectId,
+    currentSession,
+  );
+}
+
+/**
+ * Starts a project from a backup whose session still needs historical repair. The raw serialized
+ * session is stored as-is so opening it keeps reporting the same repair requirements until the user
+ * fixes the project and autosave writes a current-schema snapshot.
+ */
+export async function replaceSavedSessionForRecovery(
+  serializedSession: string,
+  pdfBlob: Blob,
+  expectedRevision: string | null,
+  projectId: string = crypto.randomUUID(),
+  currentSession?: CurrentSession,
+): Promise<string> {
+  const decoded = deserializeSessionForRecovery(serializedSession);
+  if (storedFileIdentityMatches(pdfBlob, decoded.session.pdf) === false) {
+    throw new Error("The project PDF does not match its session metadata.");
+  }
+  return writeReplacedSession(
+    serializedSession,
+    decoded.session,
+    pdfBlob,
+    expectedRevision,
+    projectId,
+    currentSession,
+  );
+}
+
+async function writeReplacedSession(
+  serialized: string,
+  session: CurrentSession,
+  pdfBlob: Blob,
+  expectedRevision: string | null,
+  projectId: string,
+  currentSession?: CurrentSession,
+): Promise<string> {
   const serializedCurrentSession = currentSession ? serializeSession(currentSession) : null;
   const persistedPdfBlob = await copyPdfBlob(pdfBlob);
   const database = await getDatabase();
