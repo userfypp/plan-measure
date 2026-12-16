@@ -6,7 +6,6 @@ import {
   serializeSession,
   type SessionRepairNeeded,
 } from "./persistenceCodec";
-import { sha256Blob } from "./sha256";
 
 // Keep the on-disk signature identical so both extensions use one compatible format.
 const MAGIC = "PLANMEASURE1";
@@ -14,6 +13,11 @@ const HEADER_SIZE = MAGIC.length + 4;
 const MAX_SESSION_SIZE_BYTES = 100 * 1024 * 1024;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
+
+/** Loads the hashing code only when a project file is exported or imported. */
+async function sha256Blob(blob: Blob): Promise<string> {
+  return (await import("./sha256")).sha256Blob(blob);
+}
 
 export const PROJECT_FILE_INVALID_MESSAGE = "This project file is invalid or unsupported.";
 export const PROJECT_FILE_CHECKSUM_MESSAGE =

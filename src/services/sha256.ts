@@ -118,8 +118,14 @@ class Sha256 {
   }
 }
 
-/** Hashes a Blob in bounded chunks without requiring WebCrypto or loading it all in memory. */
+/** Hashes a Blob with WebCrypto when possible and a chunked fallback on insecure origins. */
 export async function sha256Blob(blob: Blob): Promise<string> {
+  if (globalThis.crypto?.subtle) {
+    const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join(
+      "",
+    );
+  }
   const hash = new Sha256();
   for (let offset = 0; offset < blob.size; offset += CHUNK_SIZE) {
     const chunk = blob.slice(offset, Math.min(offset + CHUNK_SIZE, blob.size));

@@ -21,7 +21,9 @@ describe("sha256Blob", () => {
     expect(await sha256Blob(new Blob([bytes]))).toBe(nativeDigest(bytes));
   });
 
-  it("reads large blobs in bounded chunks", async () => {
+  it("reads large blobs in bounded chunks without WebCrypto", async () => {
+    const subtle = crypto.subtle;
+    Object.defineProperty(crypto, "subtle", { configurable: true, value: undefined });
     const original = Blob.prototype.arrayBuffer;
     const sizes: number[] = [];
     vi.spyOn(Blob.prototype, "arrayBuffer").mockImplementation(function (this: Blob) {
@@ -35,6 +37,7 @@ describe("sha256Blob", () => {
       expect(sizes).toEqual([2 * 1024 * 1024, 512]);
     } finally {
       vi.restoreAllMocks();
+      Object.defineProperty(crypto, "subtle", { configurable: true, value: subtle });
     }
   });
 
