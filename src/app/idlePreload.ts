@@ -5,6 +5,12 @@ function shouldSkipIdlePreload(): boolean {
   );
 }
 
+/** Runs `callback` after the page has loaded, or immediately when `load` already happened. */
+export function afterPageLoad(callback: () => void): void {
+  if (document.readyState === "complete") callback();
+  else window.addEventListener("load", callback, { once: true });
+}
+
 /** Downloads `tasks` one by one while the browser is idle; returns a cancel function. */
 export function preloadWhenIdle(tasks: readonly (() => Promise<unknown>)[]): () => void {
   if (tasks.length === 0 || shouldSkipIdlePreload()) return () => {};

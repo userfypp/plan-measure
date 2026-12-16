@@ -40,7 +40,7 @@ function measurement(
     classificationValueIds: [],
     visible: true,
     ...overrides,
-  };
+  } as PathMeasurement;
 }
 
 function page(

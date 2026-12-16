@@ -275,29 +275,39 @@ export interface SessionV5 {
   classificationCatalog: ClassificationCatalogV6;
 }
 
-/**
- * Path shape used by historical sessions and current measurements. `calibrationId` is null only
- * on a revision cloud drawn without a scale; every other path type always has a calibration.
- */
-export interface PathMeasurement extends Omit<MeasurementBase, "calibrationId"> {
-  type: PathMeasurementType;
-  calibrationId: string | null;
+interface PathMeasurementBase extends Omit<MeasurementBase, "calibrationId"> {
   points: Point[];
   classificationValueIds: string[];
   visible: boolean;
   note?: string;
-  /** Palette color (`#rrggbb`); only valid on revision clouds. */
-  color?: string;
-  /** Optional interior cutouts (only valid on polygon, rectangle, and ellipse measurements). */
-  cutouts?: AreaCutout[];
   /** Where the user dragged the label, relative to its default position (page units); absent = default. */
   labelOffset?: Point;
 }
 
-export interface CountMeasurement extends Omit<
-  PathMeasurement,
-  "type" | "calibrationId" | "color" | "cutouts"
-> {
+export interface LinearPathMeasurement extends PathMeasurementBase {
+  type: "line" | "polyline";
+  calibrationId: string;
+}
+
+export interface AreaPathMeasurement extends PathMeasurementBase {
+  type: AreaMeasurementType;
+  calibrationId: string;
+  /** Optional interior cutouts. */
+  cutouts?: AreaCutout[];
+}
+
+export interface CloudMeasurement extends PathMeasurementBase {
+  type: "cloud";
+  /** Null only on a revision cloud drawn without a scale. */
+  calibrationId: string | null;
+  /** Palette color (`#rrggbb`). */
+  color?: string;
+}
+
+/** Path shape used by historical sessions and current measurements. */
+export type PathMeasurement = LinearPathMeasurement | AreaPathMeasurement | CloudMeasurement;
+
+export interface CountMeasurement extends PathMeasurementBase {
   type: "count";
   calibrationId: null;
   /** Optional names of the items, by position in `points`; shorter than `points` when the last items are unnamed. */

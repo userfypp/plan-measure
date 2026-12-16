@@ -6,7 +6,7 @@ import { duplicateOffsetPx } from "../utils/appPreferences";
 import { isPointInPage } from "../utils/coordinates";
 import {
   hasValidMeasurementPoints,
-  isAreaMeasurementType,
+  isAreaMeasurement,
   measurementTypeRequiresScale,
 } from "../utils/geometry";
 
@@ -145,9 +145,7 @@ export function pasteMeasurementsClipboard({
         : {
             ...measurement,
             points: measurement.points.map((point) => ({ x: point.x + delta, y: point.y + delta })),
-            ...(measurement.type !== "count" &&
-            isAreaMeasurementType(measurement.type) &&
-            measurement.cutouts?.length
+            ...(isAreaMeasurement(measurement) && measurement.cutouts?.length
               ? {
                   cutouts: measurement.cutouts.map((cutout) => ({
                     type: cutout.type,

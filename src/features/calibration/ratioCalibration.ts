@@ -56,6 +56,8 @@ export function fitCalibrationReferencesToPage(
     const millimetresPerPageUnit =
       calibration.referenceDistanceMm /
       Math.hypot(calibration.end.x - calibration.start.x, calibration.end.y - calibration.start.y);
+    // A non-finite scale cannot be fitted without collapsing the reference to zero.
+    if (!Number.isFinite(millimetresPerPageUnit)) return calibration;
     const width = finiteReferenceSpan(millimetresPerPageUnit, maxWidth);
     return {
       ...calibration,
@@ -77,6 +79,9 @@ export function fitCalibrationReferencesToPage(
       calibration.yReference.end.x - calibration.yReference.start.x,
       calibration.yReference.end.y - calibration.yReference.start.y,
     );
+  if (!Number.isFinite(xMillimetresPerPageUnit) || !Number.isFinite(yMillimetresPerPageUnit)) {
+    return calibration;
+  }
   const width = finiteReferenceSpan(xMillimetresPerPageUnit, maxWidth);
   const height = finiteReferenceSpan(yMillimetresPerPageUnit, maxHeight);
   return {

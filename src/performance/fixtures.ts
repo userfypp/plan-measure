@@ -22,7 +22,6 @@ export function performanceSession(count = 5000): CurrentSession {
     id,
     name: id,
     archived: false,
-    templateOrigin: null,
     values: Array.from({ length: 20 }, (_, i) => ({
       id: `${id}-${i}`,
       name: `${id} ${i}`,

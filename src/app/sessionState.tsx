@@ -30,7 +30,7 @@ import { isCloudColor, resolveCloudColor } from "../utils/cloudColors";
 import {
   hasValidAreaCutouts,
   hasValidMeasurementPoints,
-  isAreaMeasurementType,
+  isAreaMeasurement,
   measurementPathSpecs,
 } from "../utils/geometry";
 import {
@@ -570,7 +570,7 @@ export function sessionReducer(
             points,
             classificationValueIds: [],
             visible: true,
-          },
+          } as Measurement,
         ],
       }));
       return { ...state, session, error: null };
@@ -694,15 +694,14 @@ export function sessionReducer(
         action.commands.some((command) => {
           const measurement = page.measurements.find((candidate) => candidate.id === command.id);
           const nextCutouts =
-            measurement && measurement.type !== "count" && isAreaMeasurementType(measurement.type)
+            measurement && isAreaMeasurement(measurement)
               ? (command.cutouts ?? measurement.cutouts)
               : undefined;
           return (
             command.pageNumber !== pageNumber ||
             !measurement ||
             !hasValidMeasurementPoints(measurement.type, command.points) ||
-            (measurement.type !== "count" &&
-              isAreaMeasurementType(measurement.type) &&
+            (isAreaMeasurement(measurement) &&
               !hasValidAreaCutouts(measurement.type, command.points, nextCutouts))
           );
         })
@@ -717,17 +716,13 @@ export function sessionReducer(
         const unchanged =
           pointsEqual(points, measurement.points) &&
           (update.cutouts === undefined ||
-            (measurement.type !== "count" &&
-              isAreaMeasurementType(measurement.type) &&
-              cutoutsEqual(measurement.cutouts, update.cutouts)));
+            (isAreaMeasurement(measurement) && cutoutsEqual(measurement.cutouts, update.cutouts)));
         if (unchanged) return measurement;
         changed = true;
         return {
           ...measurement,
           points: clonePoints(points),
-          ...(measurement.type !== "count" &&
-          isAreaMeasurementType(measurement.type) &&
-          update.cutouts
+          ...(isAreaMeasurement(measurement) && update.cutouts
             ? { cutouts: cloneCutouts(update.cutouts) }
             : {}),
         };
@@ -773,8 +768,7 @@ export function sessionReducer(
         !id.trim() ||
         duplicateId ||
         !hasValidMeasurementPoints(measurement.type, measurement.points) ||
-        (measurement.type !== "count" &&
-          isAreaMeasurementType(measurement.type) &&
+        (isAreaMeasurement(measurement) &&
           !hasValidAreaCutouts(measurement.type, measurement.points, measurement.cutouts))
       ) {
         return {
@@ -795,9 +789,7 @@ export function sessionReducer(
               ? { type: "count" as const, calibrationId: null }
               : { type: measurement.type, calibrationId: calibration?.id ?? null }),
             points: clonePoints(measurement.points),
-            ...(measurement.type !== "count" &&
-            isAreaMeasurementType(measurement.type) &&
-            measurement.cutouts?.length
+            ...(isAreaMeasurement(measurement) && measurement.cutouts?.length
               ? { cutouts: cloneCutouts(measurement.cutouts) }
               : {}),
             classificationValueIds: measurement.classificationValueIds.filter((id) =>
@@ -806,7 +798,7 @@ export function sessionReducer(
               ),
             ),
             visible: true,
-          },
+          } as Measurement,
         ],
       }));
       return { ...state, session, error: null };
@@ -818,20 +810,17 @@ export function sessionReducer(
         (item) => item.id === id,
       );
       const nextCutouts =
-        measurement && measurement.type !== "count" && isAreaMeasurementType(measurement.type)
+        measurement && isAreaMeasurement(measurement)
           ? (cutouts ?? measurement.cutouts)
           : undefined;
       if (
         !measurement ||
         !hasValidMeasurementPoints(measurement.type, points) ||
-        (measurement.type !== "count" &&
-          isAreaMeasurementType(measurement.type) &&
+        (isAreaMeasurement(measurement) &&
           !hasValidAreaCutouts(measurement.type, points, nextCutouts)) ||
         (pointsEqual(points, measurement.points) &&
           (cutouts === undefined ||
-            (measurement.type !== "count" &&
-              isAreaMeasurementType(measurement.type) &&
-              cutoutsEqual(measurement.cutouts, cutouts))))
+            (isAreaMeasurement(measurement) && cutoutsEqual(measurement.cutouts, cutouts))))
       )
         return state;
       const session = updatePageState(state.session, pageNumber, (page) => ({
@@ -841,9 +830,7 @@ export function sessionReducer(
             ? {
                 ...item,
                 points,
-                ...(item.type !== "count" && isAreaMeasurementType(item.type) && cutouts
-                  ? { cutouts: cloneCutouts(cutouts) }
-                  : {}),
+                ...(isAreaMeasurement(item) && cutouts ? { cutouts: cloneCutouts(cutouts) } : {}),
               }
             : item,
         ),
@@ -855,11 +842,7 @@ export function sessionReducer(
       const measurement = state.session.pages[action.pageNumber]?.measurements.find(
         (item) => item.id === action.id,
       );
-      if (
-        !measurement ||
-        measurement.type === "count" ||
-        !isAreaMeasurementType(measurement.type)
-      ) {
+      if (!measurement || !isAreaMeasurement(measurement)) {
         return { ...state, error: "The selected area measurement is no longer available." };
       }
       const next = action.cutouts.length > 0 ? cloneCutouts(action.cutouts) : undefined;
@@ -873,8 +856,7 @@ export function sessionReducer(
       const session = updatePageState(state.session, action.pageNumber, (page) => ({
         ...page,
         measurements: page.measurements.map((item) => {
-          if (item.id !== action.id || item.type === "count" || !isAreaMeasurementType(item.type))
-            return item;
+          if (item.id !== action.id || !isAreaMeasurement(item)) return item;
           const updated = { ...item };
           if (next) updated.cutouts = next;
           else delete updated.cutouts;

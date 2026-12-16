@@ -13,9 +13,9 @@ import {
   fromSquareMillimetresToAcres,
 } from "../utils/units";
 import {
-  buildCsv,
   buildClassificationAssignmentsCsv,
   buildCountItemsCsv,
+  buildCsvInBatches,
   NoMeasurementsError,
   serializeExportTableCsv,
   type ExportCell,
@@ -106,29 +106,43 @@ export function buildTakeoffTables(
         ? "number"
         : "text",
     ),
-    rows: groups.map((group) => [
-      breakdown ? "breakdown" : "project",
-      breakdown?.type ?? "overall",
-      breakdown?.dimension?.name ?? null,
-      breakdown?.dimension?.id ?? null,
-      group.key,
-      breakdown ? group.label : "Project totals",
-      String(group.archived),
-      group.measurementCount,
-      group.excludedCount,
-      ...convertQuantity(group.length, (value) => fromMillimetres(value, linearUnit)),
-      ...convertQuantity(group.perimeter, (value) => fromMillimetres(value, linearUnit)),
-      linearUnit,
-      ...convertQuantity(group.area, convertArea),
-      areaUnit,
-      ...convertQuantity(group.count, (value) => value),
-      ...convertQuantity(group.derivedArea, convertArea),
-      ...convertQuantity(group.derivedVolume, (value) => fromCubicMillimetres(value, linearUnit)),
-      // Volume stays in cubic linear units even when the area is shown in acres.
-      `${linearUnit}³`,
-      ...convertQuantity(group.cost, (value) => value),
-      session.settings.currency,
-    ]),
+    rows: groups.map((group) => {
+      const length = convertQuantity(group.length, (value) => fromMillimetres(value, linearUnit));
+      const perimeter = convertQuantity(group.perimeter, (value) =>
+        fromMillimetres(value, linearUnit),
+      );
+      const area = convertQuantity(group.area, convertArea);
+      const count = convertQuantity(group.count, (value) => value);
+      const derivedArea = convertQuantity(group.derivedArea, convertArea);
+      const derivedVolume = convertQuantity(group.derivedVolume, (value) =>
+        fromCubicMillimetres(value, linearUnit),
+      );
+      const cost = convertQuantity(group.cost, (value) => value);
+      const present = (quantity: ReturnType<typeof convertQuantity>) => quantity[1] !== "absent";
+      return [
+        breakdown ? "breakdown" : "project",
+        breakdown?.type ?? "overall",
+        breakdown?.dimension?.name ?? null,
+        breakdown?.dimension?.id ?? null,
+        group.key,
+        breakdown ? group.label : "Project totals",
+        String(group.archived),
+        group.measurementCount,
+        group.excludedCount,
+        ...length,
+        ...perimeter,
+        present(length) || present(perimeter) ? linearUnit : "",
+        ...area,
+        present(area) || present(derivedArea) ? areaUnit : "",
+        ...count,
+        ...derivedArea,
+        ...derivedVolume,
+        // Volume stays in cubic linear units even when the area is shown in acres.
+        present(derivedVolume) ? `${linearUnit}³` : "",
+        ...cost,
+        present(cost) ? session.settings.currency : "",
+      ];
+    }),
   });
   const project = table(
     selection.includeProjectTotals === false ? [] : [summary.projectTotals],
@@ -211,7 +225,7 @@ export async function downloadCsvWithTakeoff(
     [
       `${primaryName}.csv`,
       dataset === "measurements"
-        ? buildCsv(session, pageLabels, settings)
+        ? await buildCsvInBatches(session, pageLabels, settings)
         : dataset === "count-items"
           ? buildCountItemsCsv(session, pageLabels)
           : buildClassificationAssignmentsCsv(session, pageLabels),

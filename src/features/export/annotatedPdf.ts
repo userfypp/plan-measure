@@ -14,7 +14,7 @@ import { getMeasuringCalibration } from "../../utils/calibration";
 import { normalizeRotation } from "../../utils/coordinates";
 import { formatMeasurement } from "../../utils/format";
 import {
-  isAreaMeasurementType,
+  isAreaMeasurement,
   measurementPathSpecs,
   measurementTypeRequiresScale,
 } from "../../utils/geometry";
@@ -307,8 +307,11 @@ type GraphicsStateEmbedder = { maybeEmbedGraphicsState(options: GraphicsStateOpt
  * one ExtGState per distinct opacity; the drawing operations are unchanged.
  */
 function shareGraphicsStates(page: PDFPage) {
-  const target = page as unknown as GraphicsStateEmbedder;
-  const embed = target.maybeEmbedGraphicsState.bind(page);
+  const target = page as unknown as Partial<GraphicsStateEmbedder>;
+  const embed = target.maybeEmbedGraphicsState?.bind(page);
+  // This hook is internal to pdf-lib: if an update renames it, the export only loses the
+  // optimization instead of failing.
+  if (!embed) return;
   const keys = new Map<string, unknown>();
   target.maybeEmbedGraphicsState = (options) => {
     const id = `${options.opacity}|${options.borderOpacity}|${options.blendMode}`;
@@ -375,7 +378,7 @@ function drawMeasurementGeometry(
   if (points.length < 2) return;
 
   const cutoutOutlines =
-    isAreaMeasurementType(measurement.type) && measurement.cutouts?.length
+    isAreaMeasurement(measurement) && measurement.cutouts?.length
       ? measurement.cutouts.map((cutout) => ({
           type: cutout.type,
           ring: (cutout.type === "ellipse"
@@ -570,7 +573,10 @@ export async function downloadAnnotatedPdf(
   anchor.href = url;
   anchor.download = annotatedPdfFileName(session.pdf.name);
   document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_LIFETIME_MS);
+  try {
+    anchor.click();
+  } finally {
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_LIFETIME_MS);
+  }
 }
