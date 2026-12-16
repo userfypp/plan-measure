@@ -303,10 +303,10 @@ describe("ExportDialog with the real CSV exporters", () => {
     expect(measurements.rows).toHaveLength(501);
     // 100 groups of five lines (15 m each) plus the last line (1 m).
     expect(csvRows(files["project-totals.csv"]!).rows).toMatchObject([
-      { measurement_count: "501", length: "1501" },
+      { measurement_count: "501.00", length: "1501.00" },
     ]);
     expect(csvRows(files["by-page.csv"]!).rows).toMatchObject([
-      { group: "i", measurement_count: "501", length: "1501" },
+      { group: "i", measurement_count: "501.00", length: "1501.00" },
     ]);
   });
 });
