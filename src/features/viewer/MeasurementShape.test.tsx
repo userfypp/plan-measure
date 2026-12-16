@@ -183,7 +183,7 @@ function lineMeasurement(overrides: Partial<PathMeasurement> = {}): PathMeasurem
       { x: 200, y: 100 },
     ],
     ...overrides,
-  };
+  } as PathMeasurement;
 }
 
 function renderShape(

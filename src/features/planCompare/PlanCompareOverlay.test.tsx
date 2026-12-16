@@ -93,6 +93,7 @@ describe("PlanCompareOverlay", () => {
         getPage: async () => ({
           pageNumber: 1,
           getViewport: () => ({ width: 100, height: 50, rotation: 0 }),
+          cleanup: () => undefined,
         }),
       },
       loadingTask: { destroy: async () => undefined },
@@ -233,6 +234,7 @@ describe("PlanCompareOverlay", () => {
         getPage: async () => ({
           pageNumber: 1,
           getViewport: () => ({ width: 100, height: 50, rotation: 0 }),
+          cleanup: () => undefined,
         }),
       },
       loadingTask: { destroy: async () => undefined },
@@ -301,6 +303,7 @@ describe("PlanCompareOverlay", () => {
         getPage: async () => ({
           pageNumber: 1,
           getViewport: () => ({ width: 100, height: 50, rotation: 0 }),
+          cleanup: () => undefined,
         }),
       },
       loadingTask: { destroy: async () => undefined },
