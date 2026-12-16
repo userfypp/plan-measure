@@ -297,7 +297,10 @@ export function CalibrationDialog({
             id="calibration-name"
             label="Scale name"
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              setName(event.target.value);
+              setError(null);
+            }}
           />
         )}
         {displayError && (

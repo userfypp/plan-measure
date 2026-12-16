@@ -133,6 +133,23 @@ describe("ratio calibration", () => {
     ).toBe(1524);
   });
 
+  it("keeps a reference whose scale is not finite instead of collapsing it", () => {
+    const uniform = {
+      mode: "uniform" as const,
+      start: { x: 0, y: 0 },
+      end: { x: 1, y: 0 },
+      referenceDistanceMm: Infinity,
+    };
+    expect(fitCalibrationReferencesToPage(uniform, { width: 595, height: 842 })).toEqual(uniform);
+
+    const xy = {
+      mode: "xy" as const,
+      xReference: { start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, referenceDistanceMm: Infinity },
+      yReference: { start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, referenceDistanceMm: 1000 },
+    };
+    expect(fitCalibrationReferencesToPage(xy, { width: 595, height: 842 })).toEqual(xy);
+  });
+
   it("fits a ratio reference inside a small page without changing its scale", () => {
     const calibration = createPageCalibrationFromRatio({ mode: "uniform", denominator: 60 });
     const fitted = fitCalibrationReferencesToPage(calibration, { width: 50, height: 50 });

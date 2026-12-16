@@ -477,6 +477,16 @@ describe("CalibrationDialog", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it("clears a validation error when the scale name is edited", () => {
+    renderDialog({ includeName: true });
+    act(() => saveButton().click());
+    expect(document.querySelector('[role="alert"]')).not.toBeNull();
+
+    setInputValue(document.getElementById("calibration-name") as HTMLInputElement, "Survey");
+
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it("resets hidden distance state and validation when changing input representation", () => {
     renderDialog();
     const unit = document.querySelector<HTMLButtonElement>(
