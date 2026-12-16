@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createEmptySession } from "../app/sessionState";
-import type { CurrentSession } from "../types/domain";
+import type { CurrentSession, Measurement } from "../types/domain";
 import { buildDataJson, downloadDataJson } from "./dataJson";
 
 function fixture(): CurrentSession {
@@ -377,7 +377,7 @@ describe("public JSON data export", () => {
         name: "Line 1",
         type: "line",
         points: points.slice(0, 2),
-      },
+      } as Measurement,
     ];
     expect(() => buildDataJson(session)).toThrow(/missing calibration/);
   });
@@ -793,6 +793,27 @@ describe("JSON derived quantities", () => {
     const infinitePrice = ratedFixture();
     infinitePrice.classificationRates[0]!.price!.amount = Infinity;
     expect(() => buildDataJson(infinitePrice)).toThrow(RangeError);
+  });
+
+  it("rejects duplicate rate IDs and out-of-range rate values", () => {
+    const duplicate = ratedFixture();
+    duplicate.classificationRates.push(structuredClone(duplicate.classificationRates[0]!));
+    expect(() => buildDataJson(duplicate)).toThrow(/duplicate classification rate ID/);
+
+    for (const edit of [
+      (rates: CurrentSession["classificationRates"][number]) => (rates.derivation!.factorMm = 0),
+      (rates: CurrentSession["classificationRates"][number]) => (rates.price!.amount = -1),
+      (rates: CurrentSession["classificationRates"][number]) => (rates.wastePercent = 0),
+      (rates: CurrentSession["classificationRates"][number]) => (rates.slopeFactor = 1),
+      (rates: CurrentSession["classificationRates"][number]) => {
+        rates.derivation = null;
+        rates.price = null;
+      },
+    ]) {
+      const session = ratedFixture();
+      edit(session.classificationRates[0]!);
+      expect(() => buildDataJson(session)).toThrow(/invalid classification rates/);
+    }
   });
 
   it("exports schemaVersion 8 with wastePercent, slopeFactor, and adjusted takeoff quantities", () => {

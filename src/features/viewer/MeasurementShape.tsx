@@ -32,7 +32,7 @@ import type {
   Point,
   ViewTransform,
 } from "../../types/domain";
-import { isAreaMeasurementType, measurementPathSpecs } from "../../utils/geometry";
+import { isAreaMeasurement, measurementPathSpecs } from "../../utils/geometry";
 import {
   applyMeasurementVertexEdit,
   measurementEditTargetPoint,
@@ -301,8 +301,7 @@ export const MeasurementShape = memo(function MeasurementShape({
     const isWholeMove = wholeDragPrepared || (!dragPoints && Boolean(groupPreviewPoints));
     if (
       isWholeMove &&
-      measurement.type !== "count" &&
-      isAreaMeasurementType(measurement.type) &&
+      isAreaMeasurement(measurement) &&
       measurement.cutouts?.length &&
       points[0] &&
       measurement.points[0]
@@ -1080,12 +1079,7 @@ export const MeasurementShape = memo(function MeasurementShape({
       commit: (points) => {
         const source = wholeDragRef.current?.sourceMeasurements;
         if (!source || source.length === 1 || !result) {
-          if (
-            measurement.type !== "count" &&
-            isAreaMeasurementType(measurement.type) &&
-            measurement.cutouts?.length &&
-            result
-          ) {
+          if (isAreaMeasurement(measurement) && measurement.cutouts?.length && result) {
             return updateSessionMeasurement({
               pageNumber,
               id: measurement.id,
@@ -1103,7 +1097,7 @@ export const MeasurementShape = memo(function MeasurementShape({
             pageNumber,
             id: item.id,
             points: translateMeasurementPoints(item.points, result.delta),
-            ...(item.type !== "count" && isAreaMeasurementType(item.type) && item.cutouts?.length
+            ...(isAreaMeasurement(item) && item.cutouts?.length
               ? {
                   cutouts: item.cutouts.map((cutout) => ({
                     type: cutout.type,
@@ -1378,9 +1372,7 @@ export const MeasurementShape = memo(function MeasurementShape({
           : {})}
         hitStrokeWidth={HIT_TOLERANCE_PX[hitTolerance] / zoom}
         hitFunc={drawMeasurementHit}
-        {...(visibleMeasurement.type !== "count" &&
-        isAreaMeasurementType(visibleMeasurement.type) &&
-        visibleMeasurement.cutouts?.length
+        {...(isAreaMeasurement(visibleMeasurement) && visibleMeasurement.cutouts?.length
           ? {
               ...(visibleMeasurement.type === "ellipse"
                 ? { measurementType: "ellipse" as const }

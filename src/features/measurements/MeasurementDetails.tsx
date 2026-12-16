@@ -27,7 +27,7 @@ import type {
 import { getMeasurementCalibration, isCloudMeasured } from "../../utils/calibration";
 import { countItemLabel, countItemName } from "../../utils/countItems";
 import { formatAreaValue } from "../../utils/format";
-import { cutoutResultsMm, isAreaMeasurementType, measurementPathSpecs } from "../../utils/geometry";
+import { cutoutResultsMm, isAreaMeasurement, measurementPathSpecs } from "../../utils/geometry";
 import { ClassificationAssignment } from "../classification/ClassificationAssignment";
 import { scaleDisplayMetadata } from "../viewer/scaleDisplay";
 import { setFocusedCountItem, setSelectedCountItem, useSelectedCountItem } from "./countItemFocus";
@@ -199,6 +199,20 @@ export function MeasurementDetails({
   const renameFocusIndexRef = useRef<number | null>(null);
   const [hoveredItem, setHoveredItem] = useState<number | null>(null);
   const [focusedItem, setFocusedItem] = useState<number | null>(null);
+  // Switching to another measurement drops the item page, rename draft and focus of the old one,
+  // so a pending editor cannot commit its draft onto the new measurement.
+  const [itemsMeasurementId, setItemsMeasurementId] = useState(measurement.id);
+  if (itemsMeasurementId !== measurement.id) {
+    setItemsMeasurementId(measurement.id);
+    setItemPage(0);
+    setRenamingItem(null);
+    setHoveredItem(null);
+    setFocusedItem(null);
+  }
+  // Runs before the rename-focus effect below, so a pending focus of the old measurement is dropped.
+  useLayoutEffect(() => {
+    renameFocusIndexRef.current = null;
+  }, [measurement.id]);
   // The row being renamed wins, then the hovered one, then the one holding keyboard focus.
   const activeItem = renamingItem ?? hoveredItem ?? focusedItem;
   const activeItemOnPage = measurement.type === "count" ? activeItem : null;
@@ -308,8 +322,7 @@ export function MeasurementDetails({
           )}
         </dl>
 
-        {measurement.type !== "count" &&
-          isAreaMeasurementType(measurement.type) &&
+        {isAreaMeasurement(measurement) &&
           (onStartPolygonCutout || measurement.cutouts?.length) && (
             <section className={styles.section} aria-label="Area cutouts">
               <div className={styles.itemsHeader}>

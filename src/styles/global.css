@@ -13,7 +13,7 @@
   font-family: var(--font-family-sans);
   color: var(--color-text-primary);
   background: var(--color-surface-shell);
-  font-synthesis: none;
+  font-synthesis: style;
   text-rendering: optimizeLegibility;
 }
 

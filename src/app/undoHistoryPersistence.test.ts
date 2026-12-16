@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CurrentSession } from "../types/domain";
+import type { CurrentSession, Measurement } from "../types/domain";
 import type { UndoHistory } from "../services/undoHistoryStorage";
 import { createEmptySession } from "./sessionState";
 import {
@@ -26,18 +26,22 @@ function withMeasurements(count: number): CurrentSession {
       ...base.pages,
       1: {
         ...base.pages[1]!,
-        measurements: Array.from({ length: count }, (_, index) => ({
-          id: `m-${count}-${index}`,
-          name: "",
-          type: "line" as const,
-          points: [
-            { x: 0, y: 0 },
-            { x: 1, y: 1 },
-          ],
-          calibrationId: null,
-          classificationValueIds: [],
-          visible: true,
-        })),
+        measurements: Array.from(
+          { length: count },
+          (_, index) =>
+            ({
+              id: `m-${count}-${index}`,
+              name: "",
+              type: "line" as const,
+              points: [
+                { x: 0, y: 0 },
+                { x: 1, y: 1 },
+              ],
+              calibrationId: null,
+              classificationValueIds: [],
+              visible: true,
+            }) as unknown as Measurement,
+        ),
       },
     },
   };

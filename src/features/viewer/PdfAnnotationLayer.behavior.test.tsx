@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   ClassificationDimension,
+  CloudMeasurement,
   CountMeasurement,
   PathMeasurement,
   PathMeasurementType,
@@ -689,7 +690,7 @@ describe("PdfAnnotationLayer behavior", () => {
       ];
       function cloudPage(color?: string): PageState {
         const page = pageWith("cloud", TRIANGLE);
-        if (color) (page.measurements[0] as PathMeasurement).color = color;
+        if (color) (page.measurements[0] as CloudMeasurement).color = color;
         return page;
       }
 
@@ -1234,7 +1235,7 @@ describe("PdfAnnotationLayer behavior", () => {
               points,
               labelOffset: options.labelOffset,
             }
-          : {
+          : ({
               id: "m-1",
               name: options.name ?? "Supply",
               type,
@@ -1246,7 +1247,7 @@ describe("PdfAnnotationLayer behavior", () => {
               visible: true,
               points,
               labelOffset: options.labelOffset,
-            };
+            } as unknown as PathMeasurement);
       return { ...base, measurements: [measurement] };
     }
 

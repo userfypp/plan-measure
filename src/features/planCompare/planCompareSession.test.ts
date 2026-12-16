@@ -38,9 +38,11 @@ function setup(pageCount = 3) {
     return { diff, terminate };
   });
   const destroy = vi.fn(async () => undefined);
+  const cleanup = vi.fn();
   const getPage = vi.fn(async (pageNumber: number) => ({
     pageNumber,
     getViewport: () => ({ width: 100, height: 50, rotation: 0 }),
+    cleanup,
   }));
   const loadPdf = vi.fn(
     async () =>
@@ -61,6 +63,7 @@ function setup(pageCount = 3) {
     getPage,
     loadPdf,
     renderGray,
+    cleanup,
     callbacks: () => callbacks,
     image,
   };
@@ -92,10 +95,11 @@ describe("plan compare session", () => {
     [100, 51, true],
     [50, 100, true],
   ])("checks both effective axes at %i × %i", async (width, height, warn) => {
-    const { session, getPage, callbacks, image } = setup();
+    const { session, getPage, callbacks, image, cleanup } = setup();
     getPage.mockResolvedValueOnce({
       pageNumber: 1,
       getViewport: () => ({ width, height, rotation: 90 }),
+      cleanup,
     });
     session.setPalette(palette);
     session.setCurrentPage(currentPage(1));
@@ -129,6 +133,31 @@ describe("plan compare session", () => {
     expect(session.getState().fitWidth).toBe(true);
     session.setCurrentPage(currentPage(2));
     expect(session.getState()).toMatchObject({ fitWidth: false, mismatch: null });
+  });
+
+  it("cleans up the other PDF page after rendering it", async () => {
+    const { cleanup } = await ready();
+    expect(cleanup).toHaveBeenCalledOnce();
+  });
+
+  it("ignores a zero-width page when fitting the width", async () => {
+    const { session, getPage, renderGray, callbacks, image, cleanup } = setup();
+    getPage.mockResolvedValueOnce({
+      pageNumber: 1,
+      getViewport: () => ({ width: 0, height: 50, rotation: 0 }),
+      cleanup,
+    });
+    session.setPalette(palette);
+    session.setCurrentPage(currentPage(1));
+    await session.open(pdfFile());
+    await flush();
+    callbacks().onResult(image());
+    session.toggleFitWidth();
+    await flush();
+    for (const [, , scale] of renderGray.mock.calls as unknown as [unknown, unknown, number][]) {
+      expect(Number.isFinite(scale)).toBe(true);
+      expect(scale).toBeGreaterThan(0);
+    }
   });
 
   it("loads the other PDF, compares the same page and shows the result", async () => {
