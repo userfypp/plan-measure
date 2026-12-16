@@ -27,11 +27,21 @@ function cellXml(value: ExportCell): string {
   }
   // ODF has no OOXML _xHHHH_ escapes. Store the logical value explicitly and preserve
   // whitespace in the paragraph too, so consumers do not collapse notes or identifiers.
-  const paragraph = xmlText(value)
-    .replaceAll(" ", "<text:s/>")
+  const paragraph = odfText(xmlText(value))
     .replaceAll("\t", "<text:tab/>")
     .replaceAll("\n", "<text:line-break/>");
   return `<table:table-cell office:value-type="string" office:string-value="${xmlAttribute(value)}"><text:p>${paragraph}</text:p></table:table-cell>`;
+}
+
+/**
+ * ODF keeps a single space between words as it is; only leading, trailing and repeated spaces
+ * need `text:s` (ODF 1.3 §6.1.2), so most text stays plain instead of one element per space.
+ */
+function odfText(value: string): string {
+  return value.replace(/ +/g, (spaces, offset: number, whole: string) => {
+    if (spaces.length === 1 && offset > 0 && offset + 1 < whole.length) return " ";
+    return spaces.length === 1 ? "<text:s/>" : `<text:s text:c="${spaces.length}"/>`;
+  });
 }
 
 /** Minimal ODF 1.3 data workbook: typed cells, no formulas, exact string values. */
@@ -44,7 +54,11 @@ export function writeOds(
       const rows = [table.headers, ...table.rows]
         .map((row) => `<table:table-row>${row.map(cellXml).join("")}</table:table-row>`)
         .join("");
-      return `<table:table table:name="${xmlAttribute(name)}"><table:table-column table:number-columns-repeated="${table.headers.length}"/>${rows}</table:table>`;
+      // ODF's number-columns-repeated is a positiveInteger, so an empty table has no column.
+      const columns = table.headers.length
+        ? `<table:table-column table:number-columns-repeated="${table.headers.length}"/>`
+        : "";
+      return `<table:table table:name="${xmlAttribute(name)}">${columns}${rows}</table:table>`;
     })
     .join("");
   const content = `<?xml version="1.0" encoding="UTF-8"?>
