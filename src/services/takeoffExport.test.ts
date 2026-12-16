@@ -711,7 +711,7 @@ describe("Derived quantities in Takeoff exports", () => {
         ",count_status,derived_area,derived_area_status,derived_volume,derived_volume_status,volume_unit,cost,cost_status,currency",
       ),
     ).toBe(true);
-    expect(row!.endsWith(",36.45,value,3,value,m³,,absent,")).toBe(true);
+    expect(row!.endsWith(",36.45,value,3.00,value,m³,,absent,")).toBe(true);
   });
 
   it.each(["xlsx", "ods"] as const)(
@@ -804,7 +804,7 @@ describe("Derived quantities in Takeoff exports", () => {
     it("writes the cost columns as CSV text", () => {
       const tables = buildTakeoffTables(pricedFixture(), derivedSelection);
       const [, row] = serializeExportTableCsv(tables.project).replace("﻿", "").split(/\r?\n/);
-      expect(row!.endsWith(",36.45,value,3,value,m³,384,value,EUR")).toBe(true);
+      expect(row!.endsWith(",36.45,value,3.00,value,m³,384.00,value,EUR")).toBe(true);
     });
 
     it.each(["xlsx", "ods"] as const)("writes a numeric cost cell in %s", async (format) => {

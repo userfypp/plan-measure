@@ -8,12 +8,14 @@ import { createMeasurementViewModel } from "../features/measurements/measurement
 import { keyboardHitMeasurement } from "../features/viewer/keyboardGeometry";
 import { hasValidMeasurementPoints } from "../utils/geometry";
 import {
+  buildClassificationAssignmentsTable,
   buildCountItemsCsv,
   buildCountItemsTable,
   buildCsv,
   buildCsvInBatches,
   buildMeasurementTable,
   createCsvExportSettingsPreset,
+  NoMeasurementsError,
 } from "./csv";
 import { buildDataJson } from "./dataJson";
 import { deserializeSession, serializeSession } from "./persistenceCodec";
@@ -409,6 +411,28 @@ describe("native item counts", () => {
       ["Count.pdf", 1, "", "socket", "Socket", "false", 3, "Entry"],
     ]);
     expect(buildCountItemsCsv(session)).toContain("North wall");
+
+    const countsOnly = countedSession();
+    countsOnly.pages[1]!.measurements = [];
+    countsOnly.pages[2]!.measurements = [];
+    countsOnly.pages[1]!.measurements.push({
+      id: "line",
+      name: "Line",
+      type: "line",
+      points: [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+      ],
+      calibrationId: null,
+      classificationValueIds: [],
+      visible: true,
+    });
+    expect(() => buildCountItemsTable(countsOnly)).toThrow(NoMeasurementsError);
+
+    const corrupt = countedSession();
+    corrupt.pages[1]!.measurements[0]!.points = [];
+    expect(() => buildCountItemsTable(corrupt)).toThrow(/Repair the invalid/);
+    expect(() => buildClassificationAssignmentsTable(corrupt)).toThrow(/Repair the invalid/);
 
     for (const format of ["xlsx", "ods"] as const) {
       const workbook = read(await buildSpreadsheet(format, session), { type: "array" });

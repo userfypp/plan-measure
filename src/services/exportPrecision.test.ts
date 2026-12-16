@@ -60,8 +60,8 @@ function sessionWithNoisyLine() {
 describe("numbers in CSV, XLSX and ODS exports", () => {
   it("writes CSV numbers with 15 significant digits and leaves text alone", () => {
     expect(serializeExportTableCsv(table)).toBe(
-      "﻿label,value\r\nnoise,0.3\r\nthird,0.666666666666667\r\nlarge,12345678901234600000\r\n" +
-        "exponent,1e+21\r\nnegative,0\r\ntext,0.30000000000000004\r\n",
+      "﻿label,value\r\nnoise,0.30\r\nthird,0.666666666666667\r\nlarge,12345678901234600000.00\r\n" +
+        "exponent,1e+21\r\nnegative,0.00\r\ntext,0.30000000000000004\r\n",
     );
   });
 
@@ -69,7 +69,7 @@ describe("numbers in CSV, XLSX and ODS exports", () => {
     setAppPreference("thousandsSeparator", "point");
     setAppPreference("decimalSeparator", "comma");
     expect(serializeExportTableCsv(table)).toContain(
-      "\r\nnoise,0.3\r\nthird,0.666666666666667\r\n",
+      "\r\nnoise,0.30\r\nthird,0.666666666666667\r\n",
     );
   });
 
