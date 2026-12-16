@@ -333,15 +333,14 @@ function hasNoCutouts(measurements: unknown[]): boolean {
 interface PageValidationOptions {
   allowCounts?: boolean;
   allowUncalibratedClouds?: boolean;
-  quickShapeCounters?: boolean;
-  /** Revision cloud colors, which only exist from V13 onwards, must belong to the palette. */
-  cloudColors?: boolean;
+  /** V13 counters and revision cloud colors. */
+  v13?: boolean;
   /** Cutouts are validated separately by the versions that support them. */
   allowCutouts?: boolean;
   /** Catalog values mapped to dimensions; enables the classification checks of V5 onwards. */
-  classificationValues?: Map<string, string>;
+  values?: Map<string, string>;
   /** Also require the visibility, note and label offset of V6 onwards. */
-  classificationVisibility?: boolean;
+  visibility?: boolean;
 }
 
 function assertValidSessionPages(
@@ -349,11 +348,10 @@ function assertValidSessionPages(
   {
     allowCounts = false,
     allowUncalibratedClouds = false,
-    quickShapeCounters = false,
+    v13 = false,
     allowCutouts = false,
-    cloudColors = false,
-    classificationValues,
-    classificationVisibility = false,
+    values,
+    visibility = false,
   }: PageValidationOptions = {},
 ): void {
   const needsCalibration = (measurement: unknown) =>
@@ -388,7 +386,7 @@ function assertValidSessionPages(
       throw new Error(`The saved state for page ${pageNumber} is invalid.`);
     const counters = page.nextMeasurementNumber as Record<string, unknown>;
     if (
-      quickShapeCounters &&
+      v13 &&
       !QUICK_SHAPE_TYPES.every(
         (type) => Number.isInteger(counters[type]) && (counters[type] as number) >= 1,
       )
@@ -424,30 +422,28 @@ function assertValidSessionPages(
       measurementIds.add(id);
       const record = measurement as unknown as Record<string, unknown>;
       const color = record.color;
-      if (cloudColors && color !== undefined && (record.type !== "cloud" || !isCloudColor(color)))
+      if (v13 && color !== undefined && (record.type !== "cloud" || !isCloudColor(color)))
         throw new Error(`The saved state for page ${pageNumber} is invalid.`);
-      if (classificationValues) {
+      if (values) {
         if (
           !hasValidClassificationValueIds(record) ||
-          (classificationVisibility &&
+          (visibility &&
             (typeof record.visible !== "boolean" ||
               (record.note !== undefined && typeof record.note !== "string") ||
               !hasValidLabelOffset(record)))
         ) {
           throw new Error(
-            classificationVisibility
+            visibility
               ? "The saved session has an invalid measurement classification or visibility."
               : "The saved session has an invalid measurement classification.",
           );
         }
         const classificationValueIds = record.classificationValueIds as string[];
-        if (classificationValueIds.some((valueId) => !classificationValues.has(valueId)))
+        if (classificationValueIds.some((valueId) => !values.has(valueId)))
           throw new Error(
             "The saved session has a measurement with a missing classification value.",
           );
-        const assignedDimensions = classificationValueIds.map((valueId) =>
-          classificationValues.get(valueId)!,
-        );
+        const assignedDimensions = classificationValueIds.map((valueId) => values.get(valueId)!);
         if (new Set(assignedDimensions).size !== assignedDimensions.length)
           throw new Error(
             "The saved session assigns multiple values from one classification dimension.",
@@ -536,7 +532,7 @@ export function assertValidSessionV5(
     allowClassificationNameConflicts,
   );
   assertValidSessionPages(value, {
-    classificationValues: valueDimensions,
+    values: valueDimensions,
   });
 }
 export function assertValidSessionV6(
@@ -550,8 +546,8 @@ export function assertValidSessionV6(
     allowClassificationNameConflicts,
   );
   assertValidSessionPages(value, {
-    classificationValues: valueDimensions,
-    classificationVisibility: true,
+    values: valueDimensions,
+    visibility: true,
   });
 }
 export function assertValidSessionV7(
@@ -570,8 +566,8 @@ export function assertValidSessionV7(
   assertValidSessionPages(value, {
     allowCounts,
     allowUncalibratedClouds,
-    classificationValues: valueDimensions,
-    classificationVisibility: true,
+    values: valueDimensions,
+    visibility: true,
   });
 }
 function assertValidCsvExportSettings(value: Record<string, unknown>): void {
@@ -762,8 +758,7 @@ export function assertValidSessionV13(
   assertValidSessionPages(value, {
     allowCounts: true,
     allowUncalibratedClouds,
-    quickShapeCounters: true,
-    cloudColors: true,
+    v13: true,
   });
 }
 
@@ -923,12 +918,12 @@ export function assertValidSessionV20(
   if (value.schemaVersion !== 20 || !isObject(value.settings)) {
     throw new Error("The saved session is invalid.");
   }
-  // Checked first for its own message; the header below allows the architectural units.
-  assertValidDisplaySettings(value.settings);
+  const settings = value.settings;
   if (!hasValidSessionHeader(value, true)) {
     throw new Error("The saved session is invalid.");
   }
-  const settings = value.settings;
+  // The header only checks the metric units of the oldest schemas; V10 onwards allow more.
+  assertValidDisplaySettings(settings);
   assertValidDecimalPlaces(settings);
   assertValidCsvExportSettings(value);
   if (typeof settings.measureClouds !== "boolean") {
@@ -947,11 +942,10 @@ export function assertValidSessionV20(
   assertValidSessionPages(value, {
     allowCounts: true,
     allowUncalibratedClouds: true,
-    quickShapeCounters: true,
+    v13: true,
     allowCutouts: true,
-    cloudColors: true,
-    classificationValues: valueDimensions,
-    classificationVisibility: true,
+    values: valueDimensions,
+    visibility: true,
   });
   assertValidPageLabelOverrides(value);
   assertValidRatesAndCurrency(value, (valueId) => valueDimensions.has(valueId as string), true);
