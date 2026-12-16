@@ -310,6 +310,32 @@ describe("MeasurementDetails", () => {
     expect(editor()).toBeNull();
   });
 
+  it("drops an open item rename when the measurement changes", () => {
+    const onRenameCountItem = vi.fn();
+    const first: Measurement = {
+      ...firstMeasurement,
+      id: "count-a",
+      name: "A",
+      type: "count",
+      calibrationId: null,
+      itemNames: [],
+    };
+    const second: Measurement = { ...first, id: "count-b", name: "B" };
+    const props = createProps({
+      measurement: first,
+      onRenameCountItem,
+      onRemoveCountItem: vi.fn(),
+    });
+    act(() => root!.render(<MeasurementDetails {...props} />));
+    act(() => buttonByLabel("Rename item 1").click());
+    expect(container!.querySelector('input[aria-label="Name of item 1"]')).not.toBeNull();
+
+    act(() => root!.render(<MeasurementDetails {...props} measurement={second} />));
+
+    expect(container!.querySelector('input[aria-label="Name of item 1"]')).toBeNull();
+    expect(onRenameCountItem).not.toHaveBeenCalled();
+  });
+
   it("picks a count item when its row is clicked and marks the item picked on the plan", () => {
     const count: Measurement = {
       ...firstMeasurement,
