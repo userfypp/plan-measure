@@ -274,64 +274,38 @@ describe("WorkspaceShell responsive layout", () => {
     expect(container.querySelector('main > [data-layout-slot="viewer-overlay"]')).toBeNull();
   });
 
-  it("blocks wheel, pointer, click, and viewer keyboard events at the overlay shield", () => {
-    const onViewerWheel = vi.fn();
-    const onViewerPointerDown = vi.fn();
-    const onViewerClick = vi.fn();
-    const onWindowWheel = vi.fn();
-    const onWindowPointerDown = vi.fn();
-    const onWindowPointerMove = vi.fn();
-    const onWindowPointerUp = vi.fn();
-    const onWindowKeyDown = vi.fn();
-    window.addEventListener("wheel", onWindowWheel);
-    window.addEventListener("pointerdown", onWindowPointerDown);
-    window.addEventListener("pointermove", onWindowPointerMove);
-    window.addEventListener("pointerup", onWindowPointerUp);
-    window.addEventListener("keydown", onWindowKeyDown);
-
-    renderShell({
-      viewerOverlay: <div data-testid="calibration-dialog">Calibration</div>,
-      viewer: (
-        <button
-          type="button"
-          data-testid="pdf"
-          onWheel={onViewerWheel}
-          onPointerDown={onViewerPointerDown}
-          onClick={onViewerClick}
-        >
-          PDF
-        </button>
-      ),
-    });
-
-    const shield = container.querySelector<HTMLElement>(
-      '[data-layout-slot="viewer-interaction-shield"]',
-    )!;
+  it("stops pointer, wheel and keyboard events at the shield, without swallowing outside events", () => {
+    renderShell({ viewerOverlay: <div data-testid="calibration-dialog">Calibration</div> });
     const overlay = container.querySelector<HTMLElement>('[data-testid="calibration-dialog"]')!;
-
-    const wheel = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 100 });
-    act(() => shield.dispatchEvent(wheel));
-    expect(onViewerWheel).not.toHaveBeenCalled();
-    expect(onWindowWheel).not.toHaveBeenCalled();
-
-    act(() => shield.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
-    act(() => shield.dispatchEvent(new PointerEvent("pointermove", { bubbles: true })));
-    act(() => shield.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })));
-    act(() => shield.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-    expect(onViewerPointerDown).not.toHaveBeenCalled();
-    expect(onViewerClick).not.toHaveBeenCalled();
-    expect(onWindowPointerDown).not.toHaveBeenCalled();
-    expect(onWindowPointerMove).not.toHaveBeenCalled();
-    expect(onWindowPointerUp).not.toHaveBeenCalled();
-
-    act(() => overlay.dispatchEvent(new KeyboardEvent("keydown", { key: "+", bubbles: true })));
-    expect(onWindowKeyDown).not.toHaveBeenCalled();
-
-    window.removeEventListener("wheel", onWindowWheel);
-    window.removeEventListener("pointerdown", onWindowPointerDown);
-    window.removeEventListener("pointermove", onWindowPointerMove);
-    window.removeEventListener("pointerup", onWindowPointerUp);
-    window.removeEventListener("keydown", onWindowKeyDown);
+    const shield = overlay.closest('[data-layout-slot="viewer-interaction-shield"]')!;
+    const outside = container.querySelector<HTMLElement>('[data-testid="pdf"]')!;
+    const controller = new AbortController();
+    try {
+      for (const type of [
+        "wheel",
+        "pointerdown",
+        "pointermove",
+        "pointerup",
+        "pointercancel",
+        "click",
+        "dblclick",
+        "contextmenu",
+        "keydown",
+        "keyup",
+      ]) {
+        const listener = vi.fn();
+        window.addEventListener(type, listener, { signal: controller.signal });
+        const dispatch = (target: Element) =>
+          act(() => target.dispatchEvent(new Event(type, { bubbles: true, cancelable: true })));
+        dispatch(overlay);
+        dispatch(shield);
+        expect(listener, type).not.toHaveBeenCalled();
+        dispatch(outside);
+        expect(listener, type).toHaveBeenCalledOnce();
+      }
+    } finally {
+      controller.abort();
+    }
   });
 
   it("turns the same mounted panel into a hidden Narrow drawer without losing local module state", () => {
@@ -403,20 +377,6 @@ describe("WorkspaceShell responsive layout", () => {
     const outside = container.querySelector<HTMLElement>('[data-testid="pdf"]')!;
     act(() => outside.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
     expect(panelHost().hidden).toBe(true);
-  });
-
-  it("does not change the Viewer physical geometry when the Narrow drawer opens", () => {
-    shellWidth = 768;
-    viewerWidth = 768;
-    renderShell();
-    const viewer = container.querySelector<HTMLElement>('[data-layout-slot="viewer"]')!;
-    const before = viewer.getBoundingClientRect();
-
-    act(() => launcher().click());
-    const after = viewer.getBoundingClientRect();
-    expect(after.width).toBe(before.width);
-    expect(after.height).toBe(before.height);
-    expect(container.querySelector("main")?.dataset.workspaceDrawerOpen).toBe("true");
   });
 
   it("repairs focus when a docked Workspace control becomes hidden on entry to Narrow", () => {
@@ -516,6 +476,14 @@ describe("WorkspaceShell responsive layout", () => {
         ]),
       );
     });
+    const candidate = workspaceProbe!.calibrationCandidate;
+    expect(candidate).not.toBeNull();
+    shellWidth = 1200;
+    viewerWidth = 912;
+    act(() => workspaceObserver().emit(shellWidth, viewerHeight));
+    expect(container.querySelector("main")!.dataset.responsiveMode).toBe("wide");
+    expect(workspaceProbe!.calibrationFlow).toEqual(flow);
+    expect(workspaceProbe!.calibrationCandidate).toEqual(candidate);
     act(() => workspaceProbe!.cancelCalibration());
 
     const edit = beginCalibrationReferenceEdit(
@@ -655,6 +623,26 @@ describe("WorkspaceShell responsive layout", () => {
     viewerHeight = 600;
     act(() => viewerObserver().emit(900, 600));
     expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it("drops the pending authoring action when the page changes in the same commit", () => {
+    shellWidth = viewerWidth = 768;
+    const onStart = vi.fn();
+    const panel = <AuthoringPanel onStart={onStart} />;
+    renderShell({ panel, authoringIntentScopeKey: "page-1" });
+    act(() => launcher().click());
+    const entry = container.querySelector<HTMLButtonElement>('[data-testid="authoring-entry"]')!;
+    expect(entry.disabled).toBe(false);
+    expect(container.querySelector('[data-testid="recoverable"]')?.textContent).toBe("true");
+    act(() => {
+      entry.click();
+      renderShell({ panel, authoringIntentScopeKey: "page-2" });
+    });
+    expect(panelHost().hidden).toBe(true);
+    expect(onStart).not.toHaveBeenCalled();
+    act(() => launcher().click());
+    act(() => entry.click());
+    expect(onStart).toHaveBeenCalledOnce();
   });
 
   it("coalesces repeated activation into one pending authoring start", () => {

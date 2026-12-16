@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkWorkspaceGeometry } from "./workspace-geometry.mjs";
 import { chromium } from "playwright";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -205,6 +206,7 @@ try {
       await page.getByRole("button", { name: "Rename selected measurement " + name }).waitFor();
     }
   });
+  await check("Workspace drawer and dock geometry", () => checkWorkspaceGeometry(page));
 } catch (error) {
   problems.push(String(error));
 } finally {

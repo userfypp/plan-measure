@@ -415,8 +415,12 @@ describe("AppBar", () => {
       const link = document.activeElement as HTMLAnchorElement;
       const onClick = vi.fn((event: MouseEvent) => event.preventDefault());
       link.addEventListener("click", onClick);
-      if (activation === "click") act(() => link.click());
-      else press(activation);
+      try {
+        if (activation === "click") act(() => link.click());
+        else press(activation);
+      } finally {
+        link.removeEventListener("click", onClick);
+      }
 
       expect(onClick).toHaveBeenCalledOnce();
       expect(document.querySelector('[role="menu"]')).toBeNull();
