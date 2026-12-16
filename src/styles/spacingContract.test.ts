@@ -1,31 +1,36 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { allStylesheets } from "../test/cssTestUtils";
 
-const root = new URL("..", import.meta.url).pathname;
-const spacingProperty =
-  /(?:^|[;{\s])(gap|row-gap|column-gap|padding[a-z-]*|margin[a-z-]*|inset[a-z-]*|top|right|bottom|left)\s*:\s*([^;}]+)/g;
+const sheets = allStylesheets().filter(({ file }) => !file.endsWith("/tokens.css"));
+const spacing = [
+  "gap",
+  "row-gap",
+  "column-gap",
+  "padding",
+  "margin",
+  "inset",
+  "top",
+  "right",
+  "bottom",
+  "left",
+];
 const allowedLiterals = new Set(["0px", "1px", "-1px"]);
 
-function stylesheets(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name);
-    if (statSync(path).isDirectory()) return stylesheets(path);
-    return name.endsWith(".css") && name !== "tokens.css" ? [path] : [];
-  });
+// Look inside calc(), min() and var() fallbacks, only after PostCSS has isolated a value.
+function pixels(value: string) {
+  return value
+    .split(/[(),\s*/]/)
+    .filter((token) => token.endsWith("px") && Number.isFinite(Number(token.slice(0, -2))));
 }
 
 describe("spacing contract", () => {
   it("spaces everything with tokens: no pixel literals beyond 0 and 1px border compensation", () => {
     const offenders: string[] = [];
-    for (const path of stylesheets(root)) {
-      const css = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-      for (const [, property, value] of css.matchAll(spacingProperty)) {
-        for (const literal of value!.match(/-?\d*\.?\d+px/g) ?? []) {
-          if (!allowedLiterals.has(literal)) {
-            offenders.push(`${relative(root, path)}: ${property}: ${value!.trim()}`);
-          }
-        }
+    for (const { file, declarations } of sheets) {
+      for (const { prop, value } of declarations) {
+        if (!spacing.some((name) => prop === name || prop.startsWith(name + "-"))) continue;
+        if (pixels(value).some((pixel) => !allowedLiterals.has(pixel)))
+          offenders.push(file + ": " + prop + ": " + value);
       }
     }
     expect(offenders).toEqual([]);
@@ -33,10 +38,10 @@ describe("spacing contract", () => {
 
   it("never uses half-pixel lengths", () => {
     const offenders: string[] = [];
-    for (const path of stylesheets(root)) {
-      const css = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-      for (const literal of css.match(/\d*\.\d*[15]\d*px/g) ?? []) {
-        offenders.push(`${relative(root, path)}: ${literal}`);
+    for (const { file, declarations, atRules } of sheets) {
+      for (const value of [...declarations.map((d) => d.value), ...atRules]) {
+        for (const pixel of pixels(value))
+          if (!Number.isInteger(Number(pixel.slice(0, -2)))) offenders.push(file + ": " + pixel);
       }
     }
     expect(offenders).toEqual([]);

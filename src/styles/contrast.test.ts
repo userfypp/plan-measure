@@ -1,30 +1,8 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-
-const css = (readFileSync(new URL("./tokens.css", import.meta.url), "utf8") as string).replace(
-  /\/\*[\s\S]*?\*\//g,
-  "",
-);
+import { stylesheet } from "../test/cssTestUtils";
 
 type Tokens = Record<string, string>;
-
-function declarations(body: string): Tokens {
-  const result: Tokens = {};
-  for (const match of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
-    result[match[1]!] = match[2]!.trim();
-  }
-  return result;
-}
-
-/** Declarations of every rule whose selector list contains exactly `selector`. */
-function rule(selector: string): Tokens {
-  const result: Tokens = {};
-  for (const match of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const selectors = match[1]!.split(",").map((part) => part.trim());
-    if (selectors.includes(selector)) Object.assign(result, declarations(match[2]!));
-  }
-  return result;
-}
+const { rule } = stylesheet("tokens.css");
 
 const LIGHT_BASE = rule(':root[data-theme="light"]');
 const DARK_BASE = rule(':root[data-theme="dark"]');

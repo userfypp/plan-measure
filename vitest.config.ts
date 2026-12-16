@@ -8,6 +8,8 @@ export default defineConfig((env) =>
       // file in jsdom adds about 18 s to the suite and breaks tests that expect Node globals.
       environment: "node",
       setupFiles: ["./src/test/setup.ts"],
+      // Keep ordinary CSS Module proxies, but let Vite serve raw styles to the contract parser.
+      css: { include: [/\.css\?raw/] },
       // Undo vi.spyOn, vi.stubGlobal and vi.stubEnv before each test, so no stub leaks into the
       // next test whether or not the file cleans up after itself.
       restoreMocks: true,

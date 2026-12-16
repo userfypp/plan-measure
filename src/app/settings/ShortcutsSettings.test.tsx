@@ -1,7 +1,6 @@
 /* @vitest-environment jsdom */
 
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { stylesheet } from "../../test/cssTestUtils";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -215,23 +214,30 @@ describe("ShortcutsSettings layout", () => {
   });
 
   it("styles the panel with tokens only, one scrolling list and content-sized keys", () => {
-    const css = readFileSync(resolve(import.meta.dirname, "ShortcutsSettings.module.css"), "utf8");
+    const css = stylesheet("ShortcutsSettings.module.css");
     // Container queries cannot read tokens, so their breakpoint is the one literal allowed.
-    expect(css.replace(/@container \([^)]*\)/g, "")).not.toMatch(/\d+px/);
-    expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
-    expect(css).not.toContain("transition: all");
-    expect(css).not.toContain("slot-width");
-    expect(css).not.toContain("sticky");
-    expect(css).toMatch(/\.list\s*\{[^}]*composes:[^;]*overlayScroll[^;]*;[^}]*min-height:\s*0;/s);
-    expect(css).toMatch(/\.list\s*\{[^}]*overflow-y:\s*auto;/s);
-    expect(css).toMatch(
-      /\.row \.slot\s*\{[^}]*min-width:\s*max\([^}]*--geometry-shortcut-key-min-width\)\);/s,
+    for (const { value, prop } of css.declarations) {
+      expect(value).not.toContain("px");
+      expect(value).not.toContain("#");
+      expect(value).not.toContain("rgb(");
+      expect(value).not.toContain("rgba(");
+      expect(prop).not.toContain("slot-width");
+      expect(value).not.toContain("slot-width");
+    }
+    expect(css.values("position")).not.toContain("sticky");
+    expect(css.values("transition").some((value) => value.startsWith("all"))).toBe(false);
+    expect(css.rule(".list")).toMatchObject({
+      composes: expect.stringContaining("overlayScroll"),
+      "min-height": "0",
+      "overflow-y": "auto",
+      "grid-template-columns": "minmax(0, 1fr) auto auto auto",
+    });
+    expect(css.rule(".row .slot")["min-width"]).toBe(
+      "max(var(--target-current), var(--geometry-shortcut-key-min-width))",
     );
-    expect(css).not.toContain("resetHidden");
-    expect(css).toMatch(/\.list\s*\{[^}]*grid-template-columns:[^;]*;/s);
-    expect(css).toMatch(/\.editRow\s*\{[^}]*grid-template-columns:\s*subgrid;/s);
-    // Fixed keys keep no gap for the reset column.
-    expect(css).not.toMatch(/\.fixedKeys\s*\{[^}]*margin-right/s);
+    expect(css.selectors).not.toContain(".resetHidden");
+    expect(css.rule(".editRow")["grid-template-columns"]).toBe("subgrid");
+    expect(css.rule(".fixedKeys")).not.toHaveProperty("margin-right");
   });
 });
 

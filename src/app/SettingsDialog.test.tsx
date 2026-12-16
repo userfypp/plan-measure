@@ -1,7 +1,6 @@
 /* @vitest-environment jsdom */
 
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { stylesheet } from "../test/cssTestUtils";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -350,9 +349,9 @@ describe("SettingsDialog", () => {
     openTab("Interface");
     expect(panel().className).not.toContain("panelContained");
 
-    const css = readFileSync(resolve(import.meta.dirname, "SettingsDialog.module.css"), "utf8");
-    expect(css).toMatch(/\.panelContained\s*\{[^}]*overflow:\s*hidden;/s);
-    expect(css).toMatch(/\.panelContained\s*\{[^}]*flex-direction:\s*column;/s);
+    const css = stylesheet("SettingsDialog.module.css");
+    expect(css.rule(".panelContained").overflow).toBe("hidden");
+    expect(css.rule(".panelContained")["flex-direction"]).toBe("column");
   });
 
   it("toggles larger touch targets on <html> from the Accessibility section", async () => {

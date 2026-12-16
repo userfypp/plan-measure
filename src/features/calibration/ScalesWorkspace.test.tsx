@@ -1,7 +1,6 @@
 /* @vitest-environment jsdom */
 
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { stylesheet } from "../../test/cssTestUtils";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,7 +18,7 @@ import {
 } from "./ScalesWorkspace";
 import { stubDialogMethods } from "../../test/domTestUtils";
 
-const scalesCss = readFileSync(resolve(import.meta.dirname, "ScalesWorkspace.module.css"), "utf8");
+const scalesCss = stylesheet("ScalesWorkspace.module.css");
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
@@ -384,21 +383,32 @@ describe("ScalesWorkspace", () => {
 
     const add = buttonByLabel("Add scale");
     expect(add.parentElement?.className).toContain("addScale");
-    expect(scalesCss).toMatch(
-      /\.addScaleTrigger\s*\{[^}]*width:\s*100%;[^}]*min-height:\s*var\(--control-height-compact\);[^}]*border:\s*var\(--border-width\) solid transparent;[^}]*border-radius:\s*var\(--radius-control\);[^}]*background:\s*transparent;/s,
+    expect(scalesCss.rule(".addScaleTrigger")).toMatchObject({
+      width: "100%",
+      "min-height": "var(--control-height-compact)",
+      border: "var(--border-width) solid transparent",
+      "border-radius": "var(--radius-control)",
+      background: "transparent",
+    });
+    expect(scalesCss.rule(".addScaleTrigger svg")).toMatchObject({
+      width: "var(--geometry-icon-size-small)",
+      "stroke-width": "var(--icon-stroke-width)",
+    });
+    expect(scalesCss.rule('.addScaleTrigger:hover:not([aria-disabled="true"])').background).toBe(
+      "var(--color-control-hover-surface)",
     );
-    expect(scalesCss).toMatch(
-      /\.addScaleTrigger svg\s*\{[^}]*width:\s*var\(--geometry-icon-size-small\);[^}]*stroke-width:\s*var\(--icon-stroke-width\);/s,
+    expect(scalesCss.rule('.addScaleTrigger:active:not([aria-disabled="true"])').background).toBe(
+      "var(--color-control-active-surface)",
     );
-    expect(scalesCss).toMatch(
-      /\.addScaleTrigger:hover:not\(\[aria-disabled="true"\]\)\s*\{[^}]*background:\s*var\(--color-control-hover-surface\);/s,
-    );
-    expect(scalesCss).toMatch(
-      /\.addScaleTrigger:active:not\(\[aria-disabled="true"\]\),\s*\.addScaleTrigger\[aria-expanded="true"\]:not\(\[aria-disabled="true"\]\)\s*\{[^}]*background:\s*var\(--color-control-active-surface\);/s,
-    );
-    expect(scalesCss).toMatch(
-      /\.addScaleTrigger\[aria-disabled="true"\]\s*\{[^}]*color:\s*var\(--color-text-disabled\);[^}]*cursor:\s*not-allowed;/s,
-    );
+    expect(
+      scalesCss.rule('.addScaleTrigger[aria-expanded="true"]:not([aria-disabled="true"])')[
+        "background"
+      ],
+    ).toBe("var(--color-control-active-surface)");
+    expect(scalesCss.rule('.addScaleTrigger[aria-disabled="true"]')).toMatchObject({
+      color: "var(--color-text-disabled)",
+      cursor: "not-allowed",
+    });
   });
 
   it("keeps zero- and one-scale pages clear without suggesting a switch that is not available", () => {
@@ -471,19 +481,33 @@ describe("ScalesWorkspace", () => {
       .filter((element) => element.className.includes("visuallyHidden"))
       .map((element) => element.textContent);
     expect(hiddenLabels).toEqual(["Effective ratio: ", "X reference: ", "Y reference: "]);
-    expect(scalesCss).not.toMatch(
-      /\.(detailSection|sectionLabel|identityField|fieldLabel|referenceInfo|referenceLabel|referenceRow|identityValueRow)\b/,
+    expect(scalesCss.rule(".rows")["grid-template-columns"]).toBe("max-content minmax(0, 1fr)");
+    for (const name of [
+      "detailSection",
+      "sectionLabel",
+      "identityField",
+      "fieldLabel",
+      "referenceInfo",
+      "referenceLabel",
+      "referenceRow",
+      "identityValueRow",
+      "renameForm",
+      "renameActions",
+      "recalibrateControl",
+      "recalibrateButton",
+      "deleteScaleControl",
+      "detailRow",
+      "detailRows",
+    ])
+      expect(
+        scalesCss.selectors.some((s) => s.includes("." + name)),
+        name,
+      ).toBe(false);
+    expect(scalesCss.rule(".row")["grid-template-columns"]).toBe("subgrid");
+    expect(scalesCss.rule(".label")["padding-inline-start"]).toBe("var(--space-8)");
+    expect(Object.keys(scalesCss.rule(".rows")).some((prop) => prop.startsWith("padding"))).toBe(
+      false,
     );
-    expect(scalesCss).toMatch(
-      /\.rows\s*\{[^}]*grid-template-columns:\s*max-content minmax\(0, 1fr\);/s,
-    );
-    expect(scalesCss).toMatch(/\.row\s*\{[^}]*grid-template-columns:\s*subgrid;/s);
-    expect(scalesCss).toMatch(/\.label\s*\{[^}]*padding-inline-start:\s*var\(--space-8\);/s);
-    expect(scalesCss).not.toMatch(/\.rows\s*\{[^}]*padding/s);
-    expect(scalesCss).not.toMatch(
-      /\.(renameForm|renameActions|recalibrateControl|recalibrateButton|deleteScaleControl|detailRows?)\b/,
-    );
-
     chooseEditScaleAction("Survey correction", "Edit X reference points");
     chooseEditScaleAction("Survey correction", "Edit Y reference points");
     chooseEditScaleAction("Survey correction", "Recalibrate");
@@ -543,11 +567,12 @@ describe("ScalesWorkspace", () => {
     expect(sectionLabel?.textContent).toBe("Standard ratios");
     expect(sectionLabel?.getAttribute("role")).toBe("separator");
     expect(sectionLabel?.getAttribute("aria-label")).toBe("Standard ratios");
-    expect(scalesCss).toMatch(
-      /\.addScaleMenu\[role="menu"\]\s*\{[^}]*width:\s*max-content;[^}]*max-width:\s*min\(var\(--geometry-scale-add-menu-max-width\),\s*calc\(100vw\s*-\s*var\(--space-16\)\)\);/s,
-    );
-    expect(scalesCss).toMatch(
-      /\.addScaleMenu \[data-menu-section-label="true"\]\s*\{[^}]*padding:\s*var\(--space-8\) var\(--space-8\) 0;/s,
+    expect(scalesCss.rule('.addScaleMenu[role="menu"]')).toMatchObject({
+      width: "max-content",
+      "max-width": "min(var(--geometry-scale-add-menu-max-width), calc(100vw - var(--space-16)))",
+    });
+    expect(scalesCss.rule('.addScaleMenu [data-menu-section-label="true"]').padding).toBe(
+      "var(--space-8) var(--space-8) 0",
     );
     act(() => items[4]?.click());
     expect(props.onAddPresetScale).toHaveBeenCalledWith(50);

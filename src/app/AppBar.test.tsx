@@ -1,7 +1,6 @@
 /* @vitest-environment jsdom */
 
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { stylesheet } from "../test/cssTestUtils";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +11,7 @@ import { stubDialogMethods, stubMatchMedia } from "../test/domTestUtils";
 import { resetAppPreferences, setAppPreference } from "../utils/appPreferences";
 import { requestSettingsDialog } from "./settingsDialogRequest";
 
-const appBarCss = readFileSync(resolve(import.meta.dirname, "AppBar.module.css"), "utf8");
+const appBarCss = stylesheet("AppBar.module.css");
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
@@ -270,12 +269,13 @@ describe("AppBar", () => {
     renderAppBar({ documentName: null, canExport: false });
     expect(identity?.hasAttribute("data-document")).toBe(false);
 
-    expect(appBarCss).toMatch(
-      /@media \(max-width: 620px\) \{[^@]*\.identityGroup\[data-document\] \.brand,\s*\.identityGroup:not\(\[data-document\]\) \.documentName \{\s*display: none;/s,
-    );
-    expect(appBarCss).toMatch(
-      /@media \(max-width: 420px\) \{\s*\.documentName,\s*\.actions \.feedbackTrigger \{\s*display: none;/s,
-    );
+    for (const selector of [
+      ".identityGroup[data-document] .brand",
+      ".identityGroup:not([data-document]) .documentName",
+    ])
+      expect(appBarCss.rule(selector, "@media (max-width: 620px)").display).toBe("none");
+    for (const selector of [".documentName", ".actions .feedbackTrigger"])
+      expect(appBarCss.rule(selector, "@media (max-width: 420px)").display).toBe("none");
   });
 
   it("does not route portal Home/End keys back through the AppBar toolbar", async () => {
