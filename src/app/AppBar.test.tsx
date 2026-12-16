@@ -481,8 +481,10 @@ describe("AppBar", () => {
     expect(exportButton.getAttribute("aria-keyshortcuts")).toBe("Control+E Meta+E");
     expect(tooltipOf(buttonByLabel("Projects"))).toBe("Projects (Ctrl+O)");
     expect(buttonByLabel("Projects").getAttribute("aria-keyshortcuts")).toBe("Control+O Meta+O");
-    expect(tooltipOf(buttonByLabel("Settings"))).toBe("Settings (Ctrl+,)");
-    expect(buttonByLabel("Settings").getAttribute("aria-keyshortcuts")).toBe("Control+, Meta+,");
+    expect(tooltipOf(buttonByLabel("Settings"))).toBe("Settings (Ctrl+Shift+E)");
+    expect(buttonByLabel("Settings").getAttribute("aria-keyshortcuts")).toBe(
+      "Control+Shift+E Meta+Shift+E",
+    );
   });
 
   it("follows rebound Export, Projects and Settings keys, and drops them when cleared", () => {
