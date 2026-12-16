@@ -1,41 +1,43 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { stylesheet } from "../../test/cssTestUtils";
+
+const css = stylesheet("PageBrowser.module.css");
 
 describe("page browser visual contract", () => {
   it("uses existing tokens, truncates labels and keeps paper rasters contained without animation", () => {
-    const css = readFileSync(new URL("./PageBrowser.module.css", import.meta.url), "utf8");
-    expect(css).toContain("text-overflow: ellipsis");
-    expect(css).toContain("white-space: nowrap");
-    expect(css).toContain("object-fit: contain");
-    expect(css).toContain("var(--focus-outline)");
-    expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);
-    expect(css).not.toContain("animation:");
-    expect(css).toContain("--geometry-workspace-drawer-width");
+    expect(css.rule(".label")).toMatchObject({
+      "text-overflow": "ellipsis",
+      "white-space": "nowrap",
+    });
+    expect(css.rule(".thumbnail canvas")["object-fit"]).toBe("contain");
+    expect(css.rule(".list:focus-visible").outline).toBe("var(--focus-outline)");
+    for (const { value, prop } of css.declarations) {
+      for (const color of ["#", "rgb(", "rgba(", "hsl(", "hsla("])
+        expect(value.toLowerCase()).not.toContain(color);
+      expect(prop.startsWith("animation")).toBe(false);
+    }
+    expect(css.rule(".panel", "@media (max-width: 800px)").width).toContain(
+      "--geometry-workspace-drawer-width",
+    );
   });
 
   it("lays the header out as a search beside Close and the error in the danger colour", () => {
-    const css = readFileSync(new URL("./PageBrowser.module.css", import.meta.url), "utf8");
-    const rule = (selector: string) =>
-      css.match(new RegExp(`(?:^|\\n)${selector.replace(".", "\\.")} \\{([^}]*)\\}`))?.[1] ?? "";
-    expect(rule(".header")).toContain("display: flex");
-    expect(rule(".header")).toContain("gap: var(--space-4)");
-    expect(rule(".header")).toContain(
-      "border-bottom: var(--border-width) solid var(--color-divider)",
-    );
-    expect(rule(".search")).toContain("flex: 1 1 auto");
-    expect(rule(".search")).toContain("min-width: 0");
-    expect(rule(".error")).toContain("color: var(--color-danger-semantic)");
-    expect(css).not.toContain(".heading");
+    expect(css.rule(".header")).toMatchObject({
+      display: "flex",
+      gap: "var(--space-4)",
+      "border-bottom": "var(--border-width) solid var(--color-divider)",
+    });
+    expect(css.rule(".search")).toMatchObject({ flex: "1 1 auto", "min-width": "0" });
+    expect(css.rule(".error").color).toBe("var(--color-danger-semantic)");
+    expect(css.selectors).not.toContain(".heading");
   });
 
   it("clamps portrait and landscape previews inside the fixed thumbnail slot", () => {
-    const css = readFileSync(new URL("./PageBrowser.module.css", import.meta.url), "utf8");
-    const rule = (selector: string) =>
-      css.match(new RegExp(`(?:^|\\n)${selector.replace(".", "\\.")} \\{([^}]*)\\}`))?.[1] ?? "";
-    // A grid track sizes itself to the canvas, so a percentage max-height never clamps a tall page.
-    expect(rule(".thumbnail")).toContain("display: flex");
-    expect(rule(".thumbnail")).not.toContain("border:");
-    expect(rule(".thumbnail canvas")).toContain("max-height: 100%");
-    expect(rule(".thumbnail canvas")).toContain("max-width: 100%");
+    expect(css.rule(".thumbnail").display).toBe("flex");
+    expect(css.rule(".thumbnail")).not.toHaveProperty("border");
+    expect(css.rule(".thumbnail canvas")).toMatchObject({
+      "max-height": "100%",
+      "max-width": "100%",
+    });
   });
 });

@@ -8,7 +8,7 @@ import { ViewerShell } from "./ViewerShell";
 import { createEmptySession, SessionProvider, useSessionState } from "./sessionState";
 import { WorkspaceProvider } from "./workspaceState";
 import { useViewerNavigationRegistration } from "../features/viewer/ViewerNavigation";
-import { stubMatchMedia } from "../test/domTestUtils";
+import { stubMatchMedia, stubResizeObserver } from "../test/domTestUtils";
 
 let root: Root, container: HTMLDivElement;
 const shapes = vi.fn(),
@@ -22,7 +22,7 @@ const getPage = vi.fn(
       cleanup: vi.fn(),
     }) as unknown as PDFPageProxy,
 );
-const pdf = { numPages: 500, getPage } as unknown as PDFDocumentProxy;
+let pdf: PDFDocumentProxy;
 function ViewerProbe() {
   shapes();
   const register = useViewerNavigationRegistration();
@@ -80,17 +80,13 @@ beforeEach(() => {
   (
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
   ).IS_REACT_ACT_ENVIRONMENT = true;
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      disconnect() {}
-    },
-  );
+  stubResizeObserver();
   stubMatchMedia();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     drawImage: vi.fn(),
   } as unknown as CanvasRenderingContext2D);
+  // Queues retain thumbnails by document identity, including across panel remounts.
+  pdf = { numPages: 500, getPage } as unknown as PDFDocumentProxy;
   getPage.mockClear();
   shapes.mockClear();
   measurements.mockClear();
@@ -102,10 +98,11 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-it("isolates Pages state/thumbnail updates from shapes and measurements, with no requests while closed", async () => {
+async function renderShell() {
   await act(async () =>
     root.render(
       <AppProvider>
@@ -118,12 +115,46 @@ it("isolates Pages state/thumbnail updates from shapes and measurements, with no
     ),
   );
   await act(async () => vi.dynamicImportSettled());
+}
+
+it.each(["focus", "hover"])(
+  "prepares Pages previews on %s without opening the panel",
+  async (event) => {
+    const host = await import("../features/pages/PageBrowserHost");
+    const prefetch = vi.spyOn(host, "prefetchPageThumbnails").mockImplementation(() => {});
+    await renderShell();
+    await click("Next page");
+    expect(prefetch).not.toHaveBeenCalled();
+    const pages = container.querySelector<HTMLButtonElement>('button[aria-label="Pages"]')!;
+    const prepare = async () => {
+      await act(async () => {
+        if (event === "focus") pages.focus();
+        else pages.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+        await vi.dynamicImportSettled();
+      });
+    };
+    await prepare();
+    expect(prefetch).toHaveBeenCalledOnce();
+    expect(prefetch).toHaveBeenCalledWith(pdf, 1, 2, window.innerHeight);
+    expect(pages.getAttribute("aria-pressed")).toBe("false");
+    await click("Pages");
+    await act(async () => vi.dynamicImportSettled());
+    expect(pages.getAttribute("aria-pressed")).toBe("true");
+    act(() => pages.blur());
+    await prepare();
+    expect(prefetch).toHaveBeenCalledOnce();
+  },
+);
+
+it("isolates Pages state/thumbnail updates from shapes and measurements, with no requests while closed", async () => {
+  await renderShell();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   expect(getPage).not.toHaveBeenCalled();
   const shapeCount = shapes.mock.calls.length,
     measurementCount = measurements.mock.calls.length;
   await click("Pages");
   await act(async () => vi.dynamicImportSettled());
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  await act(async () => vi.runAllTimersAsync());
   expect(getPage).toHaveBeenCalled();
   const search = container.querySelector<HTMLInputElement>('[aria-label="Search labels"]')!;
   await act(async () => {
@@ -140,7 +171,7 @@ it("isolates Pages state/thumbnail updates from shapes and measurements, with no
   expect(container.querySelector('aside[aria-label="Pages"]')).toBeNull();
   expect(document.activeElement?.getAttribute("aria-controls")).toBe("page-browser");
   getPage.mockClear();
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+  await act(async () => vi.runAllTimersAsync());
   expect(getPage).not.toHaveBeenCalled();
   await click("Previous page");
   expect(pageChange).toHaveBeenLastCalledWith(499);
@@ -156,24 +187,13 @@ it("isolates Pages state/thumbnail updates from shapes and measurements, with no
 });
 it("fades the page browser in once per opening, whether its skeleton or the panel mounts first", async () => {
   const animate = vi.fn();
+  const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "animate");
   Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: animate });
   try {
-    await act(async () =>
-      root.render(
-        <AppProvider>
-          <SessionProvider>
-            <WorkspaceProvider>
-              <Harness />
-            </WorkspaceProvider>
-          </SessionProvider>
-        </AppProvider>,
-      ),
-    );
-    await act(async () => vi.dynamicImportSettled());
+    await renderShell();
     animate.mockClear();
     await click("Pages");
     await act(async () => vi.dynamicImportSettled());
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(container.querySelector("aside#page-browser")).not.toBeNull();
     const panelFades = () =>
       animate.mock.contexts.filter((element) =>
@@ -184,6 +204,7 @@ it("fades the page browser in once per opening, whether its skeleton or the pane
     await click("Pages");
     expect(panelFades()).toBe(2);
   } finally {
-    delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
+    if (original) Object.defineProperty(HTMLElement.prototype, "animate", original);
+    else Reflect.deleteProperty(HTMLElement.prototype, "animate");
   }
 });

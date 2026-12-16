@@ -109,24 +109,36 @@ function renderPanel(
   onSetMeasurementsVisibility: (measurementIds: string[], visible: boolean) => void = () =>
     undefined,
 ) {
-  state.session = currentSession;
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  act(() => {
-    root!.render(
-      <MeasurementPanel
-        page={activePage}
-        pages={currentSession.pages}
-        pageLabelOverrides={currentSession.pageLabelOverrides}
-        sourcePageLabels={null}
-        selectedMeasurementId={state.selectedMeasurementId}
-        onSelectMeasurement={onSelectMeasurement}
-        onSetMeasurementVisibility={() => undefined}
-        onSetMeasurementsVisibility={onSetMeasurementsVisibility}
-      />,
-    );
-  });
+  function rerender(next: CurrentSession, selectedMeasurementIds?: string[]) {
+    state.session = next;
+    act(() => {
+      root!.render(
+        <MeasurementPanel
+          page={next.pages[activePage.pageNumber]!}
+          pages={next.pages}
+          pageLabelOverrides={next.pageLabelOverrides}
+          sourcePageLabels={null}
+          selectedMeasurementId={state.selectedMeasurementId}
+          selectedMeasurementIds={selectedMeasurementIds}
+          onSelectMeasurement={onSelectMeasurement}
+          onSetMeasurementVisibility={() => undefined}
+          onSetMeasurementsVisibility={onSetMeasurementsVisibility}
+        />,
+      );
+    });
+  }
+  rerender(currentSession);
+  return rerender;
+}
+
+function listedIds() {
+  return Array.from(
+    container!.querySelectorAll<HTMLElement>('[data-measurement-control="selection"]'),
+    (row) => row.dataset.measurementId,
+  );
 }
 
 beforeAll(async () => {
@@ -184,7 +196,7 @@ describe("MeasurementPanel and TakeoffWorkspace", () => {
   it("ignores deleted filters and grouping dimensions, and restores them after undo", () => {
     const activePage = page([measurement({ classificationValueIds: ["electrical"] })]);
     const currentSession = session({ 1: activePage });
-    renderPanel(currentSession, activePage);
+    const rerender = renderPanel(currentSession, activePage);
     act(() =>
       container!.querySelector<HTMLButtonElement>('[aria-label="Group measurements"]')!.click(),
     );
@@ -204,23 +216,6 @@ describe("MeasurementPanel and TakeoffWorkspace", () => {
       )!,
       "Trade: Electrical (1)",
     );
-    const rerender = (next: CurrentSession) => {
-      state.session = next;
-      act(() =>
-        root!.render(
-          <MeasurementPanel
-            page={next.pages[1]!}
-            pages={next.pages}
-            pageLabelOverrides={next.pageLabelOverrides}
-            sourcePageLabels={null}
-            selectedMeasurementId={null}
-            onSelectMeasurement={() => undefined}
-            onSetMeasurementVisibility={() => undefined}
-            onSetMeasurementsVisibility={() => undefined}
-          />,
-        ),
-      );
-    };
     const deleted = {
       ...currentSession,
       classificationCatalog: { dimensions: [] },
@@ -239,6 +234,124 @@ describe("MeasurementPanel and TakeoffWorkspace", () => {
     rerender(currentSession);
     expect(container!.querySelector('[aria-label="Filters, 1 active"]')).not.toBeNull();
     expect(container!.querySelector('[aria-label="Group by Trade"]')).not.toBeNull();
+  });
+
+  it("reveals a later selection inside a collapsed group without dropping the first selection", () => {
+    vi.useFakeTimers();
+    try {
+      const firstPage = page([
+        measurement(),
+        measurement({ id: "line-2", name: "Kitchen", classificationValueIds: ["electrical"] }),
+        measurement({ id: "line-3", name: "Lobby" }),
+      ]);
+      const current = session({ 1: firstPage });
+      const rerender = renderPanel(current, firstPage);
+      rerender(current, ["line-1"]);
+      act(() =>
+        container!.querySelector<HTMLButtonElement>('[aria-label="Group measurements"]')!.click(),
+      );
+      chooseSelectOption(
+        document.querySelector<HTMLButtonElement>(
+          '[aria-label="Measurement grouping"] button[aria-label="Group by"]',
+        )!,
+        "Trade",
+      );
+      act(() => {
+        vi.advanceTimersToNextFrame();
+      });
+      const toggle = container!.querySelector<HTMLButtonElement>(
+        '[aria-label="Collapse Trade · Electrical group"]',
+      )!;
+      act(() => toggle.click());
+      const row = (id: string) =>
+        container!.querySelector<HTMLButtonElement>(
+          `[data-measurement-id="${id}"][data-measurement-control="selection"]`,
+        )!;
+      expect(row("line-2").closest("[hidden]")).not.toBeNull();
+
+      // An additive selection on the plan updates the list without clicking a hidden row.
+      rerender(current, ["line-1", "line-2"]);
+      act(() => {
+        vi.advanceTimersToNextFrame();
+      });
+      expect(toggle.getAttribute("aria-expanded")).toBe("true");
+      expect(row("line-2").closest("[hidden]")).toBeNull();
+      expect(
+        ["line-1", "line-2", "line-3"].map((id) => row(id).getAttribute("aria-pressed")),
+      ).toEqual(["true", "true", "false"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lists every selected row across pages, including when there is no single selection", () => {
+    const first = page([measurement(), measurement({ id: "unselected" })]);
+    const second = { ...page([measurement({ id: "other", name: "Lobby" })]), pageNumber: 2 };
+    const current = session({ 1: first, 2: second });
+    const rerender = renderPanel(current, first);
+    rerender(current, ["line-1", "other"]);
+    act(() => container!.querySelector<HTMLButtonElement>('[aria-label="Filters"]')!.click());
+    chooseSelectOption(
+      document.querySelector<HTMLButtonElement>('button[aria-label="Selection"]')!,
+      "Selected (2)",
+    );
+    expect(listedIds()).toEqual(["line-1", "other"]);
+    rerender(current, []);
+    expect(listedIds()).toEqual([]);
+    expect(container!.textContent).toContain("No measurements match these filters.");
+  });
+
+  it("keeps an empty page filter visible until it is cleared or the last row returns", () => {
+    const first = page([measurement()]);
+    const second = { ...page([measurement({ id: "other", name: "Lobby" })]), pageNumber: 2 };
+    const current = session({ 1: first, 2: second });
+    const rerender = renderPanel(current, first);
+    act(() => container!.querySelector<HTMLButtonElement>('[aria-label="Filters"]')!.click());
+    const pageSelect = () =>
+      document.querySelector<HTMLButtonElement>('button[aria-label="Page"]')!;
+    chooseSelectOption(pageSelect(), "This page (1)");
+    expect(listedIds()).toEqual(["line-1"]);
+    chooseSelectOption(pageSelect(), "Page 2 (1)");
+    expect(listedIds()).toEqual(["other"]);
+    rerender(session({ 1: first, 2: { ...second, measurements: [] } }));
+    expect(listedIds()).toEqual([]);
+    expect(container!.textContent).toContain("No measurements match these filters.");
+    expect(pageSelect().textContent).toBe("Page 2 (0)");
+    expect(selectOptionLabels(pageSelect())).toContain("Page 2 (0)");
+    rerender(current);
+    expect(listedIds()).toEqual(["other"]);
+    chooseSelectOption(pageSelect(), "All pages");
+    expect(listedIds()).toEqual(["line-1", "other"]);
+  });
+
+  it("filters by no assignments at all, not by one unassigned dimension or a value named Unclassified", () => {
+    const first = page([
+      measurement(),
+      measurement({ id: "trade", classificationValueIds: ["electrical"] }),
+      measurement({ id: "status", classificationValueIds: ["pending"] }),
+    ]);
+    const current = session({ 1: first });
+    current.classificationCatalog.dimensions.push({
+      id: "status",
+      name: "Status",
+      archived: false,
+      values: [{ id: "pending", name: "Unclassified", archived: false }],
+    });
+    const rerender = renderPanel(current, first);
+    act(() => container!.querySelector<HTMLButtonElement>('[aria-label="Filters"]')!.click());
+    const filter = () =>
+      document.querySelector<HTMLButtonElement>('button[aria-label="Classification"]')!;
+    chooseSelectOption(filter(), "Unclassified (1)");
+    expect(listedIds()).toEqual(["line-1"]);
+    chooseSelectOption(filter(), "Status: Unclassified (1)");
+    expect(listedIds()).toEqual(["status"]);
+    rerender({ ...current, pages: { 1: page([measurement()]) } });
+    expect(listedIds()).toEqual([]);
+    expect(selectOptionLabels(filter())).toEqual([
+      "All classifications",
+      "Unclassified (1)",
+      "Status: Unclassified (0)",
+    ]);
   });
 
   it.each([
@@ -467,6 +580,8 @@ describe("MeasurementPanel and TakeoffWorkspace", () => {
       measurement({ id: "cafe", name: "Café terrace" }),
       measurement({ id: "dorm", name: "DORMITORIO Ñandú" }),
       measurement({ id: "hall", name: "Hall" }),
+      measurement({ id: "door", name: "Kapı" }),
+      measurement({ id: "other", name: "Kapi" }),
     ]);
     renderPanel(session({ 1: firstPage }), firstPage, vi.fn());
     const search = container!.querySelector<HTMLInputElement>('input[type="search"]')!;
@@ -489,6 +604,8 @@ describe("MeasurementPanel and TakeoffWorkspace", () => {
     expect(shown("CAFÉ")).toEqual(["Café terrace"]);
     expect(shown("nandu")).toEqual(["DORMITORIO Ñandú"]);
     expect(shown("  dormitorio ")).toEqual(["DORMITORIO Ñandú"]);
+    expect(shown("kapı")).toEqual(["Kapı"]);
+    expect(shown("kapi")).toEqual(["Kapi"]);
     expect(shown("xyz")).toEqual([]);
   });
 
@@ -596,25 +713,20 @@ describe("MeasurementPanel and TakeoffWorkspace", () => {
       document.querySelector<HTMLButtonElement>(
         `[role="dialog"][aria-label="Measurement filters"] button[aria-label="${labelText}"]`,
       )!;
-    const listed = () =>
-      Array.from(container!.querySelectorAll('[data-measurement-control="selection"]'), (control) =>
-        control.getAttribute("data-measurement-id"),
-      );
-
     expect(selectOptionLabels(filterSelect("Type"))).toEqual([
       "All types",
       "Line (3)",
       "Count (1)",
     ]);
     chooseSelectOption(filterSelect("Scale"), "Active: Scale (1)");
-    expect(listed()).toEqual(["line-1"]);
+    expect(listedIds()).toEqual(["line-1"]);
     chooseSelectOption(filterSelect("Scale"), "Other scales (2)");
-    expect(listed().sort()).toEqual(["line-2", "line-3"]);
+    expect(listedIds().sort()).toEqual(["line-2", "line-3"]);
     chooseSelectOption(filterSelect("Scale"), "All scales");
     chooseSelectOption(filterSelect("Classification"), "Unclassified (3)");
-    expect(listed().sort()).toEqual(["count-1", "line-2", "line-3"]);
+    expect(listedIds().sort()).toEqual(["count-1", "line-2", "line-3"]);
     chooseSelectOption(filterSelect("Selection"), "Selected (1)");
-    expect(listed()).toEqual(["line-2"]);
+    expect(listedIds()).toEqual(["line-2"]);
     expect(container!.querySelector('[aria-label="Filters, 2 active"]')).not.toBeNull();
   });
 

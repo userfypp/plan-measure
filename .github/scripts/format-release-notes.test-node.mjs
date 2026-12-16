@@ -223,22 +223,18 @@ test("notes end with how to open the app and the install guide, plain and linked
   assert.doesNotMatch(notes, /\*\*|^---$|Validation|Full changelog/m);
 });
 
-test("all existing changelog versions render without invented validation claims", async () => {
-  const changelog = await readFile(new URL("../../CHANGELOG.md", import.meta.url), "utf8");
-  for (const version of ["2.3.0", "2.4.0", "2.5.0", "2.5.1", "2.6.0"]) {
-    const notes = renderNotes(parseChangelog(changelog, version));
-    assert.ok(notes.length > 100);
-    assert.doesNotMatch(notes, /## Validation/);
-  }
-});
-
-test("every released changelog entry parses into plain text with no leaked links", async () => {
+test("all released versions parse as plain text and render without invented validation claims", async () => {
   const changelog = await readFile(new URL("../../CHANGELOG.md", import.meta.url), "utf8");
   const versions = [...changelog.matchAll(/^## \[?(\d+\.\d+\.\d+)\]?/gm)].map(([, v]) => v);
   assert.ok(versions.length > 5);
-  for (const version of versions)
-    for (const { text } of parseChangelog(changelog, version))
+  for (const version of versions) {
+    const entries = parseChangelog(changelog, version);
+    for (const { text } of entries)
       assert.doesNotMatch(text, /\]\(https?:|, closes/, `${version}: ${text}`);
+    const notes = renderNotes(entries);
+    assert.ok(notes.length > 100);
+    assert.doesNotMatch(notes, /## Validation/);
+  }
 });
 
 test("Conventional Commit title validation accepts release and dependency PRs", () => {

@@ -255,26 +255,26 @@ test("every mutation boundary recovers, including a lost successful response", a
 });
 
 test("never changes a conflicting tag or draft, or repairs a missing published release", async () => {
-  for (const setup of [
-    (state) => {
-      state.tagSha = sourceSha;
-    },
-    (state) => {
-      state.labels = [{ name: tagged }];
-    },
-    (state) => {
-      state.labels = [{ name: tagged }, { name: pending }];
-    },
-    (state) => {
-      state.labels = [{ name: "unrelated" }];
-    },
-    (state) => {
-      state.release = { id: 99, tag_name: "v3.0.0", draft: true, target_commitish: sourceSha };
-    },
+  for (const [patch, reason] of [
+    [{ tagSha: sourceSha }, /does not point to the validated commit/],
+    [{ labels: [{ name: tagged }] }, /PR is tagged but its published release is missing/],
+    [
+      { labels: [{ name: tagged }, { name: pending }] },
+      /PR is tagged but its published release is missing/,
+    ],
+    [{ labels: [{ name: "unrelated" }] }, /no pending or tagged state label/],
+    [
+      { release: { id: 99, tag_name: "v3.0.0", draft: true, target_commitish: sourceSha } },
+      /does not belong to this exact stable release commit/,
+    ],
+    ...["nightly", "v3.0", "v3.0.0-rc.1", "v01.0.0", ""].map((tag_name) => [
+      { latest: { tag_name } },
+      /Cannot safely compare the latest release version/,
+    ]),
   ]) {
     const { run, state } = fixture();
-    setup(state);
-    await assert.rejects(run);
+    Object.assign(state, patch);
+    await assert.rejects(run, reason);
     assert.equal(state.mutations, 0);
   }
 });
@@ -307,6 +307,7 @@ test("a release cannot be inferred from a branch name, open PR, fork or differen
 test("old release recovery never downgrades Latest", async () => {
   for (const [version, expected] of [
     ["v2.99.0", "true"],
+    ["v3.0.0", "false"],
     ["v3.0.1", "false"],
     ["v12.0.0", "false"],
   ]) {
@@ -348,9 +349,15 @@ test("manifest, lockfile and title inconsistencies fail before publishing", () =
   ]) {
     const data = clone(metadata);
     alter(data);
-    assert.throws(() => releaseMetadata(data, pr));
+    assert.throws(
+      () => releaseMetadata(data, pr),
+      data.manifest["."] === "3.0.0" ? /versions must agree/ : /stable X\.Y\.Z version/,
+    );
   }
-  assert.throws(() => releaseMetadata(metadata, { ...pr, title: "chore(main): release 2.0.0" }));
+  assert.throws(
+    () => releaseMetadata(metadata, { ...pr, title: "chore(main): release 2.0.0" }),
+    /title does not match/,
+  );
 });
 
 test("source discovery rejects an associated PR whose merge commit differs", async () => {
@@ -487,6 +494,50 @@ test("Pages progresses normally but old reruns cannot roll back a newer deployme
     ),
     true,
   );
+});
+
+test("Pages follows both paginations, accepts full main refs and ignores other refs", async () => {
+  const calls = [];
+  const deployments = root + "/deployments?environment=github-pages&per_page=100&page=";
+  const statuses = root + "/deployments/101/statuses?per_page=100&page=";
+  const api = async (path) => {
+    calls.push(path);
+    if (path === deployments + "1")
+      return Array.from({ length: 100 }, (_, i) =>
+        deployment(i, sourceSha, { ref: i % 2 ? "refs/tags/main" : "feature" }),
+      );
+    if (path === deployments + "2")
+      return [deployment(101, sourceSha, { ref: "refs/heads/main" }), deployment(102, sha)];
+    if (path === statuses + "1") return Array.from({ length: 100 }, () => ({ state: "inactive" }));
+    if (path === statuses + "2") return [{ state: "success" }];
+    if (path === root + "/compare/" + sha + "..." + sourceSha) return { status: "ahead" };
+    if (path === root + "/deployments/102/statuses?per_page=100&page=1")
+      return [{ state: "success" }];
+    throw Error("Unexpected request " + path);
+  };
+  assert.equal(await planDeployment(api, context), false);
+  assert.equal(calls.length, 6);
+});
+
+test("Pages skips identical comparisons and stops at the first successful ancestor", async () => {
+  const older = "c".repeat(40);
+  const calls = [];
+  const api = deploymentApi([deployment(1, sourceSha), deployment(2, older), deployment(3, sha)], {
+    [sourceSha]: "identical",
+    [older]: "behind",
+  });
+  assert.equal(
+    await planDeployment(async (path) => {
+      calls.push(path);
+      return api(path);
+    }, context),
+    true,
+  );
+  assert.deepEqual(
+    calls.filter((path) => path.includes("/compare/")),
+    [root + "/compare/" + sha + "..." + sourceSha, root + "/compare/" + sha + "..." + older],
+  );
+  assert.ok(!calls.some((path) => path.includes("/deployments/3/statuses")));
 });
 
 test("annotated tags are peeled by object SHA, never by an ambiguous branch/tag name", async () => {

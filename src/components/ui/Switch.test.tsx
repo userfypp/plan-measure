@@ -58,6 +58,26 @@ describe("Switch", () => {
     expect(onChange).toHaveBeenCalledWith(true);
   });
 
+  it("reports a requested change but waits for its owner to update the value", () => {
+    const onChange = vi.fn();
+    const render = (checked: boolean) =>
+      act(() =>
+        root!.render(<Switch aria-label="Wider sidebar" checked={checked} onChange={onChange} />),
+      );
+    render(false);
+    const input = control();
+    input.focus();
+    act(() => input.click());
+    expect(onChange.mock.calls).toEqual([[true]]);
+    expect(input.checked).toBe(false);
+    render(true);
+    expect(document.activeElement).toBe(input);
+    expect(input.checked).toBe(true);
+    act(() => input.click());
+    expect(onChange.mock.calls).toEqual([[true], [false]]);
+    expect(input.checked).toBe(true);
+  });
+
   it("keeps the label target activatable while separating the visual track from the input", () => {
     const onChange = vi.fn();
     act(() => {

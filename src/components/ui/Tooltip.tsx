@@ -70,6 +70,7 @@ export function Tooltip({
   // A modal dialog sits in the top layer: portal into it or the bubble would render beneath.
   const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
   const timerRef = useRef<number | null>(null);
+  const touchRef = useRef<"touch" | "held" | null>(null);
   const closeTimerRef = useRef<number | null>(null);
   const rootRef = useRef<HTMLSpanElement>(null);
   const tooltipRef = useRef<HTMLSpanElement>(null);
@@ -128,21 +129,18 @@ export function Tooltip({
   useEffect(() => {
     if (!visible) return;
     function dismissOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229) {
-        if (timerRef.current !== null) {
-          window.clearTimeout(timerRef.current);
-          timerRef.current = null;
-        }
-        if (closeTimerRef.current !== null) {
-          window.clearTimeout(closeTimerRef.current);
-          closeTimerRef.current = null;
-        }
-        setVisible(false);
-      }
+      if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229) hideImmediate();
+    }
+    function dismissTouch() {
+      if (touchRef.current) hideImmediate();
     }
     document.addEventListener("keydown", dismissOnEscape);
-    return () => document.removeEventListener("keydown", dismissOnEscape);
-  }, [visible]);
+    document.addEventListener("pointerdown", dismissTouch, true);
+    return () => {
+      document.removeEventListener("keydown", dismissOnEscape);
+      document.removeEventListener("pointerdown", dismissTouch, true);
+    };
+  }, [visible, hideImmediate]);
 
   useLayoutEffect(() => {
     if (!visible) return;
@@ -233,18 +231,25 @@ export function Tooltip({
     setVisible(true);
   }
 
-  function showTooltip() {
+  function showTooltip(hold = false) {
+    // A quick tap must activate even with the tooltip delay set to Instant.
+    const wait = hold ? Math.max(500, normalizedDelay) : normalizedDelay;
     clearTimer();
     clearCloseTimer();
     setPortalHost(rootRef.current?.closest("dialog") ?? null);
-    if (normalizedDelay === 0) {
+    if (wait === 0) {
       revealTooltip();
       return;
     }
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null;
+      if (hold) touchRef.current = "held";
       revealTooltip();
-    }, normalizedDelay);
+    }, wait);
+  }
+
+  function endPress() {
+    if (touchRef.current) clearTimer();
   }
 
   function hideTooltip() {
@@ -277,8 +282,30 @@ export function Tooltip({
     <span
       ref={rootRef}
       className={styles.root}
-      onMouseEnter={showTooltip}
-      onMouseLeave={scheduleHoverHide}
+      onPointerEnter={(event) => {
+        if (event.pointerType !== "touch") touchRef.current = null;
+      }}
+      onPointerDownCapture={(event) => {
+        touchRef.current = event.pointerType === "touch" ? "touch" : null;
+        if (!touchRef.current || !event.isPrimary || suppressed || !getAppPreferences().tooltips)
+          return;
+        showTooltip(true);
+      }}
+      onPointerUpCapture={endPress}
+      onPointerCancelCapture={endPress}
+      onClickCapture={(event) => {
+        // Ignore the compatibility click after a hold, never keyboard activation.
+        if (touchRef.current === "held" && event.detail > 0) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+      onMouseEnter={() => {
+        if (!touchRef.current) showTooltip();
+      }}
+      onMouseLeave={() => {
+        if (!touchRef.current) scheduleHoverHide();
+      }}
       onFocusCapture={(event) => {
         // Programmatic focus (e.g. a dialog's initial focus) must not pin the tooltip open; some
         // browsers still report it as focus-visible, so the dialog marks its own focus move. The

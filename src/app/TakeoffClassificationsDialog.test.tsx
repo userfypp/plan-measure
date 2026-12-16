@@ -9,8 +9,6 @@ import TakeoffClassificationsDialog, {
   type TakeoffClassificationsDialogProps,
 } from "./TakeoffClassificationsDialog";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 const catalog: ClassificationCatalog = {
   dimensions: [
     {
@@ -85,6 +83,7 @@ let root: Root;
 let restoreDialogMethods: () => void;
 
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   restoreDialogMethods = stubDialogMethods();
   container = document.createElement("div");
   document.body.append(container);
@@ -134,6 +133,33 @@ function createProps(
     onClose: vi.fn(),
     ...overrides,
   };
+}
+
+function submitName(label: string, name: string) {
+  const input = container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  act(() => {
+    setter.call(input, name);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const form = input.form!;
+  act(() => form.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
+  return form.querySelector('[role="alert"]')?.textContent;
+}
+
+function clickAction(label: string, value?: string) {
+  if (value)
+    act(() =>
+      container
+        .querySelector<HTMLButtonElement>(`button[aria-label="Actions for ${value}"]`)!
+        .click(),
+    );
+  const choices = value
+    ? document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')
+    : container.querySelectorAll<HTMLButtonElement>("button");
+  const button = [...choices].find((item) => item.textContent?.trim() === label);
+  if (!button) throw new Error(`Missing action: ${label}`);
+  act(() => button.click());
 }
 
 describe("TakeoffClassificationsDialog", () => {
@@ -201,21 +227,63 @@ describe("TakeoffClassificationsDialog", () => {
     expect(container.textContent).toContain("Kitchen");
     expect(container.textContent).toContain("Edit rates");
 
-    const newDimInput = container.querySelector<HTMLInputElement>(
-      'input[aria-label="New dimension name"]',
-    )!;
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-    act(() => {
-      setter?.call(newDimInput, "Trade");
-      newDimInput.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    act(() => {
-      container.querySelector<HTMLButtonElement>('button[aria-label="Add dimension"]')?.click();
-    });
-    expect(props.onCreateDimension).toHaveBeenCalledWith("Trade");
+    submitName("New dimension name", " Trade ");
+    expect(props.onCreateDimension).toHaveBeenCalledExactlyOnceWith("Trade");
+    submitName("Add value to House", " Bathroom ");
+    expect(props.onCreateValue).toHaveBeenCalledExactlyOnceWith("house", "Bathroom");
 
     const templatesTab = container.querySelector<HTMLButtonElement>("#studio-tab-templates")!;
     act(() => templatesTab.click());
     expect(container.querySelector('input[aria-label="Search templates"]')).not.toBeNull();
+  });
+
+  it("explains invalid names on the Classifications tab without sending edits", () => {
+    const source = structuredClone(catalog);
+    source.dimensions.push({ id: "cafe", name: "Café", archived: true, values: [] });
+    const props = createProps({ initialTab: "classifications", catalog: source });
+    act(() => root.render(<TakeoffClassificationsDialog {...props} />));
+    const dimError = "A dimension with this name already exists.";
+    const valueError = "A value with this name already exists.";
+    expect(submitName("New dimension name", " ")).toBe("Enter a dimension name.");
+    expect(submitName("New dimension name", " CAFE\u0301 ")).toBe(dimError);
+    expect(submitName("Add value to House", " ")).toBe("Enter a value name.");
+    expect(submitName("Add value to House", " KITCHEN ")).toBe(valueError);
+    expect(props.onCreateDimension).not.toHaveBeenCalled();
+    expect(props.onCreateValue).not.toHaveBeenCalled();
+    clickAction("Rename");
+    expect(submitName("Rename dimension", "  ")).toBe("Enter a name.");
+    expect(submitName("Rename dimension", " CAFE\u0301 ")).toBe(dimError);
+    expect(props.onRenameDimension).not.toHaveBeenCalled();
+    submitName("Rename dimension", " House ");
+    expect(props.onRenameDimension).not.toHaveBeenCalled();
+    clickAction("Rename", "Living");
+    expect(submitName("Rename value", " ")).toBe("Enter a name.");
+    expect(submitName("Rename value", "kitchen")).toBe(valueError);
+    expect(props.onRenameValue).not.toHaveBeenCalled();
+    submitName("Rename value", " Dining ");
+    expect(props.onRenameValue).toHaveBeenCalledExactlyOnceWith("house", "living", "Dining");
+  });
+
+  it("routes archive and restore to the right IDs when the catalog changes", () => {
+    const props = createProps({ initialTab: "classifications" });
+    const render = (source: ClassificationCatalog) =>
+      act(() => root.render(<TakeoffClassificationsDialog {...props} catalog={source} />));
+    render(catalog);
+    clickAction("Archive", "Living");
+    expect(props.onArchiveValue).toHaveBeenCalledExactlyOnceWith("house", "living");
+    const archivedValue = structuredClone(catalog);
+    archivedValue.dimensions[0]!.values[0]!.archived = true;
+    render(archivedValue);
+    clickAction("Restore", "Living");
+    expect(props.onRestoreValue).toHaveBeenCalledExactlyOnceWith("house", "living");
+    render(catalog);
+    clickAction("Archive");
+    expect(props.onArchiveDimension).toHaveBeenCalledExactlyOnceWith("house");
+    render({ dimensions: [{ ...catalog.dimensions[0]!, archived: true }] });
+    expect(container.querySelector('input[aria-label="Add value to House"]')).toBeNull();
+    clickAction("Restore");
+    expect(props.onRestoreDimension).toHaveBeenCalledExactlyOnceWith("house");
+    expect(props.onDeleteValue).not.toHaveBeenCalled();
+    expect(props.onDeleteDimension).not.toHaveBeenCalled();
   });
 });

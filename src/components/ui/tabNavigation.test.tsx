@@ -190,6 +190,32 @@ describe("managed application Tab navigation", () => {
     expect(document.activeElement).toBe(after);
   });
 
+  it("reverses priority order with Shift+Tab and skips inactive subtrees in both directions", () => {
+    const before = button("Before");
+    const extra = document.createElement("div");
+    extra.innerHTML = `
+      <button tabindex="2">Second</button>
+      <div inert><button tabindex="1">Inert</button></div>
+      <div aria-hidden="true"><button tabindex="1">Hidden from AT</button></div>
+      <div style="visibility:hidden"><button tabindex="1">Invisible</button></div>
+      <fieldset disabled><button tabindex="1">Disabled</button></fieldset>
+      <button tabindex="1">First</button>
+    `;
+    before.after(extra);
+    const first = button("First");
+    const second = button("Second");
+    expect(pressTab(true).defaultPrevented).toBe(false);
+    for (const target of [first, second, before]) {
+      expect(pressTab().defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(target);
+    }
+    for (const target of [second, first]) {
+      expect(pressTab(true).defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(target);
+    }
+    expect(pressTab(true).defaultPrevented).toBe(false);
+  });
+
   it("keeps native radio groups to one Tab stop and targets the checked option", () => {
     const search = document.querySelector<HTMLInputElement>('[aria-label="Search measurements"]')!;
     const radioGroup = document.createElement("div");

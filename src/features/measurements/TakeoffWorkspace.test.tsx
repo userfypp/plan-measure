@@ -1,6 +1,5 @@
 /* @vitest-environment jsdom */
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { stylesheet } from "../../test/cssTestUtils";
 import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -367,16 +366,15 @@ describe("TakeoffWorkspace", () => {
   });
 
   it("aligns the studio trigger to the 4px header frame and separates summary blocks cleanly", () => {
-    const takeoffCss = readFileSync(
-      resolve(import.meta.dirname, "TakeoffWorkspace.module.css"),
-      "utf8",
-    );
-    expect(takeoffCss).toMatch(/\.studioBar\s*\{[^}]*padding:\s*var\(--space-4\);/s);
-    expect(takeoffCss).toMatch(
-      /\.body\s*\{[^}]*gap:\s*var\(--space-8\);[^}]*background:\s*var\(--color-surface-viewer\);/s,
-    );
-    expect(takeoffCss).toMatch(
-      /\.block\s*\{[^}]*border-block:\s*var\(--border-width\) solid var\(--color-divider\);[^}]*background:\s*var\(--color-surface-panel\);/s,
-    );
+    const takeoffCss = stylesheet("TakeoffWorkspace.module.css");
+    expect(takeoffCss.rule(".studioBar").padding).toBe("var(--space-4)");
+    expect(takeoffCss.rule(".body")).toMatchObject({
+      gap: "var(--space-8)",
+      background: "var(--color-surface-viewer)",
+    });
+    expect(takeoffCss.rule(".block")).toMatchObject({
+      "border-block": "var(--border-width) solid var(--color-divider)",
+      background: "var(--color-surface-panel)",
+    });
   });
 });

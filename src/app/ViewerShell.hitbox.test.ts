@@ -1,28 +1,18 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { layer, stylesheet } from "../test/cssTestUtils";
 
-const shellCss = readFileSync(new URL("./ViewerShell.module.css", import.meta.url), "utf8");
-const dockCss = readFileSync(
-  new URL("../features/viewer/ViewerDock.module.css", import.meta.url),
-  "utf8",
-);
+const shellCss = stylesheet("ViewerShell.module.css");
+const dockCss = stylesheet("ViewerDock.module.css");
 
 describe("Viewer Dock hit-testing contract", () => {
   it("lets the full-width measurement wrapper pass input through while the visible Dock remains interactive", () => {
-    expect(shellCss).toMatch(/\.dock\s*\{[^}]*pointer-events:\s*none;/s);
-    expect(dockCss).toMatch(/\.dock\s*\{[^}]*pointer-events:\s*auto;/s);
+    expect(shellCss.rule(".dock")["pointer-events"]).toBe("none");
+    expect(dockCss.rule(".dock")["pointer-events"]).toBe("auto");
   });
 
   it("keeps a viewer dialog above the keyboard help and scale check feedback", () => {
-    const viewerCss = readFileSync(
-      new URL("../features/viewer/PdfViewer.module.css", import.meta.url),
-      "utf8",
-    );
-    const layer = (css: string, selector: string) =>
-      css.match(new RegExp(`\\${selector}\\s*\\{[^}]*z-index:\\s*var\\((--z-[a-z]+)\\)`, "s"))?.[1];
-    const order = ["--z-raised", "--z-controls", "--z-feedback", "--z-cursor", "--z-panel"];
-    const shield = order.indexOf(layer(shellCss, ".viewerInteractionShield")!);
-    expect(shield).toBeGreaterThan(order.indexOf(layer(viewerCss, ".keyboardFeedback")!));
-    expect(shield).toBeGreaterThan(order.indexOf("--z-feedback"));
+    const shield = layer(shellCss, ".viewerInteractionShield");
+    expect(shield).toBeGreaterThan(layer(stylesheet("PdfViewer.module.css"), ".keyboardFeedback"));
+    expect(shield).toBeGreaterThan(Number(stylesheet("tokens.css").rule(":root")["--z-feedback"]));
   });
 });

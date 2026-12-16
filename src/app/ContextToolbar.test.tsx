@@ -843,6 +843,46 @@ describe("ContextToolbar V2", () => {
       expect(container!.textContent).toContain(tool === "rectangle" ? "square" : "circle");
       expect(container!.querySelector('[aria-label="Ortho"]')).toBeNull();
       expect(container!.querySelector('[aria-label="Finish"]')).toBeNull();
+      act(() => buttonByLabel("Snap").click());
+      expect(buttonByLabel("Snap").getAttribute("aria-pressed")).toBe("true");
+      act(() => buttonByLabel("Discard points").click());
+      expect(workspace!.draft).toBeNull();
+      expect(workspace!.activeTool).toBe(tool);
+    },
+  );
+
+  it.each([
+    ["polygon", "Add at least three vertices before finishing the polygon."],
+    ["polyline", "Add at least two vertices before finishing the polyline."],
+  ] as const)(
+    "explains why %s cannot finish and protects both the draft and the previous name",
+    (tool, reason) => {
+      const finish = vi.fn();
+      const rename = vi.fn();
+      renderToolbar(
+        props({ selectedMeasurementName: "Line 1", onRenameSelectedMeasurement: rename }),
+        finish,
+      );
+      act(() => workspace!.chooseTool(tool));
+      act(() => renameTrigger("Line 1").click());
+      const input = renameInput("Line 1");
+      setInputValue(input, "Mistake");
+      press("Escape");
+      expect(rename).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(renameTrigger("Line 1"));
+      const draft = { type: "path" as const, measurementType: tool, points: [{ x: 1, y: 1 }] };
+      act(() => workspace!.startDraft(draft));
+      expect(container!.querySelector('[aria-label^="Rename selected measurement"]')).toBeNull();
+      const control = buttonByLabel("Finish");
+      expect(control.getAttribute("aria-disabled")).toBe("true");
+      expect(document.getElementById(control.getAttribute("aria-describedby")!)?.textContent).toBe(
+        reason,
+      );
+      act(() => control.click());
+      expect(finish).not.toHaveBeenCalled();
+      expect(workspace!.draft).toEqual(draft);
+      act(() => buttonByLabel("Discard points").click());
+      expect(renameTrigger("Line 1")).toBeDefined();
     },
   );
 
@@ -879,7 +919,7 @@ describe("ContextToolbar V2", () => {
     act(() => workspace!.selectMeasurement("line-1"));
 
     expect(contextKind()).toBe("selection");
-    expect(container?.textContent).not.toContain("Edit");
+    expect(container!.querySelector('button[aria-label="Edit"]')).toBeNull();
     act(() => buttonByLabel("Duplicate").click());
     expect(duplicate).toHaveBeenCalledOnce();
     expect(buttonByLabel("Details")).toBeTruthy();
@@ -887,8 +927,8 @@ describe("ContextToolbar V2", () => {
     expect(remove).toHaveBeenCalledOnce();
     act(() => buttonByLabel("Details").click());
     expect(workspace?.measurementDetailsOpen).toBe(true);
-    expect(container?.textContent).not.toContain("Details");
-    expect(container?.textContent).not.toContain("Edit");
+    expect(container!.querySelector('button[aria-label="Details"]')).toBeNull();
+    expect(container!.querySelector('button[aria-label="Edit"]')).toBeNull();
     expect(buttonByLabel("Duplicate")).toBeTruthy();
     expect(buttonByLabel("Delete")).toBeTruthy();
 
@@ -928,9 +968,9 @@ describe("ContextToolbar V2", () => {
 
     expect(contextKind()).toBe("direct-manipulation");
     expect(container?.textContent).toContain("Editing geometry");
-    expect(container?.textContent).not.toContain("Duplicate");
-    expect(container?.textContent).not.toContain("Details");
-    expect(container?.textContent).not.toContain("Delete");
+    expect(container!.querySelector('button[aria-label="Duplicate"]')).toBeNull();
+    expect(container!.querySelector('button[aria-label="Details"]')).toBeNull();
+    expect(container!.querySelector('button[aria-label="Delete"]')).toBeNull();
   });
 
   it("distinguishes Uniform, X, and Y calibration contexts and routes only calibration Cancel", () => {
@@ -1013,6 +1053,15 @@ describe("ContextToolbar V2", () => {
       }),
     );
     expect(container?.textContent).toContain("Editing Y reference");
+    act(() => buttonByLabel("Save").click());
+    expect(save).not.toHaveBeenCalled();
+    renderToolbar(
+      props({ referenceEditValid: true, onSaveReferenceEdit: save, onCancelReferenceEdit: cancel }),
+    );
+    expect(buttonByLabel("Save").hasAttribute("aria-disabled")).toBe(false);
+    act(() => buttonByLabel("Save").click());
+    expect(save).toHaveBeenCalledOnce();
+    expect(cancel).toHaveBeenCalledOnce();
   });
 });
 
@@ -1045,7 +1094,7 @@ describe("selection actions in the context bar", () => {
     expect(contextKind()).toBe("selection");
     expect(container!.textContent).toContain("2 selected");
     expect(buttonByLabel("Duplicate")).toBeTruthy();
-    expect(container!.textContent).not.toContain("Details");
+    expect(container!.querySelector('button[aria-label="Details"]')).toBeNull();
     const buttons = toolbarButtons();
     expect(buttons.indexOf(buttonByLabel("Delete"))).toBeLessThan(
       buttons.indexOf(buttonByLabel("Hide selected measurements")),

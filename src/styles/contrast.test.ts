@@ -1,30 +1,8 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-
-const css = (readFileSync(new URL("./tokens.css", import.meta.url), "utf8") as string).replace(
-  /\/\*[\s\S]*?\*\//g,
-  "",
-);
+import { stylesheet } from "../test/cssTestUtils";
 
 type Tokens = Record<string, string>;
-
-function declarations(body: string): Tokens {
-  const result: Tokens = {};
-  for (const match of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
-    result[match[1]!] = match[2]!.trim();
-  }
-  return result;
-}
-
-/** Declarations of every rule whose selector list contains exactly `selector`. */
-function rule(selector: string): Tokens {
-  const result: Tokens = {};
-  for (const match of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const selectors = match[1]!.split(",").map((part) => part.trim());
-    if (selectors.includes(selector)) Object.assign(result, declarations(match[2]!));
-  }
-  return result;
-}
+const { rule } = stylesheet("tokens.css");
 
 const LIGHT_BASE = rule(':root[data-theme="light"]');
 const DARK_BASE = rule(':root[data-theme="dark"]');
@@ -109,32 +87,9 @@ describe.each(Object.keys(THEMES))("high contrast (%s theme)", (theme) => {
     expect(contrast(value(name), value("--color-surface-panel"))).toBeGreaterThanOrEqual(3);
   });
 
-  it.each(STATUS)("status %s reaches 4.5:1 on its surface and on the panel", (status) => {
+  it.each(STATUS)("status %s reaches 4.5:1 on the panel", (status) => {
     const color = value(`--color-status-${status}`);
-    expect(contrast(color, value(`--color-status-${status}-surface`))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(color, value("--color-surface-panel"))).toBeGreaterThanOrEqual(4.5);
-  });
-  it("keeps filled primary and danger button text at 4.5:1 across all states", () => {
-    for (const fill of [
-      "--color-accent-fill",
-      "--color-accent-fill-hover",
-      "--color-accent-fill-active",
-    ]) {
-      expect(
-        contrast(value("--color-on-accent"), value(fill)),
-        `--color-on-accent on ${fill}`,
-      ).toBeGreaterThanOrEqual(4.5);
-    }
-    for (const fill of [
-      "--color-danger-fill",
-      "--color-danger-fill-hover",
-      "--color-danger-fill-active",
-    ]) {
-      expect(
-        contrast(value("--color-on-danger-fill"), value(fill)),
-        `--color-on-danger-fill on ${fill}`,
-      ).toBeGreaterThanOrEqual(4.5);
-    }
   });
 });
 
@@ -152,7 +107,7 @@ describe.each(Object.keys(DEFAULT_THEMES))("default theme (%s)", (theme) => {
     return found;
   };
 
-  it.each(["--color-surface-panel", "--color-surface-raised", "--color-surface-field"])(
+  it.each([...SURFACES, "--color-control-active-surface"])(
     "keeps standard text and focus marks legible on %s",
     (surface) => {
       for (const text of ["--color-text-primary", "--color-text-secondary"]) {
@@ -162,36 +117,40 @@ describe.each(Object.keys(DEFAULT_THEMES))("default theme (%s)", (theme) => {
     },
   );
 
-  it("keeps field borders at 3:1 and pressed secondary text at 4.5:1", () => {
-    expect(
-      contrast(value("--color-text-secondary"), value("--color-control-active-surface")),
-      "--color-text-secondary on --color-control-active-surface",
-    ).toBeGreaterThanOrEqual(4.5);
+  it("keeps field borders at 3:1", () => {
     for (const surface of ["--color-surface-panel", "--color-surface-field"]) {
       expect(
         contrast(value("--color-field-border"), value(surface)),
         `--color-field-border on ${surface}`,
       ).toBeGreaterThanOrEqual(3);
     }
-    for (const fill of [
-      "--color-accent-fill",
-      "--color-accent-fill-hover",
-      "--color-accent-fill-active",
-    ]) {
-      expect(
-        contrast(value("--color-on-accent"), value(fill)),
-        `--color-on-accent on ${fill}`,
-      ).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe.each([
+  ["default light", DEFAULT_THEMES.light!],
+  ["default dark", DEFAULT_THEMES.dark!],
+  ["high contrast light", THEMES.light!],
+  ["high contrast dark", THEMES.dark!],
+] as const)("%s controls", (_, tokens) => {
+  it.each([
+    ["accent", "--color-on-accent"],
+    ["danger", "--color-on-danger-fill"],
+  ])("keeps %s button text at 4.5:1 across all states", (variant, text) => {
+    for (const state of ["", "-hover", "-active"]) {
+      const fill = `--color-${variant}-fill${state}`;
+      expect(contrast(tokens[text]!, tokens[fill]!), `${text} on ${fill}`).toBeGreaterThanOrEqual(
+        4.5,
+      );
     }
-    for (const fill of [
-      "--color-danger-fill",
-      "--color-danger-fill-hover",
-      "--color-danger-fill-active",
-    ]) {
-      expect(
-        contrast(value("--color-on-danger-fill"), value(fill)),
-        `--color-on-danger-fill on ${fill}`,
-      ).toBeGreaterThanOrEqual(4.5);
-    }
+  });
+
+  it.each([...STATUS, "danger"])("keeps %s badge text at 4.5:1", (status) => {
+    const color = status === "danger" ? "--color-danger-semantic" : `--color-status-${status}`;
+    const background = `--color-status-${status}-surface`;
+    expect(
+      contrast(tokens[color]!, tokens[background]!),
+      `${color} on ${background}`,
+    ).toBeGreaterThanOrEqual(4.5);
   });
 });

@@ -610,6 +610,7 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
     act(() => root.unmount());
     container.remove();
     setSelectedCountItem(null);
+    resetAppPreferences();
   });
 
   function renderLayer({
@@ -931,6 +932,22 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
       expect(onVertexDragCancellationChange).not.toHaveBeenCalled();
       act(() => (handle.onClick as (event: unknown) => void)(event));
       expect(onSelectMeasurement).toHaveBeenCalledWith("polygon-1", true);
+    },
+  );
+
+  it.each([
+    ["tight", "small", 8, 10.2],
+    ["wide", "large", 16, 15],
+  ] as const)(
+    "keeps %s hit targets and %s labels in screen pixels",
+    (tolerance, size, hit, font) => {
+      setAppPreference("hitTolerance", tolerance);
+      setAppPreference("labelSize", size);
+      for (const zoom of [0.5, 2]) {
+        renderLayer({ transform: { zoom, panX: 0, panY: 0 } });
+        expect(Number(captured.lines.at(-1)?.hitStrokeWidth) * zoom).toBeCloseTo(hit);
+        expect(Number(captured.texts.at(-1)?.fontSize) * zoom).toBeCloseTo(font);
+      }
     },
   );
 

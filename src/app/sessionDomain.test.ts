@@ -62,7 +62,8 @@ function addXyScale(
 
 describe("session domain reducer", () => {
   it("rejects programmatic measurement creation without a valid active calibration", () => {
-    const lineResult = sessionReducer(loadedState(), {
+    const initial = loadedState();
+    const lineResult = sessionReducer(initial, {
       type: "ADD_MEASUREMENT",
       pageNumber: 1,
       id: "line-1",
@@ -72,9 +73,10 @@ describe("session domain reducer", () => {
         { x: 10, y: 0 },
       ],
     });
-    expect(lineResult.session?.pages[1]?.measurements).toHaveLength(0);
+    expect(lineResult.session).toBe(initial.session);
+    expect(lineResult.error).toBe("Select a valid scale before creating measurements.");
 
-    const polygonResult = sessionReducer(loadedState(), {
+    const polygonResult = sessionReducer(initial, {
       type: "ADD_MEASUREMENT",
       pageNumber: 1,
       id: "polygon-1",
@@ -85,8 +87,8 @@ describe("session domain reducer", () => {
         { x: 10, y: 10 },
       ],
     });
-    expect(polygonResult.session?.pages[1]?.measurements).toHaveLength(0);
-    expect(polygonResult.error).toContain("valid scale");
+    expect(polygonResult.session).toBe(initial.session);
+    expect(polygonResult.error).toBe("Select a valid scale before creating measurements.");
   });
 
   it("creates consecutive Line measurements", () => {
@@ -165,7 +167,7 @@ describe("session domain reducer", () => {
     });
 
     expect(state.session!.pages[1]!.measurements).toEqual([]);
-    expect(state.error).toContain("invalid set of vertices");
+    expect(state.error).toBe("A polygon has an invalid set of vertices.");
   });
 
   it("accepts Polygon completion with a diagonal closing edge", () => {
@@ -644,7 +646,7 @@ describe("session domain reducer", () => {
       name: "   ",
     });
     expect(state.session?.pages[1]?.measurements[0]?.name).toBe("Hallway");
-    expect(state.error).toContain("cannot be empty");
+    expect(state.error).toBe("Measurement name cannot be empty.");
     const recovered = deserializeSessionForRecovery(serializeSession(state.session!)).session;
     expect(recovered.pages[1]?.measurements[0]?.name).toBe("Hallway");
   });
@@ -717,7 +719,8 @@ describe("session domain reducer", () => {
   });
 
   it("rejects invalid calibration data and duplicate calibration IDs in domain state", () => {
-    const identicalPoints = sessionReducer(loadedState(), {
+    const empty = loadedState();
+    const identicalPoints = sessionReducer(empty, {
       type: "ADD_CALIBRATION",
       pageNumber: 1,
       id: "scale-1",
@@ -729,10 +732,12 @@ describe("session domain reducer", () => {
         referenceDistanceMm: 1000,
       },
     });
-    expect(identicalPoints.session?.pages[1]?.calibrations).toHaveLength(0);
-    expect(identicalPoints.error).toContain("distinct points");
+    expect(identicalPoints.session).toBe(empty.session);
+    expect(identicalPoints.error).toBe(
+      "Scale requires a unique ID, two distinct points, and a valid distance greater than zero.",
+    );
 
-    const infiniteDistance = sessionReducer(loadedState(), {
+    const infiniteDistance = sessionReducer(empty, {
       type: "ADD_CALIBRATION",
       pageNumber: 1,
       id: "scale-1",
@@ -744,8 +749,10 @@ describe("session domain reducer", () => {
         referenceDistanceMm: Number.POSITIVE_INFINITY,
       },
     });
-    expect(infiniteDistance.session?.pages[1]?.calibrations).toHaveLength(0);
-    expect(infiniteDistance.error).toContain("valid distance");
+    expect(infiniteDistance.session).toBe(empty.session);
+    expect(infiniteDistance.error).toBe(
+      "Scale requires a unique ID, two distinct points, and a valid distance greater than zero.",
+    );
 
     let state = addScale(loadedState(), "scale-1", "Scale 1");
     state = sessionReducer(state, {
@@ -761,7 +768,9 @@ describe("session domain reducer", () => {
       },
     });
     expect(state.session?.pages[1]?.calibrations).toHaveLength(1);
-    expect(state.error).toContain("unique ID");
+    expect(state.error).toBe(
+      "Scale requires a unique ID, two distinct points, and a valid distance greater than zero.",
+    );
   });
 
   it("updates valid uniform reference points without changing IDs, links, or geometry", () => {
@@ -813,7 +822,10 @@ describe("session domain reducer", () => {
         { x: 1, y: 1 },
       ],
     });
-    expect(invalidUniform.session).toEqual(uniform.session);
+    expect(invalidUniform.session).toBe(uniform.session);
+    expect(invalidUniform.error).toBe(
+      "Scale reference requires distinct points and a valid uniform, X, or Y orientation.",
+    );
 
     const xy = addXyScale(loadedState(), "xy", "X/Y");
     const invalidX = sessionReducer(xy, {
@@ -836,8 +848,14 @@ describe("session domain reducer", () => {
         { x: 10, y: 0 },
       ],
     });
-    expect(invalidX.session).toEqual(xy.session);
-    expect(invalidY.session).toEqual(xy.session);
+    expect(invalidX.session).toBe(xy.session);
+    expect(invalidX.error).toBe(
+      "Scale reference requires distinct points and a valid uniform, X, or Y orientation.",
+    );
+    expect(invalidY.session).toBe(xy.session);
+    expect(invalidY.error).toBe(
+      "Scale reference requires distinct points and a valid uniform, X, or Y orientation.",
+    );
   });
 
   it.each(["x", "y"] as const)(
@@ -878,10 +896,17 @@ describe("session domain reducer", () => {
         reference: axis,
         points: [points[0], points[1]],
       });
-      for (const result of [created, recalibrated, edited]) {
+      for (const result of [created, recalibrated, edited])
         expect(result.session).toBe(state.session);
-        expect(result.error).not.toBeNull();
-      }
+      expect(created.error).toBe(
+        "Scale requires a unique ID, two distinct points, and a valid distance greater than zero.",
+      );
+      expect(recalibrated.error).toBe(
+        "Scale requires two distinct points and a valid distance greater than zero.",
+      );
+      expect(edited.error).toBe(
+        "Scale reference requires distinct points and a valid uniform, X, or Y orientation.",
+      );
     },
   );
 
@@ -1086,8 +1111,12 @@ describe("renaming classification dimensions and values", () => {
   it("rejects renaming a dimension or value that does not exist", () => {
     const state = catalogState();
     expect(renameDimension(state, "missing", "New").session).toBe(state.session);
-    expect(renameDimension(state, "missing", "New").error).not.toBeNull();
+    expect(renameDimension(state, "missing", "New").error).toBe(
+      "Classification dimension names must be unique and non-empty.",
+    );
     expect(renameValue(state, "missing", "New").session).toBe(state.session);
-    expect(renameValue(state, "missing", "New").error).not.toBeNull();
+    expect(renameValue(state, "missing", "New").error).toBe(
+      "Classification value names must be unique and non-empty.",
+    );
   });
 });

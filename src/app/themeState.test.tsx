@@ -3,6 +3,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubMediaQuery } from "../test/domTestUtils";
 import {
   SYSTEM_THEME_QUERY,
   THEME_STORAGE_KEY,
@@ -10,45 +11,6 @@ import {
   useTheme,
   type ThemePreference,
 } from "./themeState";
-
-class MatchMediaController {
-  private dark = false;
-  private readonly listeners = new Set<(event: MediaQueryListEvent) => void>();
-
-  constructor(initialDark = false) {
-    this.dark = initialDark;
-  }
-
-  readonly matchMedia = (query: string): MediaQueryList => {
-    const getMatches = () => (query === SYSTEM_THEME_QUERY ? this.dark : false);
-    return {
-      media: query,
-      get matches() {
-        return getMatches();
-      },
-      onchange: null,
-      addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => {
-        this.listeners.add(listener);
-      },
-      removeEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => {
-        this.listeners.delete(listener);
-      },
-      addListener: () => undefined,
-      removeListener: () => undefined,
-      dispatchEvent: () => true,
-    } as MediaQueryList;
-  };
-
-  setDark(dark: boolean) {
-    this.dark = dark;
-    const event = { matches: dark, media: SYSTEM_THEME_QUERY } as MediaQueryListEvent;
-    for (const listener of this.listeners) listener(event);
-  }
-
-  get listenerCount(): number {
-    return this.listeners.size;
-  }
-}
 
 function ThemeProbe() {
   const { preference, resolvedTheme, setPreference } = useTheme();
@@ -64,18 +26,12 @@ function ThemeProbe() {
   );
 }
 
-const originalMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
-
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
-let media: MatchMediaController;
+let media: ReturnType<typeof stubMediaQuery>;
 
 function installMatchMedia(initialDark = false) {
-  media = new MatchMediaController(initialDark);
-  Object.defineProperty(window, "matchMedia", {
-    configurable: true,
-    value: media.matchMedia,
-  });
+  media = stubMediaQuery(SYSTEM_THEME_QUERY, initialDark);
 }
 
 function renderThemeProvider() {
@@ -120,8 +76,6 @@ afterEach(() => {
   root = null;
   container = null;
   vi.restoreAllMocks();
-  if (originalMatchMedia) Object.defineProperty(window, "matchMedia", originalMatchMedia);
-  else delete (window as { matchMedia?: unknown }).matchMedia;
 });
 
 describe("ThemeProvider", () => {
@@ -168,7 +122,7 @@ describe("ThemeProvider", () => {
   it("updates live when the OS changes while System is selected", () => {
     renderThemeProvider();
 
-    act(() => media.setDark(true));
+    act(() => media.set(true));
 
     expect(stateText()).toBe("system:dark");
     expect(document.documentElement.dataset.theme).toBe("dark");
@@ -194,10 +148,7 @@ describe("ThemeProvider", () => {
       removeListener: () => undefined,
       dispatchEvent: () => true,
     } as MediaQueryList;
-    Object.defineProperty(window, "matchMedia", {
-      configurable: true,
-      value: () => mediaQuery,
-    });
+    vi.stubGlobal("matchMedia", () => mediaQuery);
 
     renderThemeProvider();
 
@@ -209,7 +160,7 @@ describe("ThemeProvider", () => {
     renderThemeProvider();
     choose("light");
 
-    act(() => media.setDark(true));
+    act(() => media.set(true));
 
     expect(stateText()).toBe("light:light");
     expect(document.documentElement.dataset.theme).toBe("light");
@@ -227,7 +178,7 @@ describe("ThemeProvider", () => {
     expect(stateText()).toBe("system:dark");
     expect(document.documentElement.dataset.theme).toBe("dark");
 
-    act(() => media.setDark(false));
+    act(() => media.set(false));
     expect(stateText()).toBe("system:light");
 
     act(() => root?.unmount());

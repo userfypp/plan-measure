@@ -4,6 +4,7 @@ import { chooseSelectOption } from "../components/ui/selectTestUtils";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SavedProjectSummary } from "../services/persistence";
 import type { ViewTransform } from "../types/domain";
 import { getMeasurementCalibration } from "../utils/calibration";
 import { pageToScreen } from "../utils/coordinates";
@@ -35,9 +36,33 @@ vi.mock("../features/viewer/PdfAnnotationLayer", async () =>
   (await import("../features/viewer/viewerTestUtils")).createAnnotationLayerMock(),
 );
 
-vi.mock("./usePdfSessionLifecycle", async () =>
-  (await import("../features/viewer/viewerTestUtils")).createSessionLifecycleMock(lifecycle),
-);
+const projects = vi.hoisted(() => ({
+  hasUnsavedMemoryProject: vi.fn(() => false),
+  closeProject: vi.fn(),
+  openProject: vi.fn(),
+  openSampleProject: vi.fn(),
+  importProject: vi.fn(),
+  savedProjects: [] as SavedProjectSummary[],
+  recoveryChecked: true,
+  recoveryIssue: null as string | null,
+  confirmDiscardRecovery: false,
+  continueWithoutRecovery: vi.fn(),
+  showDiscardRecoveryConfirmation: vi.fn(),
+  hideDiscardRecoveryConfirmation: vi.fn(),
+  discardRecovery: vi.fn(),
+}));
+
+vi.mock("./usePdfSessionLifecycle", async () => {
+  const { createSessionLifecycleMock } = await import("../features/viewer/viewerTestUtils");
+  const base = createSessionLifecycleMock(lifecycle);
+  return {
+    ...base,
+    usePdfSessionLifecycle: (options: Parameters<typeof base.usePdfSessionLifecycle>[0]) => ({
+      ...base.usePdfSessionLifecycle(options),
+      ...projects,
+    }),
+  };
+});
 
 describe("App open, calibrate and measure flow", () => {
   let container: HTMLDivElement;
@@ -48,6 +73,12 @@ describe("App open, calibrate and measure flow", () => {
       globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
     ).IS_REACT_ACT_ENVIRONMENT = true;
     resetKonvaCapture();
+    projects.hasUnsavedMemoryProject.mockReturnValue(false);
+    projects.savedProjects = [];
+    projects.recoveryChecked = true;
+    projects.recoveryIssue = null;
+    projects.confirmDiscardRecovery = false;
+    vi.clearAllMocks();
     lifecycle.loading = false;
     lifecycle.session = null;
     lifecycle.pdf = createPdfDocument({ 1: createPdfPage(), 2: createPdfPage() });
@@ -64,7 +95,7 @@ describe("App open, calibrate and measure flow", () => {
     vi.unstubAllGlobals();
   });
 
-  async function openPdf() {
+  async function renderApp() {
     await act(async () =>
       root.render(
         <ThemeProvider>
@@ -72,17 +103,20 @@ describe("App open, calibrate and measure flow", () => {
         </ThemeProvider>,
       ),
     );
+  }
+  async function openPdf() {
+    await renderApp();
     const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
     const file = new File(["%PDF"], "plan.pdf", { type: "application/pdf" });
     Object.defineProperty(input, "files", { value: [file], configurable: true });
     await act(async () => {
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    // The viewer and its panels load through a lazy import(), so poll inside act.
-    await vi.waitFor(async () => {
-      await act(async () => undefined);
-      expect(container.querySelector("canvas")).not.toBeNull();
-    });
+    // Let React start the lazy imports, then settle them inside act. Polling the
+    // canvas alone leaves the other Suspense boundaries racing the next click.
+    await act(async () => vi.dynamicImportSettled());
+    expect(container.querySelector('canvas[aria-label="PDF page 1"]')).not.toBeNull();
+    expect(button("Add scale").disabled).toBe(false);
   }
 
   const session = () => lifecycle.session!;
@@ -135,12 +169,8 @@ describe("App open, calibrate and measure flow", () => {
     await menuItem("Uniform");
     await clickPage(100, 100);
     await clickPage(300, 100);
-    // The dialog loads through a lazy import().
-    await vi.waitFor(async () => {
-      await act(async () => undefined);
-      expect(document.querySelector("dialog")).not.toBeNull();
-    });
-    const dialog = document.querySelector("dialog")!;
+    await act(async () => vi.dynamicImportSettled());
+    const dialog = document.querySelector("dialog[open]")!;
     expect(dialog.textContent).toContain("Enter the real-world distance");
     chooseSelectOption(
       dialog.querySelector<HTMLButtonElement>('button[aria-label="Calibration unit"]')!,
@@ -156,6 +186,152 @@ describe("App open, calibrate and measure flow", () => {
       await act(async () => dialog.querySelector("form")!.requestSubmit());
     }
   }
+
+  it("asks before losing unsaved work and only discards on explicit confirmation", async () => {
+    await openPdf();
+    projects.hasUnsavedMemoryProject.mockReturnValue(true);
+    await press("Close project");
+    expect(document.querySelector("dialog[open]")!.textContent).toContain(
+      "Discard unsaved project?",
+    );
+    expect(projects.closeProject).not.toHaveBeenCalled();
+    await press("Cancel");
+    expect(projects.closeProject).not.toHaveBeenCalled();
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(session().pdf.name).toBe("plan.pdf");
+    await press("Close project");
+    await press("Discard and close");
+    expect(projects.closeProject).toHaveBeenCalledExactlyOnceWith({ discardUnsavedProject: true });
+    expect(document.querySelector("dialog[open]")).toBeNull();
+  });
+
+  it("closes a persisted project without granting discard permission", async () => {
+    await openPdf();
+    await press("Close project");
+    expect(projects.closeProject).toHaveBeenCalledExactlyOnceWith();
+    expect(document.querySelector("dialog[open]")).toBeNull();
+  });
+
+  it("blocks opening during recovery and offers a second decision before permanent discard", async () => {
+    projects.recoveryChecked = false;
+    await renderApp();
+    const checking = () =>
+      [...container.querySelectorAll('[role="status"]')].find(
+        (element) => element.textContent === "Checking for a saved session…",
+      );
+    expect(checking()).toBeDefined();
+    expect(button("Try a sample").disabled).toBe(true);
+    expect(button("Open PDF").disabled).toBe(true);
+    projects.recoveryChecked = true;
+    projects.recoveryIssue = "The project is unreadable.";
+    await renderApp();
+    expect(checking()).toBeUndefined();
+    const dialog = () => document.querySelector("dialog[open]")!;
+    expect(dialog().textContent).toContain("Saved session unavailable");
+    expect(dialog().textContent).toContain(projects.recoveryIssue);
+    await press("Discard saved session");
+    expect(projects.showDiscardRecoveryConfirmation).toHaveBeenCalledOnce();
+    expect(projects.discardRecovery).not.toHaveBeenCalled();
+    projects.confirmDiscardRecovery = true;
+    await renderApp();
+    expect(dialog().textContent).toContain("its local PDF will be permanently removed");
+    await press("Cancel");
+    expect(projects.hideDiscardRecoveryConfirmation).toHaveBeenCalledOnce();
+    expect(projects.discardRecovery).not.toHaveBeenCalled();
+    projects.confirmDiscardRecovery = false;
+    await renderApp();
+    await press("Discard saved session");
+    projects.confirmDiscardRecovery = true;
+    await renderApp();
+    await press("Discard saved session");
+    expect(projects.discardRecovery).toHaveBeenCalledOnce();
+    expect(projects.continueWithoutRecovery).not.toHaveBeenCalled();
+  });
+
+  it("does not replace the unrecovered project with a linked sample", async () => {
+    const href = location.href;
+    try {
+      history.replaceState(null, "", "?sample=1");
+      projects.recoveryIssue = "Unable to read the saved data";
+      await renderApp();
+      expect(location.search).toBe("");
+      expect(projects.openSampleProject).not.toHaveBeenCalled();
+      await press("Continue without recovery");
+      expect(projects.continueWithoutRecovery).toHaveBeenCalledOnce();
+      projects.recoveryIssue = null;
+      await renderApp();
+      expect(projects.openSampleProject).not.toHaveBeenCalled();
+      expect(projects.discardRecovery).not.toHaveBeenCalled();
+    } finally {
+      history.replaceState(null, "", href);
+    }
+  });
+
+  it("opens a linked sample only once after recovery, preserving the rest of the URL", async () => {
+    const href = location.href;
+    try {
+      history.replaceState(null, "", "?source=tests&sample=1#measure");
+      projects.recoveryChecked = false;
+      await renderApp();
+      expect(projects.openSampleProject).not.toHaveBeenCalled();
+      expect(location.search).toContain("sample=1");
+      projects.recoveryChecked = true;
+      await renderApp();
+      expect(projects.openSampleProject).toHaveBeenCalledOnce();
+      expect(location.search + location.hash).toBe("?source=tests#measure");
+      // A repeated event must not open another copy during the same App lifetime.
+      history.replaceState(null, "", "?sample=1");
+      lifecycle.loading = true;
+      await renderApp();
+      lifecycle.loading = false;
+      await renderApp();
+      expect(projects.openSampleProject).toHaveBeenCalledOnce();
+    } finally {
+      history.replaceState(null, "", href);
+    }
+  });
+
+  it("routes sample and recent-project buttons to different actions, ignoring unavailable PDFs", async () => {
+    projects.savedProjects = ["Missing", "Ready"].map((name, index) => ({
+      id: "id-" + index,
+      name,
+      pageCount: 1,
+      savedAt: 1_800_000_000_000,
+      isCurrent: false,
+      pdfAvailable: index === 1,
+    }));
+    await renderApp();
+    await press("Try a sample");
+    expect(projects.openSampleProject).toHaveBeenCalledOnce();
+    const recent = [...container.querySelectorAll<HTMLButtonElement>("li button")];
+    expect(recent).toHaveLength(2);
+    expect(recent[0]!.textContent).toContain("Missing");
+    await act(async () => recent[0]!.click());
+    expect(projects.openProject).not.toHaveBeenCalled();
+    await act(async () => recent[1]!.click());
+    expect(projects.openProject).toHaveBeenCalledExactlyOnceWith("id-1");
+    await press("All projects");
+    await act(async () => vi.dynamicImportSettled());
+    expect(document.querySelector("dialog[open] h2")!.textContent).toBe("Projects");
+  });
+
+  it("hands a legacy backup chosen in Projects to the importer, not the PDF loader", async () => {
+    await renderApp();
+    await press("Projects");
+    await act(async () => vi.dynamicImportSettled());
+    const input = container.querySelector<HTMLInputElement>('input[accept*=".planmeasure"]')!;
+    const pick = vi.spyOn(input, "click");
+    await press("Import project");
+    expect(pick).toHaveBeenCalledOnce();
+    const file = new File(["backup"], "old.planmeasure");
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(projects.importProject).toHaveBeenCalledExactlyOnceWith(file);
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(lifecycle.session).toBeNull();
+  });
 
   it("opens a PDF into a two-page session with the viewer on page 1 and nothing measured", async () => {
     await openPdf();

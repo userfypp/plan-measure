@@ -336,6 +336,55 @@ describe("thumbnails across panels", () => {
     queues.push(result);
     return result;
   }
+  it.each(["getPage", "viewport", "context", "render"])(
+    "isolates a %s failure, retains neighbors and retries only on reopening",
+    async (failure) => {
+      const pdf = pdfDouble({ automatic: true });
+      const first = acquire(pdf.document);
+      if (failure === "getPage") pdf.getPage.mockRejectedValueOnce(new Error("Cannot read page"));
+      if (failure === "viewport")
+        vi.spyOn(pdf.page, "getViewport").mockReturnValueOnce({ width: 0, height: 0 } as ReturnType<
+          PDFPageProxy["getViewport"]
+        >);
+      if (failure === "context")
+        vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValueOnce(null);
+      if (failure === "render") {
+        pdf.render.mockImplementationOnce(
+          () =>
+            ({
+              promise: Promise.reject(new Error("Render failed")),
+              cancel: vi.fn(),
+            }) as unknown as RenderTask,
+        );
+      }
+      first.setWindow([3, 4]);
+      await tick();
+      await tick();
+      expect(pdf.getPage.mock.calls).toEqual([[3], [4]]);
+      expect(first.get(3)).toBeUndefined();
+      const neighbor = first.get(4)!;
+      expect(neighbor.width).toBeGreaterThan(0);
+      expect(pdf.cleanup).toHaveBeenCalledTimes(failure === "getPage" ? 1 : 2);
+      if (failure === "render" || failure === "context") {
+        const failedCanvas = vi.mocked(HTMLCanvasElement.prototype.getContext).mock
+          .contexts[0] as HTMLCanvasElement;
+        expect([failedCanvas.width, failedCanvas.height]).toEqual([0, 0]);
+      }
+
+      first.setWindow([3, 4]);
+      await tick();
+      expect(pdf.getPage).toHaveBeenCalledTimes(2);
+      first.park();
+      expect([...parkedThumbnails(pdf.document).keys()]).toEqual([4]);
+      const reopened = acquire(pdf.document);
+      reopened.setWindow([3, 4]);
+      await tick();
+      expect(pdf.getPage.mock.calls).toEqual([[3], [4], [3]]);
+      expect(reopened.get(3)?.width).toBeGreaterThan(0);
+      expect(reopened.get(4)).toBe(neighbor);
+    },
+  );
+
   it("keeps a closed panel's previews for the next panel of the same document only", async () => {
     const pdf = pdfDouble({ automatic: true }),
       other = pdfDouble({ automatic: true });

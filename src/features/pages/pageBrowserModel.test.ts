@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { PAGE_OVERSCAN, PAGE_ROW_HEIGHT, pageWindow } from "./pageBrowserModel";
+import {
+  PAGE_OVERSCAN,
+  PAGE_ROW_HEIGHT,
+  pageWindow,
+  initialPageWindow,
+  filterPages,
+  pageBrowserLabel,
+  parsePhysicalPage,
+} from "./pageBrowserModel";
 
 const ROW = PAGE_ROW_HEIGHT;
 
@@ -57,5 +65,20 @@ describe("pageWindow", () => {
         }
       }
     }
+  });
+});
+
+describe("page search model", () => {
+  it("predicts the initial window with the current page scrolled just into view", () => {
+    expect(initialPageWindow(500, 1, 320)).toEqual([1, 2, 3, 4]);
+    expect(initialPageWindow(500, 250, 320)).toEqual([249, 250, 247, 248, 251, 252]);
+    expect(initialPageWindow(3, 3, 900)).toEqual([1, 2, 3]);
+  });
+  it("falls back to physical numbers and never guesses numeric labels for direct navigation", () => {
+    expect(filterPages(5, null, " 4 ")).toEqual([4]);
+    expect(filterPages(4, ["i", "ii", "iii", "iv"], " IV ")).toEqual([4]);
+    expect(parsePhysicalPage("iv", 500)).toBeNull();
+    expect(parsePhysicalPage("1e2", 500)).toBeNull();
+    expect(pageBrowserLabel(1, ["  Plan A  "])).toBe("  Plan A  ");
   });
 });

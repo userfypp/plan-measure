@@ -5,8 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { KeyboardGeometryHelp } from "./KeyboardGeometryHelp";
 import type { Measurement } from "../../types/domain";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { layer, stylesheet } from "../../test/cssTestUtils";
 
 let root: Root;
 let container: HTMLDivElement;
@@ -64,33 +63,10 @@ it("keeps help visible past notification timeout and dismisses only on explicit 
   expect(container.textContent).toBe("");
 });
 it("paints the keyboard cursor above the help without intercepting its controls", () => {
-  const stylesheet = document.createElement("style");
-  const tokens = readFileSync(resolve(import.meta.dirname, "../../styles/tokens.css"), "utf8");
-  // jsdom does not resolve var(), so inline the z-index tokens the stylesheet references.
-  stylesheet.textContent = readFileSync(
-    resolve(import.meta.dirname, "PdfViewer.module.css"),
-    "utf8",
-  ).replace(
-    /var\((--z-[a-z-]+)\)/g,
-    (_match: string, name: string) => new RegExp(`${name}: (\\d+);`).exec(tokens)![1]!,
-  );
-  document.head.append(stylesheet);
-  try {
-    const help = document.createElement("div");
-    help.className = "keyboardFeedback";
-    container.append(help);
-    const helpLayer = Number(getComputedStyle(help).zIndex);
-    expect(getComputedStyle(help).cursor).toBe("auto");
-
-    const cursor = document.createElement("div");
-    cursor.className = "keyboardCursor";
-    container.append(cursor);
-    const style = getComputedStyle(cursor);
-    expect(Number(style.zIndex)).toBeGreaterThan(helpLayer);
-    expect(style.pointerEvents).toBe("none");
-  } finally {
-    stylesheet.remove();
-  }
+  const viewer = stylesheet("PdfViewer.module.css");
+  expect(layer(viewer, ".keyboardCursor")).toBeGreaterThan(layer(viewer, ".keyboardFeedback"));
+  expect(viewer.rule(".keyboardFeedback").cursor).toBe("auto");
+  expect(viewer.rule(".keyboardCursor")["pointer-events"]).toBe("none");
 });
 it("exposes whole-measurement and vertex editing as accessible explicit choices", () => {
   render(true);

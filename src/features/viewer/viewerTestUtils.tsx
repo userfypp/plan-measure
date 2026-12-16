@@ -11,10 +11,18 @@ import {
   type ReactNode,
 } from "react";
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
-import { vi } from "vitest";
+import { onTestFinished, vi } from "vitest";
 import { createEmptySession } from "../../app/sessionState";
-import { stubDialogMethods, stubMatchMedia } from "../../test/domTestUtils";
+import {
+  ControlledResizeObserver,
+  rect,
+  stubDialogMethods,
+  stubMatchMedia,
+  stubResizeObserver,
+} from "../../test/domTestUtils";
 import type { CurrentSession, PageState, Point } from "../../types/domain";
+
+export { ControlledResizeObserver, rect };
 
 export type CapturedProps = Record<string, unknown>;
 
@@ -240,49 +248,14 @@ export function konvaPointerEvent(
   };
 }
 
-export function rect(width: number, height: number): DOMRect {
-  return {
-    x: 0,
-    y: 0,
-    width,
-    height,
-    top: 0,
-    right: width,
-    bottom: height,
-    left: 0,
-    toJSON: () => ({}),
-  } as DOMRect;
-}
-
-export class ControlledResizeObserver implements ResizeObserver {
-  static instances: ControlledResizeObserver[] = [];
-  readonly callback: ResizeObserverCallback;
-  target: Element | null = null;
-
-  constructor(callback: ResizeObserverCallback) {
-    this.callback = callback;
-    ControlledResizeObserver.instances.push(this);
-  }
-
-  observe(target: Element): void {
-    this.target = target;
-  }
-
-  unobserve(): void {}
-
-  disconnect(): void {}
-}
-
 /**
  * Installs the DOM doubles the viewer needs in jsdom (matchMedia, `<dialog>`, ResizeObserver, canvas
- * and viewer size). Call it in `beforeEach`; `vi.restoreAllMocks()`/`unstubAllGlobals()` undo it,
- * except the `<dialog>` methods, which stay for the rest of the file.
+ * and viewer size). Call it in beforeEach; all doubles are restored after the test.
  */
 export function installViewerDomDoubles(): void {
   stubMatchMedia((query) => query.includes("(any-pointer: fine)"));
-  stubDialogMethods();
-  ControlledResizeObserver.instances = [];
-  vi.stubGlobal("ResizeObserver", ControlledResizeObserver);
+  onTestFinished(stubDialogMethods());
+  stubResizeObserver();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
     () => ({ drawImage: vi.fn() }) as unknown as CanvasRenderingContext2D,
   );

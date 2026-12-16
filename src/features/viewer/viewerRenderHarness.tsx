@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useRef,
   type ReactNode,
+  type CSSProperties,
 } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
@@ -16,6 +17,7 @@ import { ThemeProvider } from "../../app/themeState";
 import { useWorkspaceState, WorkspaceProvider } from "../../app/workspaceState";
 import type { PageState, Point, Tool } from "../../types/domain";
 import { PdfViewer } from "./PdfViewer";
+import type { CalibrationReferenceEditPreview } from "./PdfAnnotationLayer";
 import { type ScaleCheckStore } from "../calibration/scaleCheckState";
 import { ScaleCheckPanel } from "../calibration/ScaleCheckPanel";
 import {
@@ -29,7 +31,12 @@ import {
   ViewerInteractionCommandsProvider,
 } from "./ViewerInteractionCommands";
 import { ViewerBottomExclusionProvider } from "./viewerLayout";
-import { stubMatchMedia } from "../../test/domTestUtils";
+import {
+  ControlledResizeObserver,
+  rect,
+  stubMatchMedia,
+  stubResizeObserver,
+} from "../../test/domTestUtils";
 const pdfJs = vi.hoisted(() => ({
   getDocument: vi.fn(),
   workerOptions: {} as { workerSrc?: string },
@@ -37,15 +44,17 @@ const pdfJs = vi.hoisted(() => ({
 
 type CapturedProps = Record<string, unknown>;
 interface MockStageProps {
+  style?: CSSProperties;
   children?: ReactNode;
-  [key: string]: unknown;
 }
 const konvaCapture = vi.hoisted(() => ({
   circles: [] as CapturedProps[],
   lines: [] as CapturedProps[],
   rects: [] as CapturedProps[],
+  shapes: [] as CapturedProps[],
   groups: [] as CapturedProps[],
   cachePanStates: [] as unknown[],
+  deferDraw: false,
   layers: [] as CapturedProps[],
   stages: [] as CapturedProps[],
   annotationLayers: [] as CapturedProps[],
@@ -79,7 +88,11 @@ vi.mock("react-konva", () => ({
   ),
   Layer: forwardRef<unknown, { children?: ReactNode; [key: string]: unknown }>(
     ({ children, ...props }, ref) => {
-      const nodeRef = useRef({ draw: vi.fn() });
+      // Opt in to the asynchronous Konva path so a test can release onDraw independently of PDF.js.
+      const nodeRef = useRef({
+        draw: vi.fn(),
+        ...(konvaCapture.deferDraw ? { on: vi.fn(), batchDraw: vi.fn() } : {}),
+      });
       useImperativeHandle(ref, () => nodeRef.current);
       useLayoutEffect(() => {
         konvaCapture.layers.push({ ...props, node: nodeRef.current });
@@ -95,13 +108,17 @@ vi.mock("react-konva", () => ({
     konvaCapture.rects.push(props);
     return null;
   },
+  Shape: (props: CapturedProps) => {
+    konvaCapture.shapes.push(props);
+    return null;
+  },
   Stage: forwardRef<unknown, MockStageProps>(({ children, ...props }, ref) => {
     const contentRef = useRef<HTMLDivElement>(null);
     useImperativeHandle(ref, () => ({ getContent: () => contentRef.current }));
     konvaCapture.stages.push({ ...props, children });
     const stageChildren = children as ReactNode;
     return (
-      <div ref={contentRef} data-testid="konva-content">
+      <div ref={contentRef} style={props.style} data-testid="konva-content">
         {stageChildren}
       </div>
     );
@@ -159,40 +176,6 @@ function createPageState(pageNumber: number): PageState {
       count: 1,
     },
   };
-}
-
-class ControlledResizeObserver implements ResizeObserver {
-  static instances: ControlledResizeObserver[] = [];
-
-  readonly callback: ResizeObserverCallback;
-  target: Element | null = null;
-
-  constructor(callback: ResizeObserverCallback) {
-    this.callback = callback;
-    ControlledResizeObserver.instances.push(this);
-  }
-
-  observe(target: Element): void {
-    this.target = target;
-  }
-
-  unobserve(): void {}
-
-  disconnect(): void {}
-
-  emit(width: number, height: number): void {
-    if (!this.target) throw new Error("ResizeObserver has no observed target.");
-    const contentRect = rect(width, height) as DOMRectReadOnly;
-    this.callback(
-      [
-        {
-          target: this.target,
-          contentRect,
-        } as ResizeObserverEntry,
-      ],
-      this,
-    );
-  }
 }
 
 interface Deferred<T> {
@@ -290,20 +273,6 @@ function createPdfDocument(pages: Record<number, PDFPageProxy>): {
   return { document, getPage };
 }
 
-function rect(width: number, height: number): DOMRect {
-  return {
-    x: 0,
-    y: 0,
-    width,
-    height,
-    top: 0,
-    right: width,
-    bottom: height,
-    left: 0,
-    toJSON: () => ({}),
-  } as DOMRect;
-}
-
 function ErrorProbe() {
   const { state } = useAppState();
   return <output data-testid="viewer-error">{state.error ?? ""}</output>;
@@ -318,6 +287,9 @@ interface ViewerHarnessProps {
   authoringCapability?: AuthoringCapability;
   onChooseTool?: (tool: Tool) => void;
   onCalibrationCandidate?: (points: [Point, Point]) => void;
+  onCalibrationCancel?: () => void;
+  calibrationReferenceEdit?: CalibrationReferenceEditPreview | null;
+  onCalibrationReferenceEditCancel?: () => void;
   scaleCheckStore?: ScaleCheckStore;
   showScaleCheckPanel?: boolean;
 }
@@ -336,6 +308,9 @@ function ViewerHarness({
   }),
   onChooseTool = noop,
   onCalibrationCandidate = noop,
+  onCalibrationCancel = noop,
+  calibrationReferenceEdit = null,
+  onCalibrationReferenceEditCancel = noop,
   scaleCheckStore,
   showScaleCheckPanel = false,
 }: ViewerHarnessProps) {
@@ -362,11 +337,11 @@ function ViewerHarness({
                       onChooseTool={onChooseTool}
                       onCalibrationCandidate={onCalibrationCandidate}
                       scaleCheckStore={scaleCheckStore}
-                      onCalibrationCancel={noop}
-                      calibrationReferenceEdit={null}
+                      onCalibrationCancel={onCalibrationCancel}
+                      calibrationReferenceEdit={calibrationReferenceEdit}
                       measurementEditingBlocked={false}
                       onCalibrationReferencePointsChange={noop}
-                      onCalibrationReferenceEditCancel={noop}
+                      onCalibrationReferenceEditCancel={onCalibrationReferenceEditCancel}
                     />
                     {showScaleCheckPanel && scaleCheckStore && (
                       <ScaleCheckPanel store={scaleCheckStore} />
@@ -396,20 +371,21 @@ beforeEach(() => {
   stubMatchMedia();
   viewerRect = rect(VIEWER_WIDTH, VIEWER_HEIGHT);
   drawImage = vi.fn();
-  ControlledResizeObserver.instances = [];
   konvaCapture.circles.length = 0;
   konvaCapture.lines.length = 0;
   konvaCapture.rects.length = 0;
+  konvaCapture.shapes.length = 0;
   konvaCapture.groups.length = 0;
   konvaCapture.cachePanStates.length = 0;
   konvaCapture.layers.length = 0;
+  konvaCapture.deferDraw = false;
   konvaCapture.stages.length = 0;
   konvaCapture.annotationLayers.length = 0;
   sessionProbe = null;
   workspaceProbe = null;
   interactionProbe = null;
   pdfJs.getDocument.mockReset();
-  vi.stubGlobal("ResizeObserver", ControlledResizeObserver);
+  stubResizeObserver();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
     () => ({ drawImage }) as unknown as CanvasRenderingContext2D,
   );
@@ -478,39 +454,15 @@ function stageCursor(): string {
 
 async function mountViewer(
   document: PDFDocumentProxy,
-  options: {
-    keyboardAuthoringEnabled?: boolean;
-    page?: PageState;
-    registerNavigation?: ViewerNavigationRegistration;
-    strict?: boolean;
-    bottomExclusion?: number;
-    authoringCapability?: AuthoringCapability;
-    onChooseTool?: (tool: Tool) => void;
-    onCalibrationCandidate?: (points: [Point, Point]) => void;
-    scaleCheckStore?: ScaleCheckStore;
-    showScaleCheckPanel?: boolean;
-  } = {},
+  { strict, ...options }: Omit<ViewerHarnessProps, "document"> & { strict?: boolean } = {},
 ) {
-  const content = (
-    <ViewerHarness
-      document={document}
-      keyboardAuthoringEnabled={options.keyboardAuthoringEnabled}
-      page={options.page}
-      registerNavigation={options.registerNavigation}
-      bottomExclusion={options.bottomExclusion}
-      authoringCapability={options.authoringCapability}
-      onChooseTool={options.onChooseTool}
-      onCalibrationCandidate={options.onCalibrationCandidate}
-      scaleCheckStore={options.scaleCheckStore}
-      showScaleCheckPanel={options.showScaleCheckPanel}
-    />
-  );
+  const content = <ViewerHarness document={document} {...options} />;
   if (options.keyboardAuthoringEnabled ?? true) {
     const { preloadKeyboardAuthoring } = await import("./PdfViewer");
     await preloadKeyboardAuthoring();
   }
   await act(async () => {
-    root.render(options.strict ? <StrictMode>{content}</StrictMode> : content);
+    root.render(strict ? <StrictMode>{content}</StrictMode> : content);
   });
 }
 

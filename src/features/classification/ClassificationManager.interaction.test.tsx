@@ -111,9 +111,7 @@ function selectMenuItem(triggerLabel: string, itemLabel: string) {
 }
 
 beforeEach(() => {
-  (
-    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
-  ).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -157,6 +155,83 @@ describe("ClassificationManager interactions", () => {
     act(() => buttonIn(renameForm, "Save").click());
     expect(props.onRenameDimension).toHaveBeenCalledWith("trade", "Trade renamed");
   });
+
+  it.each(["dimension", "value"] as const)(
+    "validates a %s rename against live names and allows correction",
+    (kind) => {
+      const props = createProps();
+      renderManager(props);
+      const isDimension = kind === "dimension";
+      selectMenuItem(
+        isDimension ? "Actions for dimension Trade" : "Actions for value Electrical",
+        "Rename",
+      );
+      const input = inputByLabel(`Rename ${kind}`);
+      const save = () => act(() => buttonIn(input.form!, "Save").click());
+      const error = () => input.form!.querySelector('[role="alert"]')?.textContent;
+      setInputValue(input, "  ");
+      save();
+      expect(error()).toBe("Name cannot be empty.");
+
+      // A competing entry appears after the form was opened.
+      const updated = structuredClone(catalog);
+      updated.dimensions.push({ id: "coffee", name: "Café", values: [], archived: false });
+      updated.dimensions[0]!.values.push({ id: "level", name: "Étage", archived: true });
+      renderClosed({ ...props, catalog: updated });
+      setInputValue(input, isDimension ? " CAFE\u0301 " : " E\u0301TAGE ");
+      save();
+      expect(error()).toBe(
+        isDimension ? "Dimension names must be unique." : "Value names must be unique.",
+      );
+      expect(props.onRenameDimension).not.toHaveBeenCalled();
+      expect(props.onRenameValue).not.toHaveBeenCalled();
+
+      setInputValue(input, isDimension ? " TRADE " : " ELECTRICAL ");
+      save();
+      if (isDimension)
+        expect(props.onRenameDimension).toHaveBeenCalledExactlyOnceWith("trade", "TRADE");
+      else
+        expect(props.onRenameValue).toHaveBeenCalledExactlyOnceWith(
+          "trade",
+          "electrical",
+          "ELECTRICAL",
+        );
+      expect(container!.querySelector('[role="alert"]')).toBeNull();
+      expect(input.isConnected).toBe(false);
+    },
+  );
+
+  it.each(["dimension", "value"] as const)(
+    "rejects an open %s rename when its target was archived",
+    (kind) => {
+      const props = createProps();
+      renderManager(props);
+      const isDimension = kind === "dimension";
+      selectMenuItem(
+        isDimension ? "Actions for dimension Trade" : "Actions for value Electrical",
+        "Rename",
+      );
+      const input = inputByLabel(`Rename ${kind}`);
+      setInputValue(input, "New");
+      const updated = structuredClone(catalog);
+      const trade = updated.dimensions[0]!;
+      if (isDimension) trade.archived = true;
+      else trade.values[0]!.archived = true;
+      renderClosed({ ...props, catalog: updated });
+      act(() => buttonIn(input.form!, "Save").click());
+      expect(input.form!.querySelector('[role="alert"]')?.textContent).toBe(
+        `Restore this ${kind} before editing it.`,
+      );
+      expect(props.onRenameDimension).not.toHaveBeenCalled();
+      expect(props.onRenameValue).not.toHaveBeenCalled();
+      // A deleted target must no longer expose a submit action.
+      renderClosed({
+        ...props,
+        catalog: { dimensions: isDimension ? [] : [{ ...trade, values: [] }] },
+      });
+      expect(container!.querySelector('form[aria-label="Rename classification"]')).toBeNull();
+    },
+  );
 
   it("preserves archive callbacks and assignment-preservation semantics", () => {
     const props = createProps();
@@ -225,6 +300,8 @@ describe("ClassificationManager interactions", () => {
 
   it("disables deletion menus along with the catalog", () => {
     renderManager(createProps({ disabled: true }));
+    expect(inputByLabel("New dimension").disabled).toBe(true);
+    expect(inputByLabel("New value for Trade").disabled).toBe(true);
     expect(buttonByLabel("Actions for dimension Trade").disabled).toBe(true);
     expect(buttonByLabel("Actions for value Electrical").disabled).toBe(true);
   });

@@ -143,3 +143,46 @@ test("without an open release PR nothing is saved", async () => {
   assert.deepEqual(await saveChoice(api, repository, "major"), { saved: false, pr: null });
   assert.ok(state.calls.every((call) => call.method === "GET"));
 });
+
+test("keeping a bump ignores forks and detects multiple release PRs across pages", async () => {
+  const foreign = releasePr([bumpLabel("patch")]);
+  foreign.head.repo.full_name = "elsewhere/planispan";
+  const { api } = fixture();
+  const first = Array(100).fill(foreign);
+  const paged = async (path) => {
+    if (path === pullsPath) return first;
+    if (path === pullsPath.replace("&page=1", "&page=2")) return [releasePr([bumpLabel("major")])];
+    return api(path);
+  };
+  assert.deepEqual(await resolveReleaseAs(paged, repository, "keep"), {
+    bump: "major",
+    releaseAs: "3.0.0",
+  });
+  first[0] = { ...releasePr([]), number: 8 };
+  await assert.rejects(
+    () => saveChoice(paged, repository, "auto"),
+    /More than one open release PR/,
+  );
+});
+
+test("a missing or invalid manifest and a silently lost label fail closed", async () => {
+  for (const file of [null, { encoding: "utf8", content: "{}" }, { encoding: "base64" }])
+    await assert.rejects(
+      () => resolveReleaseAs(async () => file, repository, "major"),
+      /Could not read the release manifest from main/,
+    );
+  await assert.rejects(
+    () => resolveReleaseAs(fixture({ version: "3.0.0-rc.1" }).api, repository, "minor"),
+    /stable X\.Y\.Z/,
+  );
+  const { api } = fixture();
+  await assert.rejects(
+    () =>
+      saveChoice(
+        (path, options) => (path === root + "/issues/7/labels" ? [] : api(path, options)),
+        repository,
+        "patch",
+      ),
+    /label reconciliation failed/,
+  );
+});

@@ -140,6 +140,7 @@ export function ClassificationTemplateLibrary({
       );
       setApplied(template.id);
     } else {
+      setStatus("");
       setApplied(null);
     }
   }

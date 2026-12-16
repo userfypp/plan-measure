@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PageState, PathMeasurement } from "../../types/domain";
 import {
   createMeasurementViewModel,
+  getMeasurementEmptyMessage,
   type MeasurementValueLabelCache,
 } from "./measurementViewModels";
 
@@ -91,5 +92,81 @@ describe("revision clouds in measurement view models", () => {
     expect(labels(false)).toBe("No measures");
     expect(labels(true)).toBe("P 3.41 m · A 0.50 m²");
     expect(labels(false)).toBe("No measures");
+  });
+});
+
+describe("measurement list labels", () => {
+  const diagonal = {
+    id: "diagonal",
+    name: "Diagonal",
+    type: "line" as const,
+    calibrationId: "survey",
+    visible: true,
+    classificationValueIds: [],
+    points: [
+      { x: 0, y: 0 },
+      { x: 10, y: 10 },
+    ],
+  };
+
+  it("uses both linked axes, and never substitutes the active scale for a missing one", () => {
+    const corrected: PageState = {
+      ...page,
+      calibrations: [
+        ...page.calibrations,
+        {
+          id: "survey",
+          name: "Survey",
+          mode: "xy",
+          xReference: { start: { x: 0, y: 0 }, end: { x: 10, y: 0 }, referenceDistanceMm: 3000 },
+          yReference: { start: { x: 0, y: 0 }, end: { x: 0, y: 10 }, referenceDistanceMm: 4000 },
+        },
+      ],
+    };
+    const cache: MeasurementValueLabelCache = new WeakMap();
+    const view = (sheet: PageState) =>
+      createMeasurementViewModel(sheet, diagonal, "m", true, 2, "auto", cache);
+    expect(view(corrected)).toMatchObject({
+      calibrationSummary: "Survey · X/Y correction",
+      hasCalibration: true,
+      valueLabel: "5.00 m",
+      selected: true,
+    });
+    expect(view(page)).toMatchObject({
+      calibrationSummary: "Scale unavailable",
+      hasCalibration: false,
+      valueLabel: "Scale unavailable",
+    });
+  });
+
+  it.each([
+    [1, "1 item"],
+    [2, "2 items"],
+  ] as const)("labels %i count markers without a scale", (count, valueLabel) => {
+    const markers = {
+      ...diagonal,
+      type: "count" as const,
+      calibrationId: null,
+      points: points.slice(0, count),
+    };
+    expect(createMeasurementViewModel(page, markers, "ft")).toMatchObject({
+      typeLabel: "Count",
+      valueLabel,
+      calibrationSummary: "No scale required",
+      hasCalibration: false,
+    });
+  });
+
+  it("distinguishes having no scale, having no active scale, and being ready to draw", () => {
+    const inactive = { ...page, activeCalibrationId: null };
+    expect(getMeasurementEmptyMessage({ ...inactive, calibrations: [] })).toBe(
+      "Choose Count, or add a scale to begin measuring.",
+    );
+    expect(getMeasurementEmptyMessage(inactive)).toBe(
+      "Choose Count, or select an available scale to begin measuring.",
+    );
+    expect(getMeasurementEmptyMessage(page)).toBe(
+      "Choose Line, Polyline, Polygon, or Count to add a measurement.",
+    );
   });
 });

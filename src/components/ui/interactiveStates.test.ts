@@ -1,297 +1,312 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { allStylesheets, stylesheet } from "../../test/cssTestUtils";
 import { describe, expect, it } from "vitest";
 
-const globalCss = readFileSync(new URL("../../styles/global.css", import.meta.url), "utf8");
-const tokensCss = readFileSync(new URL("../../styles/tokens.css", import.meta.url), "utf8");
-const scrollSurfaceCss = readFileSync(new URL("./scrollSurface.css", import.meta.url), "utf8");
-const controlStatesCss = readFileSync(new URL("./controlStates.css", import.meta.url), "utf8");
-const selectCss = readFileSync(new URL("./Select.module.css", import.meta.url), "utf8");
-const popoverCss = readFileSync(new URL("./Popover.module.css", import.meta.url), "utf8");
-const buttonCss = readFileSync(new URL("./Button.module.css", import.meta.url), "utf8");
-const iconButtonCss = readFileSync(new URL("./IconButton.module.css", import.meta.url), "utf8");
-const inputCss = readFileSync(new URL("./Input.module.css", import.meta.url), "utf8");
-const textareaCss = readFileSync(new URL("./Textarea.module.css", import.meta.url), "utf8");
-const switchCss = readFileSync(new URL("./Switch.module.css", import.meta.url), "utf8");
-const menuCss = readFileSync(new URL("./AnchoredMenu.module.css", import.meta.url), "utf8");
-const disclosureCss = readFileSync(new URL("./Disclosure.module.css", import.meta.url), "utf8");
-const measurementRowCss = readFileSync(
-  new URL("../../features/measurements/MeasurementRow.module.css", import.meta.url),
-  "utf8",
-);
-const settingsCss = readFileSync(
-  new URL("../../app/SettingsDialog.module.css", import.meta.url),
-  "utf8",
-);
+const globalCss = stylesheet("global.css");
+const tokensCss = stylesheet("tokens.css");
+const scrollSurfaceCss = stylesheet("scrollSurface.css");
+const controlStatesCss = stylesheet("controlStates.css");
+const selectCss = stylesheet("Select.module.css");
+const popoverCss = stylesheet("Popover.module.css");
+const buttonCss = stylesheet("Button.module.css");
+const iconButtonCss = stylesheet("IconButton.module.css");
+const inputCss = stylesheet("Input.module.css");
+const textareaCss = stylesheet("Textarea.module.css");
+const switchCss = stylesheet("Switch.module.css");
+const menuCss = stylesheet("AnchoredMenu.module.css");
+const disclosureCss = stylesheet("Disclosure.module.css");
+const measurementRowCss = stylesheet("MeasurementRow.module.css");
+const settingsCss = stylesheet("SettingsDialog.module.css");
+
+const enabled = ':not(:disabled):not([data-disabled="true"])';
+const coarseSize = { width: "var(--target-coarse)", height: "var(--target-coarse)" };
+
+function expectNoStateBorders(sheet: ReturnType<typeof stylesheet>) {
+  for (const state of ["hover", "active"]) {
+    const border = "--color-control-" + state + "-border";
+    expect(
+      sheet.declarations.filter(({ prop, value }) => prop === border || value.includes(border)),
+    ).toEqual([]);
+  }
+}
 
 describe("shared interactive-state contract", () => {
   it("uses a pointer for available buttons without overriding disabled semantics", () => {
-    expect(globalCss).toMatch(
-      /button:not\(:disabled\):not\(\[aria-disabled="true"\]\)\s*\{[^}]*cursor:\s*pointer;/s,
+    expect(globalCss.rule('button:not(:disabled):not([aria-disabled="true"])').cursor).toBe(
+      "pointer",
     );
-    expect(globalCss).toMatch(
-      /button:disabled,\s*button\[aria-disabled="true"\]\s*\{[^}]*cursor:\s*not-allowed;/s,
-    );
-    expect(globalCss).not.toContain("cursor: default !important");
-    expect(globalCss).not.toMatch(/button[^{]*\*\s*\{[^}]*cursor:/s);
+    for (const selector of ["button:disabled", 'button[aria-disabled="true"]'])
+      expect(globalCss.rule(selector).cursor).toBe("not-allowed");
+    expect(globalCss.declarations).not.toContainEqual({
+      prop: "cursor",
+      value: "default",
+      important: true,
+    });
+    for (const { selectors, declarations } of globalCss.rules)
+      if (selectors.some((s) => s.includes("button") && s.endsWith("*")))
+        expect(declarations.some((d) => d.prop === "cursor")).toBe(false);
   });
 
   it("keeps neutral Button hover and active states borderless through shared surface roles", () => {
-    expect(buttonCss).toMatch(
-      /\.ghost:hover[^}]*background-color:\s*var\(--color-control-hover-surface\);/s,
-    );
-    expect(buttonCss).toMatch(
-      /\.ghost:active[^}]*background-color:\s*var\(--color-control-active-surface\);/s,
-    );
-    expect(buttonCss).not.toContain("--color-control-hover-border");
-    expect(buttonCss).not.toContain("--color-control-active-border");
+    for (const state of ["hover", "active"])
+      expect(buttonCss.rule(".ghost:" + state + enabled)["background-color"]).toBe(
+        "var(--color-control-" + state + "-surface)",
+      );
+    expectNoStateBorders(buttonCss);
   });
 
   it("keeps native select styling out of the global stylesheet now that every select is the custom Select", () => {
-    expect(globalCss).not.toMatch(/(^|[\s,])select\s*[{:,]/m);
+    expect(
+      globalCss.selectors.filter((s) =>
+        s.split(" ").some((part) => part === "select" || part.startsWith("select:")),
+      ),
+    ).toEqual([]);
   });
 
   it("keeps OFF switches visibly bounded and gives both switch states transient feedback", () => {
-    expect(tokensCss).toContain("--color-switch-off-track:");
-    expect(switchCss).toContain("border: 0");
-    expect(switchCss).toMatch(
-      /\.track\s*\{[^}]*background-color:\s*var\(--color-switch-off-track\)/s,
-    );
-    expect(switchCss).toContain('.target:not([data-disabled="true"]) .track:hover');
-    expect(switchCss).toContain('.target:not([data-disabled="true"]) .track:active');
-    expect(switchCss).toContain(
-      '.target:not([data-disabled="true"]) .input:checked + .track:hover',
-    );
-    expect(switchCss).toContain(
-      '.target:not([data-disabled="true"]) .input:checked + .track:active',
-    );
-    expect(switchCss).toContain(".input:focus-visible + .track");
-    expect(switchCss).toContain('.target[data-disabled="true"] .track');
+    expect(tokensCss.rule(":root")).toHaveProperty("--color-switch-off-track");
+    expect(switchCss.rule(".track")).toMatchObject({
+      border: "0",
+      "background-color": "var(--color-switch-off-track)",
+    });
+    for (const state of ["hover", "active"]) {
+      const target = '.target:not([data-disabled="true"]) ';
+      expect(switchCss.rule(target + ".track:" + state)).toHaveProperty("background-color");
+      expect(switchCss.rule(target + ".input:checked + .track:" + state)["background-color"]).toBe(
+        "var(--color-accent-fill-" + state + ")",
+      );
+    }
+    expect(switchCss.selectors).toContain(".input:focus-visible + .track");
+    expect(switchCss.selectors).toContain('.target[data-disabled="true"] .track');
   });
 
   it("keeps fine-pointer switch feedback on the visible track while preserving a coarse target", () => {
-    expect(switchCss).toMatch(
-      /\.target\s*\{[^}]*width:\s*var\(--switch-width\);[^}]*height:\s*var\(--switch-height\);/s,
-    );
-    expect(switchCss).toMatch(
-      /\.track\s*\{[^}]*width:\s*var\(--switch-width\);[^}]*height:\s*var\(--switch-height\);/s,
-    );
-    expect(switchCss).toMatch(
-      /@media \(any-pointer: coarse\)\s*\{[^}]*\.target\s*\{[^}]*width:\s*var\(--target-coarse\);[^}]*height:\s*var\(--target-coarse\);/s,
-    );
-    expect(switchCss).not.toContain("@media (pointer: coarse)");
-    expect(switchCss).not.toMatch(/\.target[^}]*cursor:\s*pointer;/s);
-    expect(switchCss).not.toMatch(/\.input:hover/);
+    for (const selector of [".target", ".track"])
+      expect(switchCss.rule(selector)).toMatchObject({
+        width: "var(--switch-width)",
+        height: "var(--switch-height)",
+      });
+    expect(switchCss.rule(".target", "@media (any-pointer: coarse)")).toMatchObject(coarseSize);
+    expect(switchCss.atRules).not.toContain("@media (pointer: coarse)");
+    for (const { selectors, declarations } of switchCss.rules)
+      if (selectors.some((s) => s.startsWith(".target")))
+        expect(declarations).not.toContainEqual(
+          expect.objectContaining({ prop: "cursor", value: "pointer" }),
+        );
+    expect(switchCss.selectors.some((s) => s.includes(".input:hover"))).toBe(false);
   });
 
   it("drops the Appearance segmented control CSS now that it is a Select", () => {
-    expect(settingsCss).not.toContain("appearanceOption");
-    expect(settingsCss).not.toContain("appearanceGroup");
+    for (const selector of [".appearanceOption", ".appearanceGroup"])
+      expect(settingsCss.selectors.some((s) => s.includes(selector))).toBe(false);
   });
 
   it("preserves IconButton selected state cleanly without hover or active borders", () => {
-    expect(iconButtonCss).toMatch(
-      /\.button\s*\{[^}]*border:\s*var\(--border-width\) solid transparent;/s,
-    );
-    expect(iconButtonCss).toMatch(
-      /\.button\.pressed:hover[^}]*color:\s*var\(--color-accent-hover-semantic\);[^}]*background-color:\s*var\(--color-selection-surface\);/s,
-    );
-    expect(iconButtonCss).toMatch(
-      /\.button\.pressed:active[^}]*color:\s*var\(--color-accent-active-semantic\);[^}]*background-color:\s*var\(--color-selection-surface\);/s,
-    );
-    expect(iconButtonCss).not.toContain("--color-control-hover-border");
-    expect(iconButtonCss).not.toContain("--color-control-active-border");
+    expect(iconButtonCss.rule(".button").border).toBe("var(--border-width) solid transparent");
+    for (const state of ["hover", "active"])
+      expect(iconButtonCss.rule(".button.pressed:" + state + enabled)).toMatchObject({
+        color: "var(--color-accent-" + state + "-semantic)",
+        "background-color": "var(--color-selection-surface)",
+      });
+    expectNoStateBorders(iconButtonCss);
   });
 
   it("gives the primary IconButton the same accent states as the primary Button", () => {
-    expect(iconButtonCss).toMatch(
-      /\.primary\s*\{[^}]*background-color:\s*var\(--color-accent-fill\);[^}]*border-color:\s*var\(--color-accent-fill\);/s,
-    );
-    expect(iconButtonCss).toMatch(
-      /\.primary:hover[^}]*background-color:\s*var\(--color-accent-fill-hover\);[^}]*border-color:\s*var\(--color-accent-fill-hover\);/s,
-    );
-    expect(iconButtonCss).toMatch(
-      /\.primary:active[^}]*background-color:\s*var\(--color-accent-fill-active\);[^}]*border-color:\s*var\(--color-accent-fill-active\);/s,
-    );
+    for (const state of ["", "hover", "active"]) {
+      const selector = state ? ".primary:" + state + enabled : ".primary";
+      const fill = "var(--color-accent-fill" + (state ? "-" + state : "") + ")";
+      for (const sheet of [buttonCss, iconButtonCss])
+        expect(sheet.rule(selector)).toMatchObject({
+          "background-color": fill,
+          "border-color": fill,
+        });
+    }
   });
 
   it("does not suppress the shared IconButton border on measurement visibility controls", () => {
-    expect(measurementRowCss).toMatch(
-      /\.actions \.visibilityButton\s*\{[^}]*border-color:\s*transparent;/s,
+    expect(measurementRowCss.rule(".actions .visibilityButton")["border-color"]).toBe(
+      "transparent",
     );
-    expect(measurementRowCss).not.toMatch(/\.actions \.visibilityButton\s*\{[^}]*border:\s*0;/s);
+    expect(measurementRowCss.rule(".actions .visibilityButton").border).not.toBe("0");
   });
 
   it("gives menu items the shared hover/active language and preserves expanded disclosure state", () => {
-    expect(menuCss).toMatch(
-      /\.item:hover[^}]*border-color:\s*transparent;[^}]*background:\s*var\(--color-control-hover-surface\);/s,
+    for (const state of ["hover", "active"])
+      expect(menuCss.rule(".item:" + state + ':not([aria-disabled="true"])')).toMatchObject({
+        "border-color": "transparent",
+        background: "var(--color-control-" + state + "-surface)",
+      });
+    expect(menuCss.rule('.item[aria-disabled="true"]').cursor).toBe("not-allowed");
+    expect(menuCss.declarations.filter((d) => d.important)).toEqual([]);
+    expect(disclosureCss.rule(".toggle:hover")["background-color"]).toBe(
+      "var(--color-control-hover-surface)",
     );
-    expect(menuCss).toMatch(
-      /\.item:active[^}]*border-color:\s*transparent;[^}]*background:\s*var\(--color-control-active-surface\);/s,
+    expect(disclosureCss.selectors.some((s) => s.includes(".root:has(> .header:hover)"))).toBe(
+      false,
     );
-    expect(menuCss).toMatch(/\.item\[aria-disabled="true"\][^}]*cursor:\s*not-allowed;/s);
-    expect(menuCss).not.toContain("!important");
-    expect(disclosureCss).toMatch(
-      /\.toggle:hover\s*\{[^}]*background-color:\s*var\(--color-control-hover-surface\);/s,
-    );
-    expect(disclosureCss).not.toContain(".root:has(> .header:hover)");
-    expect(disclosureCss).toMatch(
-      /\.toggle\s*\{[^}]*min-height:\s*var\(--control-height-compact\);/s,
-    );
+    expect(disclosureCss.rule(".toggle")["min-height"]).toBe("var(--control-height-compact)");
   });
 
   it("insets a disclosure toggle's focus ring with a selector that outranks the shared ring", () => {
-    expect(disclosureCss).toMatch(
-      /\.root \.toggle:focus-visible\s*\{[^}]*outline-offset:\s*calc\(-1 \* var\(--focus-offset\)\);/s,
+    expect(disclosureCss.rule(".root .toggle:focus-visible")["outline-offset"]).toBe(
+      "calc(-1 * var(--focus-offset))",
     );
-    expect(disclosureCss).not.toMatch(/(^|\n)\.toggle:focus-visible/);
+    expect(disclosureCss.selectors).not.toContain(".toggle:focus-visible");
   });
 
   it("lays disclosures out as full-width panel blocks framed by hairlines and set apart by the workspace tone", () => {
-    expect(disclosureCss).toMatch(/\.list\s*\{[^}]*gap:\s*var\(--space-8\);/s);
-    expect(disclosureCss).toMatch(
-      /\.item\s*\{[^}]*border-block:\s*var\(--border-width\) solid var\(--color-divider\);[^}]*background:\s*var\(--color-surface-panel\);/s,
-    );
-    expect(disclosureCss).not.toMatch(/\.root\s*\{[^}]*border-radius/s);
-    expect(disclosureCss).toMatch(/\.toggle\s*\{[^}]*padding:\s*0 var\(--space-8\);/s);
-    expect(disclosureCss).toMatch(
-      /\.body\s*\{[^}]*display:\s*grid;[^}]*gap:\s*var\(--space-8\);[^}]*padding:\s*0 var\(--space-4\) var\(--space-4\);/s,
-    );
+    expect(disclosureCss.rule(".list").gap).toBe("var(--space-8)");
+    expect(disclosureCss.rule(".item")).toMatchObject({
+      "border-block": "var(--border-width) solid var(--color-divider)",
+      background: "var(--color-surface-panel)",
+    });
+    expect(disclosureCss.rule(".root")).not.toHaveProperty("border-radius");
+    expect(disclosureCss.rule(".toggle").padding).toBe("0 var(--space-8)");
+    expect(disclosureCss.rule(".body")).toMatchObject({
+      display: "grid",
+      gap: "var(--space-8)",
+      padding: "0 var(--space-4) var(--space-4)",
+    });
     // The open block is framed in the accent; the hairlines of the others stay neutral.
-    expect(disclosureCss).toMatch(
-      /\.item:has\(> \.root\[data-selected\]\)\s*\{[^}]*border-block-color:\s*var\(--color-accent\);/s,
+    expect(disclosureCss.rule(".item:has(> .root[data-selected])")["border-block-color"]).toBe(
+      "var(--color-accent)",
     );
   });
 
   it("keeps disclosure header buttons borderless at rest and on header hover", () => {
-    expect(disclosureCss).not.toContain("--color-control-hover-border");
-    expect(disclosureCss).not.toMatch(
-      /\.header:hover\)[^{]*\.header button[^{]*\{[^}]*border-color/s,
-    );
-    expect(disclosureCss).toMatch(
-      /\.root \.header :where\(button\),\s*\.root \.body :where\(button:not\(\[type="submit"\]\)\)\s*\{[^}]*border-color:\s*transparent;/s,
-    );
+    expectNoStateBorders(disclosureCss);
+    for (const { selectors, declarations } of disclosureCss.rules)
+      if (selectors.some((s) => s.includes(".header:hover)") && s.includes(".header button")))
+        expect(declarations.some((d) => d.prop === "border-color")).toBe(false);
+    expect(disclosureCss.rule(".root .header :where(button)")["border-color"]).toBe("transparent");
+    expect(
+      disclosureCss.rule('.root .body :where(button:not([type="submit"]))')["border-color"],
+    ).toBe("transparent");
   });
 
   it("keeps selection menus compact on fine pointers without reducing the coarse target", () => {
-    expect(menuCss).toMatch(/\.item\s*\{[^}]*min-height:\s*var\(--target-current\);/s);
-    expect(menuCss).toMatch(/\.selectionMenu \.items\s*\{[^}]*gap:\s*0;/s);
-    expect(menuCss).toMatch(
-      /\.item\[aria-checked="true"\]:not\(\[aria-disabled="true"\]\),\s*\.item\[aria-current="true"\]:not\(\[aria-disabled="true"\]\)\s*\{[^}]*background:\s*var\(--color-selection-surface\);/s,
-    );
-    expect(menuCss).not.toMatch(/\.marker|\.selectionCheck/);
-    expect(tokensCss).toMatch(/--target-fine:\s*32px;/);
-    expect(tokensCss).toMatch(/--target-coarse:\s*44px;/);
-    expect(tokensCss).toMatch(
-      /@media \(any-pointer: coarse\)\s*\{[^}]*:root\s*\{[^}]*--target-current:\s*var\(--target-coarse\);/s,
+    expect(menuCss.rule(".item")["min-height"]).toBe("var(--target-current)");
+    expect(menuCss.rule(".selectionMenu .items").gap).toBe("0");
+    for (const attribute of ["checked", "current"])
+      expect(
+        menuCss.rule(".item[aria-" + attribute + '="true"]:not([aria-disabled="true"])').background,
+      ).toBe("var(--color-selection-surface)");
+    expect(
+      menuCss.selectors.filter((s) => s.includes(".marker") || s.includes(".selectionCheck")),
+    ).toEqual([]);
+    expect(tokensCss.rule(":root")).toMatchObject({
+      "--target-fine": "32px",
+      "--target-coarse": "44px",
+    });
+    expect(tokensCss.rule(":root", "@media (any-pointer: coarse)")["--target-current"]).toBe(
+      "var(--target-coarse)",
     );
   });
 
   it("gives Textarea the same borderless state contract as Input and Select", () => {
     for (const css of [inputCss, textareaCss]) {
-      expect(css).toMatch(/\.control\s*\{[^}]*composes:[^;]*\bfocusRing\b[^;]*from global/s);
-      expect(css).toContain(".control:hover:not(:disabled)");
-      expect(css).toContain(".control:active:not(:disabled)");
-      expect(css).toContain('.control[aria-invalid="true"]:not(:disabled)');
-      expect(css).not.toContain("--color-control-hover-border");
-      expect(css).not.toContain("--color-control-active-border");
+      expect(css.rule(".control").composes).toBe("focusRing disabledSurface from global");
+      for (const selector of [
+        ".control:hover:not(:disabled)",
+        ".control:active:not(:disabled)",
+        '.control[aria-invalid="true"]:not(:disabled)',
+      ])
+        expect(css.selectors).toContain(selector);
+      expectNoStateBorders(css);
     }
-    expect(selectCss).not.toContain("--color-control-hover-border");
-    expect(selectCss).not.toContain("--color-control-active-border");
-    expect(textareaCss).toMatch(/resize:\s*vertical/);
+    expectNoStateBorders(selectCss);
+    expect(textareaCss.rule(".control").resize).toBe("vertical");
   });
 
   it("shares a thin overlay-style scrollbar that never reserves a gutter", () => {
-    expect(scrollSurfaceCss).toMatch(/scrollbar-width:\s*thin/);
-    expect(scrollSurfaceCss).toMatch(
-      /scrollbar-color:\s*var\(--color-scrollbar-thumb\)\s+transparent/,
-    );
-    expect(scrollSurfaceCss).not.toContain("scrollbar-gutter");
-    expect(scrollSurfaceCss).toMatch(/\.overlayScroll\s*\{[^}]*overscroll-behavior:\s*none/s);
-    expect(tokensCss.match(/--color-scrollbar-thumb:/g)).toHaveLength(2);
-    expect(popoverCss).toMatch(/composes:[^;]*\bscrollSurface\b[^;]*from global/);
-    expect(selectCss).toMatch(/composes:[^;]*\bscrollSurface\b[^;]*from global/);
+    expect(scrollSurfaceCss.rule(".scrollSurface")).toMatchObject({
+      "scrollbar-width": "thin",
+      "scrollbar-color": "var(--color-scrollbar-thumb) transparent",
+    });
+    expect(scrollSurfaceCss.values("scrollbar-gutter")).toEqual([]);
+    expect(scrollSurfaceCss.rule(".overlayScroll")["overscroll-behavior"]).toBe("none");
+    expect(tokensCss.values("--color-scrollbar-thumb")).toHaveLength(2);
+    for (const sheet of [popoverCss, selectCss])
+      expect(sheet.values("composes")).toContain("scrollSurface overlayScroll from global");
   });
 
   it("never re-enables the elastic bounce on a stylesheet-level scroller", () => {
-    const srcDir = new URL("../../", import.meta.url);
-    const offenders = readdirSync(srcDir, { recursive: true, encoding: "utf8" })
-      .filter((file) => file.endsWith(".css"))
-      .filter((file) =>
-        /overscroll-behavior(-[xy])?:\s*(auto|contain)/.test(
-          readFileSync(new URL(file, srcDir), "utf8"),
+    for (const { file, declarations } of allStylesheets()) {
+      expect(
+        declarations.filter(
+          ({ prop, value }) =>
+            prop.startsWith("overscroll-behavior") &&
+            value.split(" ").some((v) => v === "auto" || v === "contain"),
         ),
-      );
-    expect(offenders).toEqual([]);
+        file,
+      ).toEqual([]);
+    }
   });
 
   it("keeps the Select trigger as the only hit target so the cursor is uniform", () => {
-    expect(selectCss).toMatch(/\.trigger\s*>\s*\*\s*\{[^}]*pointer-events:\s*none/s);
-    expect(selectCss).toMatch(/\.trigger\s*\{[^}]*cursor:\s*pointer/s);
+    expect(selectCss.rule(".trigger > *")["pointer-events"]).toBe("none");
+    expect(selectCss.rule(".trigger").cursor).toBe("pointer");
   });
 
   it("mirrors the coarse-pointer sizing under the larger touch targets preference", () => {
-    expect(tokensCss).toMatch(
-      /:root\[data-targets="large"\]\s*\{[^}]*--target-current:\s*var\(--target-coarse\);[^}]*--control-height-compact:\s*44px;/s,
-    );
-    expect(switchCss).toMatch(
-      /:global\(:root\[data-targets="large"\]\)\s+\.target\s*\{[^}]*width:\s*var\(--target-coarse\);[^}]*height:\s*var\(--target-coarse\);/s,
+    expect(tokensCss.rule(':root[data-targets="large"]')).toMatchObject({
+      "--target-current": "var(--target-coarse)",
+      "--control-height-compact": "44px",
+    });
+    expect(switchCss.rule(':global(:root[data-targets="large"]) .target')).toMatchObject(
+      coarseSize,
     );
   });
 
   it("slides a select value wider than its trigger only with motion allowed, and never moves a short one", () => {
-    const motion =
-      selectCss.match(/@media \(prefers-reduced-motion: no-preference\)\s*\{[\s\S]*?\n\}/)?.[0] ??
-      "";
-    expect(motion).toMatch(
-      /:not\(\[data-motion="reduce"\]\)[^{]*:hover[^{]*\.valueRun\s*\{[^}]*animation:\s*marquee-run var\(--select-marquee-duration\)/,
-    );
-    expect(motion).toMatch(
-      /:not\(\[data-motion="reduce"\]\)[^{]*:hover[^{]*\.valueText\s*\{[^}]*width:\s*max-content;[^}]*min-width:\s*100%;[^}]*animation:\s*marquee-text var\(--select-marquee-duration\)/,
-    );
-    expect(selectCss).toMatch(/@keyframes marquee-run\s*\{[^@]*translateX\(100%\)/);
-    expect(selectCss).toMatch(/@keyframes marquee-text\s*\{[^@]*translateX\(-100%\)/);
-    expect(selectCss).not.toMatch(/will-change|transition:\s*all/);
+    const motion = "@media (prefers-reduced-motion: no-preference)";
+    const trigger =
+      ':global(:root:not([data-motion="reduce"])) .trigger:is(:hover, :focus-visible):not(:disabled) ';
+    const animation = " var(--select-marquee-duration) linear infinite alternate";
+    expect(selectCss.rule(trigger + ".valueRun", motion).animation).toBe("marquee-run" + animation);
+    expect(selectCss.rule(trigger + ".valueText", motion)).toMatchObject({
+      width: "max-content",
+      "min-width": "100%",
+      animation: "marquee-text" + animation,
+    });
+    expect(selectCss.rule("100%", "@keyframes marquee-run").transform).toBe("translateX(100%)");
+    expect(selectCss.rule("100%", "@keyframes marquee-text").transform).toBe("translateX(-100%)");
+    expect(selectCss.values("will-change")).toEqual([]);
+    expect(selectCss.values("transition").some((v) => v.startsWith("all"))).toBe(false);
   });
 
   it("sizes a select from its value, so a trigger that hugs its content never collapses to the chevron", () => {
-    expect(selectCss).not.toMatch(/container-type|contain:/);
-    expect(selectCss).toMatch(/\.value\s*\{[^}]*min-width:\s*0;[^}]*overflow:\s*hidden;/s);
+    for (const prop of ["container-type", "contain"]) expect(selectCss.values(prop)).toEqual([]);
+    expect(selectCss.rule(".value")).toMatchObject({ "min-width": "0", overflow: "hidden" });
   });
 
   it("gives every select one width token, scaled with the text size", () => {
-    expect(tokensCss).not.toMatch(/--geometry-select-width-(narrow|regular|wide)/);
-    expect(tokensCss.match(/--geometry-select-width:/g)).toHaveLength(3);
-    expect(settingsCss).toMatch(/\.select\s*\{[^}]*width:\s*var\(--geometry-select-width\)/s);
+    for (const suffix of ["narrow", "regular", "wide"])
+      expect(tokensCss.values("--geometry-select-width-" + suffix)).toEqual([]);
+    expect(tokensCss.values("--geometry-select-width")).toHaveLength(3);
+    expect(settingsCss.rule(".select").width).toBe("var(--geometry-select-width)");
   });
 
   it("draws no focus ring after a press on controls or text fields, and leaves dialogs their quiet focus", () => {
-    expect(tokensCss).toMatch(/--focus-outline:\s*var\(--focus-outline-visible\);/);
-    const pressed = String.raw`:root:is\(\[data-input-modality="pointer"\],\s*\[data-input-modality="text"\]\)`;
-    expect(controlStatesCss).toMatch(
-      new RegExp(`${pressed}\\s*\\{[^}]*--focus-outline:\\s*none;`, "s"),
-    );
-    expect(controlStatesCss).toMatch(
-      new RegExp(`${pressed}\\s+:focus-visible\\s*\\{[^}]*outline:\\s*none;`, "s"),
-    );
-    expect(controlStatesCss).not.toMatch(/:root\[data-input-modality="text"\]\s+:is\(\s*textarea/);
-    expect(controlStatesCss).not.toMatch(
-      /:root\[data-input-modality="pointer"\]\s+:is\(\s*textarea/,
-    );
-    expect(controlStatesCss).toMatch(
-      /:root \[data-quiet-focus\]:focus-visible\s*\{[^}]*outline:\s*none;/s,
-    );
+    expect(tokensCss.rule(":root")["--focus-outline"]).toBe("var(--focus-outline-visible)");
+    const pressed = ':root:is([data-input-modality="pointer"], [data-input-modality="text"])';
+    expect(controlStatesCss.rule(pressed)["--focus-outline"]).toBe("none");
+    expect(controlStatesCss.rule(pressed + " :focus-visible").outline).toBe("none");
+    for (const mode of ["pointer", "text"])
+      expect(
+        controlStatesCss.selectors.some((s) =>
+          s.includes(':root[data-input-modality="' + mode + '"] :is(textarea'),
+        ),
+      ).toBe(false);
+    expect(controlStatesCss.rule(":root [data-quiet-focus]:focus-visible").outline).toBe("none");
   });
 
   it("draws every ring from the focus token, so the keyboard-only rule reaches it", () => {
-    const srcDir = new URL("../../", import.meta.url);
-    const offenders = readdirSync(srcDir, { recursive: true, encoding: "utf8" })
-      .filter((file) => file.endsWith(".css"))
-      .filter((file) => !["styles/tokens.css", "components/ui/controlStates.css"].includes(file))
-      .flatMap((file) =>
-        (readFileSync(new URL(file, srcDir), "utf8").match(/\boutline\s*:[^;]+;/g) ?? [])
-          .filter((declaration) => !/:\s*(none|var\(--focus-outline\));$/.test(declaration))
-          .map((declaration) => `${file}: ${declaration}`),
-      );
-    expect(offenders).toEqual([]);
+    for (const sheet of allStylesheets()) {
+      if (sheet === tokensCss || sheet === controlStatesCss) continue;
+      expect(
+        sheet.values("outline").filter((v) => v !== "none" && v !== "var(--focus-outline)"),
+        sheet.file,
+      ).toEqual([]);
+    }
   });
 });

@@ -3,8 +3,7 @@ import { createPageCalibrationFromRatio } from "./ratioCalibration";
 import { createScaleCheckStore } from "./scaleCheckState";
 import { formatScaleCheckResult, scaleCheckResult } from "./scaleCheck";
 import { formatMeasurement } from "../../utils/format";
-import { measurementResultsMm } from "../../utils/geometry";
-import { pageToScreen, screenToPage, pdfRasterLayout } from "../../utils/coordinates";
+import { screenToPage, pdfRasterLayout } from "../../utils/coordinates";
 import type { PageCalibration, Point, MeasurementDisplayUnit } from "../../types/domain";
 import { createEmptySession } from "../../app/sessionState";
 import { serializeSession } from "../../services/persistenceCodec";
@@ -30,17 +29,23 @@ const points: [Point, Point] = [
   { x: 140, y: 90 },
 ];
 
+// Independent of the geometry and calibration helpers: one PDF point is
+// 25.4 / 72 mm on paper and the test scales specify these real-world factors.
+function expectedMm(scale: PageCalibration, dx: number, dy: number) {
+  const x = scale.mode === "uniform" ? 50 : 80;
+  const y = scale.mode === "uniform" ? 50 : 30;
+  return (Math.hypot(dx * x, dy * y) * 25.4) / 72;
+}
+
 describe("scale check calculations", () => {
   it.each(scales)("uses Line's calculation and formatting for $mode", (scale) => {
     const line = { type: "line" as const, points };
-    const measured = measurementResultsMm(line, scale).lengthMm!;
+    const measured = expectedMm(scale, 120, 60);
     const result = scaleCheckResult(points, scale, measured / 2);
-    expect(result).toEqual({
-      measuredMm: measured,
-      realMm: measured / 2,
-      differenceMm: measured / 2,
-      percentageDifference: 100,
-    });
+    expect(result.measuredMm).toBeCloseTo(measured, 10);
+    expect(result.realMm).toBe(measured / 2);
+    expect(result.differenceMm).toBeCloseTo(measured / 2, 10);
+    expect(result.percentageDifference).toBeCloseTo(100, 10);
     for (const unit of ["mm", "cm", "m", "in", "ft", "ft-in"] as MeasurementDisplayUnit[]) {
       for (const decimals of [0, 2, 6] as const) {
         const formatted = formatScaleCheckResult(result, unit, decimals);
@@ -56,8 +61,8 @@ describe("scale check calculations", () => {
         ).toBe(true);
       }
     }
-    expect(scaleCheckResult(points, scale, measured).percentageDifference).toBe(0);
-    expect(scaleCheckResult(points, scale, measured * 2).percentageDifference).toBe(-50);
+    expect(scaleCheckResult(points, scale, measured).percentageDifference).toBeCloseTo(0, 10);
+    expect(scaleCheckResult(points, scale, measured * 2).percentageDifference).toBeCloseTo(-50, 10);
   });
   it.each([0, 90, 180, 270])(
     "is independent of zoom and DPR on a page rotated %i degrees",
@@ -73,15 +78,21 @@ describe("scale check calculations", () => {
               : { x, y },
       ) as [Point, Point];
       for (const scale of scales) {
-        const expected = measurementResultsMm({ type: "line", points: rotated }, scale).lengthMm!;
+        const expected = rotation % 180 ? expectedMm(scale, 60, 120) : expectedMm(scale, 120, 60);
         for (const zoom of [0.25, 1, 4])
           for (const dpr of [1, 2, 3]) {
-            pdfRasterLayout({ width: 300, height: 300 }, { zoom, panX: 25, panY: -15 }, dpr);
             const transform = { zoom, panX: 25, panY: -15 };
-            const selected = rotated.map((point) =>
-              screenToPage(pageToScreen(point, transform), transform),
+            const raster = pdfRasterLayout({ width: 300, height: 300 }, transform, dpr);
+            const selected = rotated.map(({ x, y }) =>
+              screenToPage(
+                {
+                  x: raster.left + (x * raster.rasterScale) / dpr,
+                  y: raster.top + (y * raster.rasterScale) / dpr,
+                },
+                transform,
+              ),
             ) as [Point, Point];
-            expect(scaleCheckResult(selected, scale, 1000).measuredMm).toBe(expected);
+            expect(scaleCheckResult(selected, scale, 1000).measuredMm).toBeCloseTo(expected, 10);
           }
       }
     },
@@ -95,12 +106,34 @@ describe("scale check calculations", () => {
     for (const tiny of [Number.MIN_VALUE, 1e-300, 1e-20]) {
       const result = scaleCheckResult(points, scales[0]!, tiny);
       expect(result.percentageDifference).toBeNull();
-      expect(formatScaleCheckResult(result, "m", 2).percentage).toContain("Unavailable");
+      expect(formatScaleCheckResult(result, "m", 2).percentage).toBe(
+        "Unavailable: real distance is too small for a reliable percentage.",
+      );
     }
     const huge = scaleCheckResult(points, scales[0]!, 1e300);
     expect(huge.percentageDifference).toBe(-100);
     expect(formatScaleCheckResult(huge, "ft-in", 2).difference).not.toMatch(/Infinity|NaN/);
   });
+
+  it.each([
+    [0.26, "+0.0003 m", "+0.03%"],
+    [-0.26, "−0.0003 m", "−0.03%"],
+  ] as const)(
+    "retains the sign when a nonzero %s mm difference gets extra precision",
+    (delta, difference, percentage) => {
+      const result = formatScaleCheckResult(
+        {
+          measuredMm: 1000 + delta,
+          realMm: 1000,
+          differenceMm: delta,
+          percentageDifference: delta / 10,
+        },
+        "m",
+        2,
+      );
+      expect(result).toEqual({ measured: "1.00 m", real: "1.00 m", difference, percentage });
+    },
+  );
 
   it("omits signs when difference or percentage formats to zero", () => {
     const exactZero = formatScaleCheckResult(
