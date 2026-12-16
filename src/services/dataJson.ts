@@ -17,6 +17,7 @@ import {
 } from "../utils/geometry";
 import { alignedCountItemNames } from "../utils/countItems";
 import { effectivePageLabel } from "../utils/pageLabels";
+import { hasValidRates } from "../utils/classificationRates";
 import { downloadExportFile, exportFileName } from "./exportDownload";
 
 const QUICK_SHAPE_TYPES: ReadonlySet<string> = new Set(["rectangle", "ellipse", "cloud"]);
@@ -239,11 +240,13 @@ export function buildDataJson(
         measurement.type === "count" && Boolean(measurement.itemNames?.some(Boolean)),
     ),
   );
+  const classificationRateIds = new Set<string>();
   const classificationRates = session.classificationRates.map((rates) => {
+    addUniqueId(classificationRateIds, rates.valueId, "classification rate");
     if (!valueDimensions.has(rates.valueId)) {
       throw new Error("JSON export has classification rates for a missing value.");
     }
-    return {
+    const exported = {
       valueId: rates.valueId,
       derivation: rates.derivation && {
         source: rates.derivation.source,
@@ -259,6 +262,17 @@ export function buildDataJson(
         : {}),
       ...(rates.slopeFactor !== undefined ? { slopeFactor: finiteNumber(rates.slopeFactor) } : {}),
     };
+    if (
+      !hasValidRates(
+        exported.derivation,
+        exported.price,
+        exported.wastePercent,
+        exported.slopeFactor,
+      )
+    ) {
+      throw new Error(`JSON export has invalid classification rates for ${rates.valueId}.`);
+    }
+    return exported;
   });
   const takeoff = takeoffSelection && buildTakeoffSummary(session, takeoffSelection, pageLabels);
 
