@@ -76,6 +76,8 @@ export function ViewerShell({
   > | null>(null);
   const [pageBrowserDocument, setPageBrowserDocument] = useState<PDFDocumentProxy | null>(null);
   const pagesOpen = Boolean(pdfDocument && pageBrowserDocument === pdfDocument);
+  // Forget the old document rather than retaining it in state behind a closed panel.
+  if (pageBrowserDocument && !pagesOpen) setPageBrowserDocument(null);
   // A closed page browser keeps the thumbnails of the open document only.
   useEffect(() => releaseRetainedThumbnails, [pdfDocument]);
   const currentPdfDocument = useRef(pdfDocument);

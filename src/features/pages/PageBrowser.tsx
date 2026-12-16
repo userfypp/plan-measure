@@ -59,29 +59,24 @@ const Thumbnail = memo(function Thumbnail({
   number: number;
   source?: HTMLCanvasElement;
 }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const slot = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || !source) return;
-    canvas.width = source.width;
-    canvas.height = source.height;
-    canvas.getContext("2d", { alpha: false })?.drawImage(source, 0, 0);
-    return () => {
-      canvas.width = 0;
-      canvas.height = 0;
-    };
-  }, [source]);
+    if (!slot.current || !source) return;
+    // A page appears once in the virtual list. Borrow its finished canvas rather than allocating
+    // and drawing a second backing store. Only the queue disposes it, on eviction or PDF change.
+    source.setAttribute("aria-label", `Thumbnail for page ${number}`);
+    slot.current.append(source);
+    return () => source.remove();
+  }, [number, source]);
   return (
-    <span className={styles.thumbnail}>
-      {source ? (
-        <canvas ref={canvasRef} aria-label={`Thumbnail for page ${number}`} />
-      ) : (
-        <span className={styles.thumbnailPlaceholder}>{number}</span>
-      )}
+    <span className={styles.thumbnail} ref={slot}>
+      {!source && <span className={styles.thumbnailPlaceholder}>{number}</span>}
     </span>
   );
 });
-export function PageBrowser({
+
+// The surrounding viewer updates the dock on every zoom frame. The page list does not change.
+export const PageBrowser = memo(function PageBrowser({
   document,
   labels,
   fileBytes = 0,
@@ -465,4 +460,4 @@ export function PageBrowser({
       )}
     </aside>
   );
-}
+});

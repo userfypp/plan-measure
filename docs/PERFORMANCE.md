@@ -301,6 +301,11 @@ attribute change; with thousands of measurements one redraw costs a visible fram
   document, so reopening paints every cached preview in its first render. Only
   one document's thumbnails are retained; the viewer shell releases them when
   the document changes.
+- Each mounted Pages row borrows its thumbnail canvas from that cache. Detach it
+  on unmount; do not clear it or allocate a second canvas. Only eviction or
+  disposal releases the backing store. The browser benchmark's JS heap does
+  not include those pixels. Keep the panel's props stable during zoom so that
+  updating the dock does not rebuild the list.
 - Hovering or focusing the Pages trigger prefetches the rows the panel shows
   first (`initialPageWindow`), and `setWindow` copies the main page's rendered
   background synchronously, so the panel opens without a placeholder cascade.
