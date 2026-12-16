@@ -101,10 +101,12 @@ export function getDrawingKeyboardAction(
 }
 
 /** Keep editing and native control activation ahead of application shortcuts. */
-export function shouldIgnoreViewerKeyboardShortcut(event: KeyboardShortcutEvent): boolean {
+export function shouldIgnoreViewerKeyboardShortcut(
+  event: KeyboardShortcutEvent,
+  target = event.target,
+): boolean {
   if (event.defaultPrevented || event.isComposing || hasKeyboardShortcutModifier(event))
     return true;
-  const target = event.target;
   if (!(target instanceof HTMLElement)) return false;
   if (
     target.isContentEditable ||
