@@ -37,7 +37,7 @@ export class LruRenderCache<T> {
   }
 
   set(key: string, value: T, pixels: number): void {
-    if (pixels <= 0 || pixels > this.maxPixels) return;
+    if (!Number.isFinite(pixels) || pixels <= 0 || pixels > this.maxPixels) return;
     const previous = this.entries.get(key);
     if (previous) {
       if (previous.value !== value) this.dispose?.(previous.value);

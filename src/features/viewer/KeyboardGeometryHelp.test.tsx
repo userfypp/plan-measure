@@ -160,3 +160,38 @@ it("offers each corner and each side of a rectangle", () => {
   chooseSelectOption(select, "Bottom side");
   expect(onTargetChange).toHaveBeenCalledExactlyOnceWith(6);
 });
+
+it("hides temporarily, then names the active mode and offers only relevant shape hints", () => {
+  function show(hidden: boolean, shapeTool: "rectangle" | "ellipse", editing = false) {
+    act(() =>
+      root.render(
+        <KeyboardGeometryHelp
+          hidden={hidden}
+          shapeTool={shapeTool}
+          editing={editing}
+          measurement={measurement}
+          target={-1}
+          onTargetChange={onTargetChange}
+          onReturnToViewer={onReturnToViewer}
+          helpRef={null}
+        />,
+      ),
+    );
+  }
+  function title() {
+    const region = container.querySelector('[role="region"]')!;
+    return document.getElementById(region.getAttribute("aria-labelledby")!)?.textContent;
+  }
+  show(true, "rectangle");
+  expect(container.childElementCount).toBe(0);
+  expect(onReturnToViewer).not.toHaveBeenCalled();
+  show(false, "rectangle");
+  expect(title()).toBe("Keyboard drawing and editing");
+  expect(container.textContent).toContain("Shift held while placing the second corner: square");
+  show(false, "ellipse");
+  expect(container.textContent).toContain("Shift held while placing the second corner: circle");
+  show(false, "ellipse", true);
+  expect(title()).toBe("Keyboard editing");
+  expect(container.textContent).not.toContain("second corner");
+  expect(container.querySelector('[title="Line 1"]')?.textContent).toBe("Edit Line 1");
+});
