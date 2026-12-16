@@ -76,6 +76,7 @@ import {
   preventShortcutDefault,
   useShortcutHandlers,
 } from "../../utils/shortcuts/dispatcher";
+import { getShortcutSnapshot } from "../../utils/shortcuts/store";
 import { boxFromCorners } from "../../utils/quickShapesCore";
 import { buildDraftPreviewPoints } from "./draftPreview";
 import { drawMeasurementOutlineScene } from "./annotationKonva";
@@ -1513,15 +1514,25 @@ export function PdfViewer({
   }, []);
 
   const handleViewerKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (shouldIgnoreViewerKeyboardShortcut(event)) return;
+    // Route Command-period through the same cancellation steps as Escape, unless rebound.
+    const commandPeriod =
+      event.metaKey && event.key === "." && !event.ctrlKey && !event.altKey && !event.shiftKey;
+    if (commandPeriod && getShortcutSnapshot().byCombo.has("Mod+.")) return;
+    const keyEvent = commandPeriod ? new KeyboardEvent("keydown", { key: "Escape" }) : event;
+    if (
+      event.defaultPrevented ||
+      event.isComposing ||
+      shouldIgnoreViewerKeyboardShortcut(keyEvent, event.target)
+    )
+      return;
     if (isBlockingOverlayOpen()) return;
     if (viewerRef.current === event.target && !isPresentedTarget) return;
     if (
-      event.key === "Escape" &&
+      keyEvent.key === "Escape" &&
       (wholeMeasurementDragCancellationRegistryRef.current.activeMeasurementId() !== null ||
         vertexDragCancellationRegistryRef.current.activeOwner() !== null)
     ) {
-      event.preventDefault();
+      preventShortcutDefault(event);
       cancelActiveWholeMeasurementDrag();
       cancelActiveVertexDrag();
       clearSnapFeedback();
@@ -1548,23 +1559,23 @@ export function PdfViewer({
       });
       return;
     }
-    if (viewerRef.current === event.target && keyboardActionsRef.current.handleKeyDown(event)) {
-      event.preventDefault();
+    if (viewerRef.current === event.target && keyboardActionsRef.current.handleKeyDown(keyEvent)) {
+      preventShortcutDefault(event);
       return;
     }
-    if (event.key === "Escape" && calibrationReferenceEditRef.current) {
-      event.preventDefault();
+    if (keyEvent.key === "Escape" && calibrationReferenceEditRef.current) {
+      preventShortcutDefault(event);
       onCalibrationReferenceEditCancelRef.current();
       return;
     }
     // Escape leaves a picked count item first, then Details, then the selection.
-    if (event.key === "Escape" && getSelectedCountItem()) {
-      event.preventDefault();
+    if (keyEvent.key === "Escape" && getSelectedCountItem()) {
+      preventShortcutDefault(event);
       setSelectedCountItem(null);
       return;
     }
     const action = getFixedViewerKeyboardAction(
-      event,
+      keyEvent,
       activeToolRef.current,
       workspaceDraftRef.current,
       {
@@ -1572,7 +1583,10 @@ export function PdfViewer({
         hasSelection: selectedMeasurementIds.length > 0,
       },
     );
-    if (!action) return;
+    if (!action) {
+      if (commandPeriod) event.preventDefault();
+      return;
+    }
 
     if (action === "start-pan") {
       // The viewport cannot scroll. Cancelling each repeated Space keydown makes
@@ -1584,7 +1598,7 @@ export function PdfViewer({
       }
       if (event.repeat && spacePan) return;
     } else {
-      event.preventDefault();
+      preventShortcutDefault(event);
     }
     executeKeyboardAction(action);
   });

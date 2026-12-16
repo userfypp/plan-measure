@@ -412,6 +412,21 @@ describe("PdfViewer navigation", () => {
       expect(key("l")).toBe(true);
     });
     expect(stageCursor()).toBe("crosshair");
+    await act(async () => {
+      expect(key(".", { metaKey: true })).toBe(false);
+    });
+    expect(stageCursor()).toBe("default");
+    await act(async () => {
+      key("h");
+    });
+    expect(stageCursor()).toBe("grab");
+    await act(async () => {
+      expect(key("Escape")).toBe(true);
+    });
+    expect(stageCursor()).toBe("default");
+    await act(async () => {
+      key("l");
+    });
     await act(async () => navigation?.onZoomIn());
     expect(stageCursor()).toBe("crosshair");
     await act(async () => {
