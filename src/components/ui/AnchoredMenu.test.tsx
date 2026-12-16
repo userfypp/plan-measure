@@ -3,6 +3,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubProperty } from "../../test/domTestUtils";
 import { AnchoredMenu, type AnchoredMenuItem } from "./AnchoredMenu";
 
 let root: Root | null = null;
@@ -87,10 +88,7 @@ beforeEach(() => {
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
   ).IS_REACT_ACT_ENVIRONMENT = true;
   scrollIntoView = vi.fn();
-  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
-    configurable: true,
-    value: scrollIntoView,
-  });
+  stubProperty(HTMLElement.prototype, "scrollIntoView", scrollIntoView);
   selections.forEach((selection) => selection.mockReset());
   renderMenu();
 });
@@ -98,7 +96,7 @@ beforeEach(() => {
 afterEach(() => {
   if (root) act(() => root?.unmount());
   container?.remove();
-  document.querySelectorAll('[role="menu"]').forEach((element) => element.remove());
+  expect(document.querySelector('[role="menu"]')).toBeNull();
   root = null;
   container = null;
 });

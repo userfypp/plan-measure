@@ -64,13 +64,13 @@ function menuItems(): HTMLElement[] {
 
 beforeEach(() => {
   onChange.mockClear();
-  Element.prototype.scrollIntoView = vi.fn();
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 });
 
 afterEach(() => {
   act(() => root?.unmount());
   container?.remove();
-  document.body.innerHTML = "";
+  expect(document.querySelector("[data-focus-portal]")).toBeNull();
   root = null;
   container = null;
 });

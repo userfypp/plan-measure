@@ -3,6 +3,7 @@
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubProperty } from "../../test/domTestUtils";
 import { SearchSelect, type SearchSelectOption } from "./SearchSelect";
 
 const options: SearchSelectOption<string>[] = [
@@ -99,13 +100,13 @@ function key(name: string, init: KeyboardEventInit = {}) {
 
 beforeEach(() => {
   onChange.mockClear();
-  Element.prototype.scrollIntoView = vi.fn();
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 });
 
 afterEach(() => {
   act(() => root?.unmount());
   container?.remove();
-  document.body.innerHTML = "";
+  expect(document.querySelector("[data-focus-portal]")).toBeNull();
   root = null;
   container = null;
 });
@@ -170,9 +171,12 @@ describe("SearchSelect", () => {
     });
 
     it("scrolls the chosen option into view", () => {
+      const scroll = vi.fn();
+      stubProperty(HTMLElement.prototype, "scrollIntoView", scroll);
       render({ initial: "SEK" });
       open();
-      expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+      expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+      expect(scroll.mock.contexts).toContain(activeOption());
       expect(activeOption()?.textContent).toBe("Swedish Krona (SEK)");
     });
 
