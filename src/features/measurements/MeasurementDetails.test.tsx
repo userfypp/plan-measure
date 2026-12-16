@@ -103,6 +103,12 @@ function buttonByLabel(label: string): HTMLButtonElement {
   return button;
 }
 
+function propertyValue(label: string) {
+  const cells = container!.querySelectorAll('dl[aria-label="Measurement properties"] dt');
+  return Array.from(cells).find((cell) => cell.textContent === label)?.nextElementSibling
+    ?.textContent;
+}
+
 function classificationTrigger(): HTMLButtonElement {
   const trigger = container?.querySelector<HTMLButtonElement>(
     'section[aria-label="Classification assignment"] button[aria-haspopup="menu"]',
@@ -490,7 +496,11 @@ describe("MeasurementDetails", () => {
 
   it("reports a missing linked scale without using the current active scale", () => {
     renderDetails(createProps({ page: { ...page, calibrations: [page.calibrations[1]!] } }));
-    expect(container!.textContent).toContain("Scale unavailable");
+    expect(propertyValue("Mode")).toBe("Unavailable");
+    expect(propertyValue("Scale")).toBe("Scale unavailable");
+    expect(container!.querySelector("[data-measurement-summary]")?.textContent).toBe(
+      "Scale unavailable",
+    );
     expect(container!.textContent).not.toContain("Current active scale");
     expect(container!.textContent).not.toContain("5.00 m");
   });
@@ -510,8 +520,8 @@ describe("MeasurementDetails", () => {
       activeCalibrationId: "historical",
     };
     renderDetails(createProps({ page: corrected }));
-    expect(container!.textContent).toContain("Survey");
-    expect(container!.textContent).toContain("X/Y");
+    expect(propertyValue("Mode")).toBe("X/Y");
+    expect(propertyValue("Scale")).toBe("Survey · X 1:708.66 · Y 1:992.13");
     expect(container!.querySelector("[data-measurement-summary]")?.textContent).toBe("2.50 m");
   });
 
@@ -805,11 +815,45 @@ describe("MeasurementDetails", () => {
       expect(onChangeColor).toHaveBeenLastCalledWith("#7a4bd1");
     });
 
+    it("falls back to red for unknown colors and wraps both selection and keyboard focus", () => {
+      const onChangeColor = vi.fn();
+      const show = (color: string) =>
+        renderDetails(createProps({ measurement: { ...cloud, color }, onChangeColor }));
+      show("#123456");
+      const [red] = swatches();
+      const last = swatches().at(-1)!;
+      expect(red!.getAttribute("aria-checked")).toBe("true");
+      expect(red!.tabIndex).toBe(0);
+      const press = (key: string) =>
+        act(() => {
+          document.activeElement!.dispatchEvent(
+            new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+          );
+        });
+      act(() => red!.focus());
+      press("ArrowUp");
+      expect(onChangeColor).toHaveBeenLastCalledWith("#3b4350");
+      expect(document.activeElement).toBe(last);
+      show("#3b4350");
+      expect(last.tabIndex).toBe(0);
+      expect(red!.tabIndex).toBe(-1);
+      press("ArrowDown");
+      expect(onChangeColor).toHaveBeenLastCalledWith("#d92d20");
+      expect(document.activeElement).toBe(red);
+    });
+
     it("is disabled while editing is blocked and hidden for other types or without a handler", () => {
-      renderDetails(
-        createProps({ measurement: cloud, onChangeColor: vi.fn(), assignmentDisabled: true }),
-      );
+      const onChangeColor = vi.fn();
+      renderDetails(createProps({ measurement: cloud, onChangeColor, assignmentDisabled: true }));
+      expect(swatches()).toHaveLength(8);
       expect(swatches().every((swatch) => swatch.disabled)).toBe(true);
+      act(() => {
+        swatches()[1]!.click();
+        swatches()[0]!.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+        );
+      });
+      expect(onChangeColor).not.toHaveBeenCalled();
       renderDetails(createProps({ measurement: cloud }));
       expect(swatches()).toHaveLength(0);
       renderDetails(createProps({ onChangeColor: vi.fn() }));

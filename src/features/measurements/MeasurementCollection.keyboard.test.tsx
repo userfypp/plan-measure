@@ -183,6 +183,9 @@ describe("MeasurementCollection keyboard model", () => {
     act(() => control("line-2", "selection").focus());
     for (const modifier of ["altKey", "ctrlKey", "metaKey"] as const) {
       for (const key of ["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", "Home", "End"]) {
+        // ArrowLeft is a no-op on selection even if the modifier guard breaks.
+        const start = control("line-2", key === "ArrowLeft" ? "visibility" : "selection");
+        act(() => start.focus());
         const event = new KeyboardEvent("keydown", {
           key,
           [modifier]: true,
@@ -191,7 +194,7 @@ describe("MeasurementCollection keyboard model", () => {
         });
         act(() => document.activeElement?.dispatchEvent(event));
         expect(event.defaultPrevented, `${modifier} ${key}`).toBe(false);
-        expect(document.activeElement).toBe(control("line-2", "selection"));
+        expect(document.activeElement).toBe(start);
       }
     }
     press("ArrowRight");
@@ -423,6 +426,23 @@ describe("large measurement collection", () => {
     name: `Measurement ${index}`,
     selected: index === 0,
   }));
+
+  it("mounts exactly 100 rows normally but virtualizes 101 without losing the last row", () => {
+    renderCollection(largeMeasurements.slice(0, 100));
+    expect(container!.querySelectorAll('[role="listitem"]')).toHaveLength(100);
+    expect(control("perf-99", "selection").getAttribute("aria-label")).toBe(
+      "Select measurement Measurement 99",
+    );
+
+    renderCollection(largeMeasurements.slice(0, 101));
+    expect(container!.querySelectorAll('[role="listitem"]').length).toBeLessThan(100);
+    expect(container!.querySelector('[data-measurement-id="perf-100"]')).toBeNull();
+    act(() => control("perf-0", "selection").focus());
+    press("End");
+    const last = control("perf-100", "selection");
+    expect(document.activeElement).toBe(last);
+    expect(last.closest('[role="listitem"]')?.getAttribute("aria-setsize")).toBe("101");
+  });
 
   it("bounds mounted rows and preserves Home/End focus across the entire model", () => {
     renderCollection(largeMeasurements);

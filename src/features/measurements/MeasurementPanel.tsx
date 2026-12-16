@@ -329,6 +329,7 @@ export const MeasurementPanel = memo(function MeasurementPanel({
       <MeasurementCollection
         key={groupByDimensionIds.join("/") || "flat"}
         measurements={measurements}
+        revealMeasurementId={groups ? selectedMeasurementIds?.at(-1) : undefined}
         emptyMessage={
           allMeasurements.length === 0
             ? getMeasurementEmptyMessage(page)
