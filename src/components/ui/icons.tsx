@@ -52,6 +52,15 @@ export function ExpandIcon(props: IconProps) {
   );
 }
 
+/** Leave the full dialog view. */
+export function CollapseIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3.5 3.5l5 5M8.5 4.5v4h-4M16.5 16.5l-5-5M11.5 15.5v-4h4" />
+    </Icon>
+  );
+}
+
 export function ChevronLeftIcon(props: IconProps) {
   return (
     <Icon {...props}>
