@@ -1,10 +1,8 @@
 import type {
   AreaCutout,
-  AreaMeasurementType,
   Calibration,
   LegacyMeasurement,
   Measurement,
-  MeasurementV5,
   MeasurementV4,
   MeasurementV3,
   PageCalibration,
@@ -157,21 +155,8 @@ function hasValidClassificationValueIds(value: Record<string, unknown>): boolean
     new Set(classificationValueIds).size === classificationValueIds.length
   );
 }
-function isMeasurementV5(value: unknown): value is MeasurementV5 {
-  if (!isMeasurementV4(value) || !isObject(value)) return false;
-  return hasValidClassificationValueIds(value);
-}
 function hasValidLabelOffset(value: Record<string, unknown>): boolean {
   return value.labelOffset === undefined || isPoint(value.labelOffset);
-}
-function isMeasurement(value: unknown): value is Measurement {
-  return (
-    isObject(value) &&
-    typeof value.visible === "boolean" &&
-    (value.note === undefined || typeof value.note === "string") &&
-    hasValidLabelOffset(value) &&
-    isMeasurementV5(value)
-  );
 }
 function isCountMeasurement(value: unknown): value is Measurement {
   return (
@@ -212,7 +197,10 @@ function isUncalibratedCloudMeasurement(value: unknown): value is Measurement {
   );
 }
 
-function hasValidSessionHeader(value: Record<string, unknown>): boolean {
+function hasValidSessionHeader(
+  value: Record<string, unknown>,
+  allowArchitecturalUnits = false,
+): boolean {
   return (
     isObject(value.pdf) &&
     typeof value.pdf.name === "string" &&
@@ -225,7 +213,9 @@ function hasValidSessionHeader(value: Record<string, unknown>): boolean {
     (value.currentPage as number) >= 1 &&
     (value.currentPage as number) <= (value.pageCount as number) &&
     isObject(value.settings) &&
-    ["mm", "cm", "m"].includes(String(value.settings.displayUnit)) &&
+    (allowArchitecturalUnits ? ["mm", "cm", "m", "in", "ft", "ft-in"] : ["mm", "cm", "m"]).includes(
+      String(value.settings.displayUnit),
+    ) &&
     typeof value.settings.showLabels === "boolean" &&
     typeof value.settings.showMeasurements === "boolean" &&
     typeof value.settings.showCalibration === "boolean" &&
@@ -259,6 +249,7 @@ export function assertValidLegacySession(value: Record<string, unknown>): void {
       (page.calibration !== null && !isCalibration(page.calibration)) ||
       !Array.isArray(page.measurements) ||
       !page.measurements.every(isLegacyMeasurement) ||
+      !hasNoCutouts(page.measurements) ||
       !Number.isInteger(page.nextLineNumber) ||
       (page.nextLineNumber as number) < 1 ||
       !Number.isInteger(page.nextPolygonNumber) ||
@@ -293,6 +284,7 @@ export function assertValidSessionV3(
       !page.calibrations.every(isCalibrationValue) ||
       !Array.isArray(page.measurements) ||
       !page.measurements.every(isMeasurementV3) ||
+      !hasNoCutouts(page.measurements) ||
       !Number.isInteger(page.nextCalibrationNumber) ||
       (page.nextCalibrationNumber as number) < 1 ||
       !Number.isInteger(page.nextLineNumber) ||
@@ -332,15 +324,41 @@ function hasValidMeasurementCounters(value: unknown): value is Record<string, un
     (type) => Number.isInteger(value[type]) && (value[type] as number) >= 1,
   );
 }
-export function assertValidSessionV4(
+/** Cutouts only exist from schema V19 onwards; older migrations would crash on them. */
+function hasNoCutouts(measurements: unknown[]): boolean {
+  return measurements.every(
+    (measurement) => !isObject(measurement) || measurement.cutouts === undefined,
+  );
+}
+interface PageValidationOptions {
+  allowCounts?: boolean;
+  allowUncalibratedClouds?: boolean;
+  quickShapeCounters?: boolean;
+  /** Revision cloud colors, which only exist from V13 onwards, must belong to the palette. */
+  cloudColors?: boolean;
+  /** Cutouts are validated separately by the versions that support them. */
+  allowCutouts?: boolean;
+  /** Catalog values mapped to dimensions; enables the classification checks of V5 onwards. */
+  classificationValues?: Map<string, string>;
+  /** Also require the visibility, note and label offset of V6 onwards. */
+  classificationVisibility?: boolean;
+}
+
+function assertValidSessionPages(
   value: Record<string, unknown>,
-  allowCounts = false,
-  allowUncalibratedClouds = false,
+  {
+    allowCounts = false,
+    allowUncalibratedClouds = false,
+    quickShapeCounters = false,
+    allowCutouts = false,
+    cloudColors = false,
+    classificationValues,
+    classificationVisibility = false,
+  }: PageValidationOptions = {},
 ): void {
   const needsCalibration = (measurement: unknown) =>
     !isCountMeasurement(measurement) &&
     !(allowUncalibratedClouds && isUncalibratedCloudMeasurement(measurement));
-  if (!hasValidSessionHeader(value)) throw new Error("The saved session is invalid.");
   assertCanonicalPageKeysWithinPageCount(value);
   const pageCount = value.pageCount as number;
   const pages = value.pages as Record<string, unknown>;
@@ -359,12 +377,21 @@ export function assertValidSessionV4(
           (allowCounts && isCountMeasurement(measurement)) ||
           (allowUncalibratedClouds && isUncalibratedCloudMeasurement(measurement)),
       ) ||
+      (!allowCutouts && !hasNoCutouts(page.measurements)) ||
       !Number.isInteger(page.nextCalibrationNumber) ||
       (page.nextCalibrationNumber as number) < 1 ||
       !hasValidMeasurementCounters(page.nextMeasurementNumber) ||
       (allowCounts &&
         (!Number.isInteger(page.nextMeasurementNumber.count) ||
           (page.nextMeasurementNumber.count as number) < 1))
+    )
+      throw new Error(`The saved state for page ${pageNumber} is invalid.`);
+    const counters = page.nextMeasurementNumber as Record<string, unknown>;
+    if (
+      quickShapeCounters &&
+      !QUICK_SHAPE_TYPES.every(
+        (type) => Number.isInteger(counters[type]) && (counters[type] as number) >= 1,
+      )
     )
       throw new Error(`The saved state for page ${pageNumber} is invalid.`);
     const calibrationIds = new Set(
@@ -395,8 +422,58 @@ export function assertValidSessionV4(
       if (measurementIds.has(id))
         throw new Error("The saved session has duplicate measurement IDs.");
       measurementIds.add(id);
+      const record = measurement as unknown as Record<string, unknown>;
+      const color = record.color;
+      if (cloudColors && color !== undefined && (record.type !== "cloud" || !isCloudColor(color)))
+        throw new Error(`The saved state for page ${pageNumber} is invalid.`);
+      if (classificationValues) {
+        if (
+          !hasValidClassificationValueIds(record) ||
+          (classificationVisibility &&
+            (typeof record.visible !== "boolean" ||
+              (record.note !== undefined && typeof record.note !== "string") ||
+              !hasValidLabelOffset(record)))
+        ) {
+          throw new Error(
+            classificationVisibility
+              ? "The saved session has an invalid measurement classification or visibility."
+              : "The saved session has an invalid measurement classification.",
+          );
+        }
+        const classificationValueIds = record.classificationValueIds as string[];
+        if (classificationValueIds.some((valueId) => !classificationValues.has(valueId)))
+          throw new Error(
+            "The saved session has a measurement with a missing classification value.",
+          );
+        const assignedDimensions = classificationValueIds.map((valueId) =>
+          classificationValues.get(valueId)!,
+        );
+        if (new Set(assignedDimensions).size !== assignedDimensions.length)
+          throw new Error(
+            "The saved session assigns multiple values from one classification dimension.",
+          );
+      }
+      const cutouts = record.cutouts;
+      if (allowCutouts && cutouts !== undefined) {
+        const type = record.type;
+        if (
+          !isAreaMeasurementType(type) ||
+          !Array.isArray(cutouts) ||
+          !cutouts.every(isAreaCutout) ||
+          !hasValidAreaCutouts(type, record.points as Point[], cutouts as AreaCutout[])
+        )
+          throw new Error(`The saved state for page ${pageNumber} is invalid.`);
+      }
     }
   }
+}
+export function assertValidSessionV4(
+  value: Record<string, unknown>,
+  allowCounts = false,
+  allowUncalibratedClouds = false,
+): void {
+  if (!hasValidSessionHeader(value)) throw new Error("The saved session is invalid.");
+  assertValidSessionPages(value, { allowCounts, allowUncalibratedClouds });
 }
 function assertValidClassificationCatalog(
   value: unknown,
@@ -458,22 +535,9 @@ export function assertValidSessionV5(
     false,
     allowClassificationNameConflicts,
   );
-  const pages = value.pages as Record<string, { measurements: unknown[] }>;
-  for (const page of Object.values(pages)) {
-    if (!page.measurements.every(isMeasurementV5))
-      throw new Error("The saved session has an invalid measurement classification.");
-    for (const measurement of page.measurements as MeasurementV5[]) {
-      if (measurement.classificationValueIds.some((id) => !valueDimensions.has(id)))
-        throw new Error("The saved session has a measurement with a missing classification value.");
-      const assignedDimensions = measurement.classificationValueIds.map((id) =>
-        valueDimensions.get(id)!,
-      );
-      if (new Set(assignedDimensions).size !== assignedDimensions.length)
-        throw new Error(
-          "The saved session assigns multiple values from one classification dimension.",
-        );
-    }
-  }
+  assertValidSessionPages(value, {
+    classificationValues: valueDimensions,
+  });
 }
 export function assertValidSessionV6(
   value: Record<string, unknown>,
@@ -485,22 +549,10 @@ export function assertValidSessionV6(
     false,
     allowClassificationNameConflicts,
   );
-  const pages = value.pages as Record<string, { measurements: unknown[] }>;
-  for (const page of Object.values(pages)) {
-    if (!page.measurements.every(isMeasurement))
-      throw new Error("The saved session has an invalid measurement classification or visibility.");
-    for (const measurement of page.measurements as Measurement[]) {
-      if (measurement.classificationValueIds.some((id) => !valueDimensions.has(id)))
-        throw new Error("The saved session has a measurement with a missing classification value.");
-      const assignedDimensions = measurement.classificationValueIds.map((id) =>
-        valueDimensions.get(id)!,
-      );
-      if (new Set(assignedDimensions).size !== assignedDimensions.length)
-        throw new Error(
-          "The saved session assigns multiple values from one classification dimension.",
-        );
-    }
-  }
+  assertValidSessionPages(value, {
+    classificationValues: valueDimensions,
+    classificationVisibility: true,
+  });
 }
 export function assertValidSessionV7(
   value: Record<string, unknown>,
@@ -515,29 +567,12 @@ export function assertValidSessionV7(
     true,
     allowClassificationNameConflicts,
   );
-  const pages = value.pages as Record<string, { measurements: unknown[] }>;
-  for (const page of Object.values(pages)) {
-    if (
-      !page.measurements.every(
-        (measurement) =>
-          isMeasurement(measurement) ||
-          (allowCounts && isCountMeasurement(measurement)) ||
-          (allowUncalibratedClouds && isUncalibratedCloudMeasurement(measurement)),
-      )
-    )
-      throw new Error("The saved session has an invalid measurement classification or visibility.");
-    for (const measurement of page.measurements as Measurement[]) {
-      if (measurement.classificationValueIds.some((id) => !valueDimensions.has(id)))
-        throw new Error("The saved session has a measurement with a missing classification value.");
-      const assignedDimensions = measurement.classificationValueIds.map((id) =>
-        valueDimensions.get(id)!,
-      );
-      if (new Set(assignedDimensions).size !== assignedDimensions.length)
-        throw new Error(
-          "The saved session assigns multiple values from one classification dimension.",
-        );
-    }
-  }
+  assertValidSessionPages(value, {
+    allowCounts,
+    allowUncalibratedClouds,
+    classificationValues: valueDimensions,
+    classificationVisibility: true,
+  });
 }
 function assertValidCsvExportSettings(value: Record<string, unknown>): void {
   const settings = value.settings;
@@ -550,6 +585,85 @@ function assertValidCsvExportSettings(value: Record<string, unknown>): void {
     Object.values(columnOverrides).some((override) => typeof override !== "boolean")
   ) {
     throw new Error("The saved CSV export settings are invalid.");
+  }
+}
+function assertValidDecimalPlaces(settings: unknown): void {
+  if (
+    !isRecord(settings) ||
+    !Number.isInteger(settings.measurementDecimalPlaces) ||
+    (settings.measurementDecimalPlaces as number) < 0 ||
+    (settings.measurementDecimalPlaces as number) > 8
+  ) {
+    throw new Error("The saved measurement decimal places setting is invalid.");
+  }
+}
+function assertValidDisplaySettings(settings: Record<string, unknown>): void {
+  if (
+    typeof settings.displayUnit !== "string" ||
+    !["mm", "cm", "m", "in", "ft", "ft-in"].includes(settings.displayUnit)
+  ) {
+    throw new Error("The saved display unit setting is invalid.");
+  }
+  if (typeof settings.areaDisplay !== "string" || !["auto", "ac"].includes(settings.areaDisplay)) {
+    throw new Error("The saved polygon area display setting is invalid.");
+  }
+}
+function assertValidPageLabelOverrides(value: Record<string, unknown>): void {
+  const pageLabelOverrides = value.pageLabelOverrides;
+  if (!isRecord(pageLabelOverrides)) {
+    throw new Error("The saved page label overrides are invalid.");
+  }
+  const pageCount = value.pageCount as number;
+  for (const [pageKey, label] of Object.entries(pageLabelOverrides)) {
+    const pageNumber = Number(pageKey);
+    if (
+      !Number.isInteger(pageNumber) ||
+      pageNumber < 1 ||
+      pageNumber > pageCount ||
+      String(pageNumber) !== pageKey ||
+      !isValidCustomPageLabel(label)
+    ) {
+      throw new Error("The saved page label overrides are invalid.");
+    }
+  }
+}
+function assertValidLabelDimension(settings: Record<string, unknown>, catalog: unknown): void {
+  const id = settings.labelClassificationDimensionId;
+  if (id === null) return;
+  if (
+    typeof id !== "string" ||
+    !(catalog as { dimensions: Array<{ id: unknown }> }).dimensions.some(
+      (dimension) => dimension.id === id,
+    )
+  ) {
+    throw new Error("The saved session is invalid.");
+  }
+}
+function assertValidRatesAndCurrency(
+  value: Record<string, unknown>,
+  hasValueId: (valueId: unknown) => boolean,
+  allowAdjustments: boolean,
+): void {
+  const { currency } = value.settings as Record<string, unknown>;
+  if (currency !== null && !isCurrencyCode(currency)) {
+    throw new Error("The saved currency is invalid.");
+  }
+  const rates = value.classificationRates;
+  if (!Array.isArray(rates)) throw new Error("The saved classification rates are invalid.");
+  const seen = new Set<unknown>();
+  for (const entry of rates) {
+    const hasAdjustments =
+      isRecord(entry) && (entry.wastePercent !== undefined || entry.slopeFactor !== undefined);
+    if (
+      !isRecord(entry) ||
+      !hasValueId(entry.valueId) ||
+      seen.has(entry.valueId) ||
+      (!allowAdjustments && hasAdjustments) ||
+      !hasValidRates(entry.derivation, entry.price, entry.wastePercent, entry.slopeFactor)
+    ) {
+      throw new Error("The saved classification rates are invalid.");
+    }
+    seen.add(entry.valueId);
   }
 }
 export function assertValidSessionV8(
@@ -580,15 +694,7 @@ export function assertValidSessionV9(
     allowCounts,
     allowUncalibratedClouds,
   );
-  const settings = value.settings;
-  if (
-    !isRecord(settings) ||
-    !Number.isInteger(settings.measurementDecimalPlaces) ||
-    (settings.measurementDecimalPlaces as number) < 0 ||
-    (settings.measurementDecimalPlaces as number) > 8
-  ) {
-    throw new Error("The saved measurement decimal places setting is invalid.");
-  }
+  assertValidDecimalPlaces(value.settings);
 }
 export function assertValidSessionV10(
   value: Record<string, unknown>,
@@ -609,15 +715,7 @@ export function assertValidSessionV10(
     allowCounts,
     allowUncalibratedClouds,
   );
-  if (
-    typeof settings.displayUnit !== "string" ||
-    !["mm", "cm", "m", "in", "ft", "ft-in"].includes(settings.displayUnit)
-  ) {
-    throw new Error("The saved display unit setting is invalid.");
-  }
-  if (typeof settings.areaDisplay !== "string" || !["auto", "ac"].includes(settings.areaDisplay)) {
-    throw new Error("The saved polygon area display setting is invalid.");
-  }
+  assertValidDisplaySettings(settings);
 }
 export function assertValidSessionV11(
   value: Record<string, unknown>,
@@ -632,23 +730,7 @@ export function assertValidSessionV11(
     allowCounts,
     allowUncalibratedClouds,
   );
-  const pageLabelOverrides = value.pageLabelOverrides;
-  if (!isRecord(pageLabelOverrides)) {
-    throw new Error("The saved page label overrides are invalid.");
-  }
-  const pageCount = value.pageCount as number;
-  for (const [pageKey, label] of Object.entries(pageLabelOverrides)) {
-    const pageNumber = Number(pageKey);
-    if (
-      !Number.isInteger(pageNumber) ||
-      pageNumber < 1 ||
-      pageNumber > pageCount ||
-      String(pageNumber) !== pageKey ||
-      !isValidCustomPageLabel(label)
-    ) {
-      throw new Error("The saved page label overrides are invalid.");
-    }
-  }
+  assertValidPageLabelOverrides(value);
 }
 export function assertValidSessionV12(
   value: Record<string, unknown>,
@@ -677,31 +759,12 @@ export function assertValidSessionV13(
     allowClassificationNameConflicts,
     allowUncalibratedClouds,
   );
-  const pages = value.pages as Record<string, unknown>;
-  for (let pageNumber = 1; pageNumber <= (value.pageCount as number); pageNumber += 1) {
-    const page = pages[pageNumber];
-    const counters = isObject(page) ? page.nextMeasurementNumber : undefined;
-    if (
-      !isObject(counters) ||
-      !QUICK_SHAPE_TYPES.every(
-        (type) => Number.isInteger(counters[type]) && (counters[type] as number) >= 1,
-      )
-    ) {
-      throw new Error(`The saved state for page ${pageNumber} is invalid.`);
-    }
-    const measurements =
-      isObject(page) && Array.isArray(page.measurements) ? page.measurements : [];
-    for (const measurement of measurements) {
-      // The optional color only exists on revision clouds and must belong to the palette.
-      if (
-        isObject(measurement) &&
-        measurement.color !== undefined &&
-        (measurement.type !== "cloud" || !isCloudColor(measurement.color))
-      ) {
-        throw new Error(`The saved state for page ${pageNumber} is invalid.`);
-      }
-    }
-  }
+  assertValidSessionPages(value, {
+    allowCounts: true,
+    allowUncalibratedClouds,
+    quickShapeCounters: true,
+    cloudColors: true,
+  });
 }
 
 export function assertValidSessionV14(
@@ -715,12 +778,7 @@ export function assertValidSessionV14(
     allowClassificationNameConflicts,
     allowUncalibratedClouds,
   );
-  const id = (value.settings as Record<string, unknown>).labelClassificationDimensionId;
-  if (id === null) return;
-  const catalog = value.classificationCatalog as { dimensions: Array<{ id: unknown }> };
-  if (typeof id !== "string" || !catalog.dimensions.some((dimension) => dimension.id === id)) {
-    throw new Error("The saved session is invalid.");
-  }
+  assertValidLabelDimension(value.settings as Record<string, unknown>, value.classificationCatalog);
 }
 
 /** V15 = V14 + the cloud measuring setting + revision clouds without a scale (null calibration). */
@@ -762,17 +820,48 @@ function isAreaCutout(value: unknown): value is AreaCutout {
   );
 }
 
+/**
+ * A shallow copy of `value` without measurement cutouts, which the legacy V4 chain rejects.
+ * Cutouts are validated separately by the versions that support them.
+ */
+function withoutCutouts(value: Record<string, unknown>): Record<string, unknown> {
+  if (!isObject(value.pages)) return value;
+  let changed = false;
+  const pages: Record<string, unknown> = {};
+  for (const [key, page] of Object.entries(value.pages)) {
+    if (
+      !isObject(page) ||
+      !Array.isArray(page.measurements) ||
+      !page.measurements.some(
+        (measurement) => isObject(measurement) && measurement.cutouts !== undefined,
+      )
+    ) {
+      pages[key] = page;
+      continue;
+    }
+    changed = true;
+    pages[key] = {
+      ...page,
+      measurements: page.measurements.map((measurement) =>
+        isObject(measurement) && measurement.cutouts !== undefined
+          ? { ...measurement, cutouts: undefined }
+          : measurement,
+      ),
+    };
+  }
+  return changed ? { ...value, pages } : value;
+}
+
 function assertValidRatesSession(
   value: Record<string, unknown>,
-  expectedVersion: 17 | 18 | 19 | 20,
+  expectedVersion: 17 | 18 | 19,
   allowClassificationNameConflicts = false,
 ): void {
   if (value.schemaVersion !== expectedVersion) throw new Error("The saved session is invalid.");
-  assertValidSessionV16({ ...value, schemaVersion: 16 }, allowClassificationNameConflicts);
-  const { currency } = value.settings as Record<string, unknown>;
-  if (currency !== null && !isCurrencyCode(currency)) {
-    throw new Error("The saved currency is invalid.");
-  }
+  assertValidSessionV16(
+    withoutCutouts({ ...value, schemaVersion: 16 }),
+    allowClassificationNameConflicts,
+  );
   const valueIds = new Set(
     (
       value.classificationCatalog as (SessionV17 | SessionV18)["classificationCatalog"]
@@ -780,44 +869,21 @@ function assertValidRatesSession(
       dimension.values.map((classificationValue) => classificationValue.id),
     ),
   );
-  const rates = value.classificationRates;
-  if (!Array.isArray(rates)) throw new Error("The saved classification rates are invalid.");
-  const seen = new Set<unknown>();
-  for (const entry of rates) {
-    const hasAdjustments =
-      isRecord(entry) && (entry.wastePercent !== undefined || entry.slopeFactor !== undefined);
-    if (
-      !isRecord(entry) ||
-      !valueIds.has(entry.valueId as string) ||
-      seen.has(entry.valueId) ||
-      (expectedVersion === 17 && hasAdjustments) ||
-      !hasValidRates(entry.derivation, entry.price, entry.wastePercent, entry.slopeFactor)
-    ) {
-      throw new Error("The saved classification rates are invalid.");
-    }
-    seen.add(entry.valueId);
-  }
+  assertValidRatesAndCurrency(
+    value,
+    (valueId) => valueIds.has(valueId as string),
+    expectedVersion !== 17,
+  );
   const pages = value.pages as Record<string, { measurements: unknown[] }>;
   for (let pageNumber = 1; pageNumber <= (value.pageCount as number); pageNumber += 1) {
     for (const measurement of pages[String(pageNumber)]?.measurements ?? []) {
       if (!isObject(measurement) || measurement.cutouts === undefined) continue;
       const validCutouts =
-        expectedVersion === 19
-          ? measurement.type === "polygon" &&
-            Array.isArray(measurement.cutouts) &&
-            measurement.cutouts.every((ring) => Array.isArray(ring) && ring.every(isPoint)) &&
-            hasValidPolygonCutouts(measurement.points as Point[], measurement.cutouts as Point[][])
-          : expectedVersion === 20
-            ? typeof measurement.type === "string" &&
-              isAreaMeasurementType(measurement.type) &&
-              Array.isArray(measurement.cutouts) &&
-              measurement.cutouts.every(isAreaCutout) &&
-              hasValidAreaCutouts(
-                measurement.type as AreaMeasurementType,
-                measurement.points as Point[],
-                measurement.cutouts as AreaCutout[],
-              )
-            : false;
+        expectedVersion === 19 &&
+        measurement.type === "polygon" &&
+        Array.isArray(measurement.cutouts) &&
+        measurement.cutouts.every((ring) => Array.isArray(ring) && ring.every(isPoint)) &&
+        hasValidPolygonCutouts(measurement.points as Point[], measurement.cutouts as Point[][]);
       if (!validCutouts) {
         throw new Error(`The saved state for page ${pageNumber} is invalid.`);
       }
@@ -849,12 +915,46 @@ export function assertValidSessionV19(
   assertValidRatesSession(value, 19, allowClassificationNameConflicts);
 }
 
-/** V20 = V19 + typed interior cutouts (polygon, rectangle, ellipse) on any area measurement. */
+/** V20 = the current schema, validated in one pass per page and measurement. */
 export function assertValidSessionV20(
   value: Record<string, unknown>,
   allowClassificationNameConflicts = false,
 ): void {
-  assertValidRatesSession(value, 20, allowClassificationNameConflicts);
+  if (value.schemaVersion !== 20 || !isObject(value.settings)) {
+    throw new Error("The saved session is invalid.");
+  }
+  // Checked first for its own message; the header below allows the architectural units.
+  assertValidDisplaySettings(value.settings);
+  if (!hasValidSessionHeader(value, true)) {
+    throw new Error("The saved session is invalid.");
+  }
+  const settings = value.settings;
+  assertValidDecimalPlaces(settings);
+  assertValidCsvExportSettings(value);
+  if (typeof settings.measureClouds !== "boolean") {
+    throw new Error("The saved cloud measurement setting is invalid.");
+  }
+  const filters = settings.defaultMeasurementFilters;
+  if (filters !== null && !isDefaultMeasurementFilters(filters, "project", isMeasurementType)) {
+    throw new Error("The saved session is invalid.");
+  }
+  const valueDimensions = assertValidClassificationCatalog(
+    value.classificationCatalog,
+    true,
+    allowClassificationNameConflicts,
+  );
+  assertValidLabelDimension(settings, value.classificationCatalog);
+  assertValidSessionPages(value, {
+    allowCounts: true,
+    allowUncalibratedClouds: true,
+    quickShapeCounters: true,
+    allowCutouts: true,
+    cloudColors: true,
+    classificationValues: valueDimensions,
+    classificationVisibility: true,
+  });
+  assertValidPageLabelOverrides(value);
+  assertValidRatesAndCurrency(value, (valueId) => valueDimensions.has(valueId as string), true);
 }
 
 /** Rectangle, ellipse and cloud measurements (and cloud colors) only exist from schema V13 onwards. */
