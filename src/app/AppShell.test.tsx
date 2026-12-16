@@ -298,3 +298,19 @@ it("blocks application key handlers only while the loading overlay is mounted", 
     window.removeEventListener("keydown", handler);
   }
 });
+
+it("lets an open dialog handle keys while the loading overlay is mounted", () => {
+  const handler = vi.fn();
+  const dialog = document.createElement("dialog");
+  dialog.open = true;
+  document.body.append(dialog);
+  window.addEventListener("keydown", handler);
+  try {
+    act(() => root.render(<LoadingOverlay>Loading PDF…</LoadingOverlay>));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(handler).toHaveBeenCalledOnce();
+  } finally {
+    window.removeEventListener("keydown", handler);
+    dialog.remove();
+  }
+});

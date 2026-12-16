@@ -20,6 +20,7 @@ import { SessionProvider, useSessionState } from "./sessionState";
 import { WorkspaceProvider, useWorkspaceState } from "./workspaceState";
 import { OverlayProvider, useOverlayState } from "./overlayState";
 import { OverlayHost } from "./OverlayHost";
+import { PasswordPromptHost } from "./PdfPasswordPromptHost";
 import { AppShell, LoadingOverlay } from "./AppShell";
 import { SaveStatusIndicator } from "./SaveStatusIndicator";
 import { EmptyWorkspaceState, WorkspaceShell } from "./WorkspaceShell";
@@ -1885,6 +1886,7 @@ function PlanispanApp() {
         )}
       </AppShell>
       <ThemeShortcut />
+      <PasswordPromptHost />
       {loading && <LoadingOverlay>Loading PDF…</LoadingOverlay>}
     </>
   );

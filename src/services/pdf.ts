@@ -51,23 +51,38 @@ export async function readPdfPageLabels(document: PDFDocumentProxy): Promise<str
 export async function loadPdf(
   blob: Blob,
   ask?: (incorrect: boolean) => Promise<string | null>,
+  signal?: AbortSignal,
 ): Promise<LoadedPdf> {
+  const cancelled = () => new DOMException("Opening cancelled.", "AbortError");
+  if (signal?.aborted) throw cancelled();
   const bytes = new Uint8Array(await blob.arrayBuffer());
+  if (signal?.aborted) throw cancelled();
   const loadingTask = getDocument({ data: bytes, ...pdfResourceOptions(__PDFJS_ASSETS__) });
   const passwordRequested = new Promise<never>((_resolve, reject) => {
     loadingTask.onPassword = async (update: (password: string) => void, reason: number) => {
       try {
         if (!ask) throw new PdfUserError("This PDF requires a password.");
         const password = await ask(reason === PasswordResponses.INCORRECT_PASSWORD);
-        if (password === null) throw new DOMException("Opening cancelled.", "AbortError");
+        if (password === null) throw cancelled();
         update(password);
       } catch (error) {
         reject(error);
       }
     };
   });
+  let onAbort: (() => void) | undefined;
+  const aborted = signal
+    ? new Promise<never>((_resolve, reject) => {
+        onAbort = () => reject(cancelled());
+        signal.addEventListener("abort", onAbort, { once: true });
+      })
+    : null;
   try {
-    const document = await Promise.race([loadingTask.promise, passwordRequested]);
+    const document = await Promise.race([
+      loadingTask.promise,
+      passwordRequested,
+      ...(aborted ? [aborted] : []),
+    ]);
     const pageLabelsReady = readPdfPageLabels(document);
     return { document, loadingTask, pageLabels: null, pageLabelsReady };
   } catch (error) {
@@ -77,6 +92,7 @@ export async function loadPdf(
     throw friendlyPdfError(error);
   } finally {
     loadingTask.onPassword = () => undefined;
+    if (onAbort) signal?.removeEventListener("abort", onAbort);
   }
 }
 

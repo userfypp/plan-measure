@@ -192,4 +192,28 @@ describe("PDF loading failures", () => {
     expect(tasks[0]!.destroy).toHaveBeenCalledTimes(1);
     expect(tasks[0]!.destroyed).toBe(true);
   });
+
+  it("aborts a pending load and destroys its PDF.js task", async () => {
+    const task = pendingTask();
+    mocked.getDocument.mockReturnValue(task);
+    const controller = new AbortController();
+    const loading = loadPdf(new Blob(["%PDF-1.7"]), undefined, controller.signal);
+    await vi.waitFor(() => expect(mocked.getDocument).toHaveBeenCalledTimes(1));
+
+    controller.abort();
+
+    await expect(loading).rejects.toMatchObject({ name: "AbortError" });
+    expect(task.destroy).toHaveBeenCalledTimes(1);
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it("does not create a PDF.js task for an already-aborted signal", async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(
+      loadPdf(new Blob(["%PDF-1.7"]), undefined, controller.signal),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(mocked.getDocument).not.toHaveBeenCalled();
+  });
 });
