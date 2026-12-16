@@ -64,13 +64,13 @@ function menuItems(): HTMLElement[] {
 
 beforeEach(() => {
   onChange.mockClear();
-  Element.prototype.scrollIntoView = vi.fn();
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 });
 
 afterEach(() => {
   act(() => root?.unmount());
   container?.remove();
-  document.body.innerHTML = "";
+  expect(document.querySelector("[data-focus-portal]")).toBeNull();
   root = null;
   container = null;
 });
@@ -107,7 +107,8 @@ describe("Select", () => {
     expect(button.hasAttribute("aria-label")).toBe(false);
   });
 
-  it("opens with a click and with Enter", () => {
+  // Native Enter and Space activation is exercised by perf/keyboard.mjs.
+  it("opens with a click and marks the selected option", () => {
     render();
     act(() => trigger().click());
     expect(document.body.querySelector('[role="menu"]')?.getAttribute("aria-label")).toBe("Unit");
@@ -115,10 +116,6 @@ describe("Select", () => {
     expect(menuItems()[0]!.getAttribute("aria-checked")).toBe("true");
     key(document.activeElement!, "Escape");
     expect(document.body.querySelector('[role="menu"]')).toBeNull();
-    // A native button turns Enter into a click; emulate that activation.
-    trigger().focus();
-    act(() => trigger().click());
-    expect(menuItems()).toHaveLength(3);
   });
 
   it("explains an option with a tooltip on keyboard focus and leaves its native title off", () => {

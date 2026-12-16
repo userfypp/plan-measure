@@ -44,3 +44,41 @@ it("publishes only active checks and invalidates the result when selecting anoth
   store.begin(scope);
   expect(listener).toHaveBeenCalledTimes(5);
 });
+
+it("replaces a completed check without leaking its result or mutating previous snapshots", () => {
+  const store = createScaleCheckStore();
+  const start = { x: 0, y: 0 };
+  const end = { x: 10, y: 0 };
+  const calibration = {
+    id: "checked",
+    name: "Floor",
+    mode: "uniform" as const,
+    start,
+    end,
+    referenceDistanceMm: 1000,
+  };
+  store.begin({ pageNumber: 1, workspaceVersion: 2, activeCalibrationId: "other", calibration });
+  store.select([start, end]);
+  store.complete(1250);
+  const completed = store.getSnapshot();
+  const next = {
+    pageNumber: 2,
+    workspaceVersion: 3,
+    activeCalibrationId: null,
+    calibration: { ...calibration, id: "second" },
+  };
+  const updates = vi.fn(() => store.getSnapshot());
+  const unsubscribe = store.subscribe(updates);
+  store.begin(next);
+  expect(updates).toHaveBeenCalledOnce();
+  expect(updates).toHaveReturnedWith({ ...next, points: null, referenceDistanceMm: null });
+  expect(completed).toMatchObject({
+    pageNumber: 1,
+    activeCalibrationId: "other",
+    points: [start, end],
+    referenceDistanceMm: 1250,
+  });
+  unsubscribe();
+  store.clear();
+  expect(updates).toHaveBeenCalledOnce();
+});

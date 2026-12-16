@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
+import { runViewerInput } from "./viewer-input.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.KEYBOARD_PORT || 4185);
@@ -153,6 +154,40 @@ async function runEngine(name) {
       results.dialogReturn = back;
     }
     await sample.waitFor();
+
+    // jsdom does not turn Enter/Space into a native button or checkbox click. Exercise the
+    // real settings controls, including Escape while both a menu and the dialog are open.
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+    const appearance = settings.getByRole("button", { name: /^Appearance\b/ });
+    for (const key of ["Enter", "Space"]) {
+      await appearance.press(key);
+      const menu = settings.getByRole("menu", { name: "Appearance" });
+      await menu.waitFor();
+      const checked = menu.getByRole("menuitemradio", { checked: true });
+      assert(
+        await checked.evaluate((item) => item === document.activeElement),
+        `${name}: ${key} did not focus the selected appearance`,
+      );
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "detached" });
+      assert(
+        await appearance.evaluate((trigger) => trigger === document.activeElement),
+        `${name}: Escape did not return to Appearance inside Settings`,
+      );
+    }
+    const sidebar = settings.getByRole("switch", { name: "Wider sidebar" });
+    const initial = await sidebar.isChecked();
+    await sidebar.focus();
+    for (const expected of [!initial, initial]) {
+      await page.keyboard.press("Space");
+      assert(
+        (await sidebar.isChecked()) === expected,
+        `${name}: Space failed to toggle the switch`,
+      );
+    }
+    await page.keyboard.press("Escape");
+    await settings.waitFor({ state: "detached" });
 
     // Sample project: the full Tab and Shift+Tab sequences are identical in every engine.
     await page.goto(`${url}?sample=1`);
@@ -335,6 +370,7 @@ try {
     process.stdout.write(`${name}… `);
     try {
       all[name] = await runEngine(name);
+      await runViewerInput(engines[name], url);
       console.log("ok");
     } catch (error) {
       console.log("failed");

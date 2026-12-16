@@ -150,6 +150,32 @@ describe("ratio calibration", () => {
     expect(fitCalibrationReferencesToPage(xy, { width: 595, height: 842 })).toEqual(xy);
   });
 
+  it.each([
+    null,
+    { width: 0, height: 100 },
+    { width: 100, height: -1 },
+    { width: NaN, height: 100 },
+    { width: 100, height: Infinity },
+  ])("leaves references untouched without usable page bounds: %j", (bounds) => {
+    const source = createPageCalibrationFromRatio({ mode: "uniform", denominator: 25 });
+    const before = structuredClone(source);
+    expect(fitCalibrationReferencesToPage(source, bounds)).toEqual(before);
+    expect(source).toEqual(before);
+  });
+
+  it("caps each axis separately at 72 points when only the page height is short", () => {
+    const source = {
+      mode: "xy" as const,
+      xReference: { start: { x: 1, y: 2 }, end: { x: 11, y: 2 }, referenceDistanceMm: 1000 },
+      yReference: { start: { x: 1, y: 2 }, end: { x: 1, y: 7 }, referenceDistanceMm: 250 },
+    };
+    expect(fitCalibrationReferencesToPage(source, { width: 200, height: 50 })).toEqual({
+      mode: "xy",
+      xReference: { start: { x: 20, y: 5 }, end: { x: 92, y: 5 }, referenceDistanceMm: 7200 },
+      yReference: { start: { x: 20, y: 5 }, end: { x: 20, y: 45 }, referenceDistanceMm: 2000 },
+    });
+  });
+
   it("fits a ratio reference inside a small page without changing its scale", () => {
     const calibration = createPageCalibrationFromRatio({ mode: "uniform", denominator: 60 });
     const fitted = fitCalibrationReferencesToPage(calibration, { width: 50, height: 50 });

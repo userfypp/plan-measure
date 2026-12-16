@@ -138,7 +138,7 @@ describe("SessionState", () => {
     expect(deleted.session?.settings.labelClassificationDimensionId).toBeNull();
   });
 
-  it("creates a schema 18 session with empty page-label overrides and existing defaults", () => {
+  it("creates a schema 20 session with empty page-label overrides and existing defaults", () => {
     const created = session();
 
     expect(created.schemaVersion).toBe(20);
@@ -743,8 +743,8 @@ describe("SessionState", () => {
 
     expect(missingMeasurement.session).toBe(state.session);
     expect(missingPage.session).toBe(state.session);
-    expect(missingMeasurement.error).toContain("no longer available");
-    expect(missingPage.error).toContain("no longer available");
+    expect(missingMeasurement.error).toBe("The selected measurement is no longer available.");
+    expect(missingPage.error).toBe("The selected measurement is no longer available.");
   });
 
   it("clears the persistent session without restoring interaction state", () => {
@@ -793,8 +793,9 @@ describe("SessionState", () => {
       ],
     });
 
+    expect(rejected.session).toBe(state.session);
     expect(rejected.session?.pages[2]?.measurements).toHaveLength(0);
-    expect(rejected.error).toContain("unique across the session");
+    expect(rejected.error).toBe("Measurement IDs must be unique across the session.");
   });
 
   it.each([
@@ -939,7 +940,7 @@ describe("SessionState", () => {
       measurement: source,
     });
     expect(rejected.session).toBe(withoutSourceScale.session);
-    expect(rejected.error).toContain("scale is no longer available");
+    expect(rejected.error).toBe("The copied measurement's scale is no longer available.");
   });
 
   it.each([
@@ -1079,7 +1080,7 @@ describe("SessionState", () => {
     );
     expect(rejected.session).toBe(withoutDestinationScale);
     expect(rejected.session!.pages[2]!.measurements).toEqual([]);
-    expect(rejected.error).toContain("valid scale on this page");
+    expect(rejected.error).toBe("Select a valid scale on this page before pasting measurements.");
   });
 
   it("creates independent repeated pastes and rejects duplicate IDs without mutating the source", () => {
@@ -1134,7 +1135,7 @@ describe("SessionState", () => {
       measurement: source,
     });
     expect(rejected.session).toBe(state.session);
-    expect(rejected.error).toContain("unique across the session");
+    expect(rejected.error).toBe("Measurement IDs must be unique across the session.");
   });
 
   it("does not duplicate repair-only invalid polygon geometry", () => {
@@ -1176,7 +1177,7 @@ describe("SessionState", () => {
 
     expect(pasted.session).toBe(state.session);
     expect(pasted.session!.pages[1]!.measurements).toEqual([]);
-    expect(pasted.error).toContain("no longer valid");
+    expect(pasted.error).toBe("The copied polygon is no longer valid.");
   });
 
   it("renames and reassigns existing calibrations by ID without changing geometry", () => {
@@ -1352,7 +1353,7 @@ describe("SessionState", () => {
       calibrationId: "scale-2",
     });
     expect(refused.session?.pages[1]?.calibrations).toHaveLength(2);
-    expect(refused.error).toContain("used by measurements");
+    expect(refused.error).toBe("Cannot delete a scale that is used by measurements.");
 
     const deleted = sessionReducer(
       { ...refused, error: null },
@@ -1478,7 +1479,8 @@ describe("SessionState", () => {
         points: [...points],
       });
 
-      expect(rejected.error).toContain("valid scale");
+      expect(rejected.error).toBe("Select a valid scale before creating measurements.");
+      expect(rejected.session).toBe(initial.session);
       expect(rejected.session?.pages[1]?.measurements).toEqual([]);
     });
 
@@ -1573,7 +1575,7 @@ describe("SessionState", () => {
       });
 
       expect(rejected.session).toBe(state.session);
-      expect(rejected.error).toContain("scale is no longer available");
+      expect(rejected.error).toBe("The copied measurement's scale is no longer available.");
     });
 
     it("keeps rejecting a paste of a line without a calibration on the same page", () => {
@@ -1600,7 +1602,7 @@ describe("SessionState", () => {
       });
 
       expect(rejected.session).toBe(state.session);
-      expect(rejected.error).toContain("scale is no longer available");
+      expect(rejected.error).toBe("The copied measurement's scale is no longer available.");
     });
 
     it("deleting a scale never touches clouds without one, and they can be assigned a scale later", () => {
@@ -1641,7 +1643,7 @@ describe("SessionState", () => {
         pageNumber: 1,
         calibrationId: "scale-1",
       });
-      expect(blocked.error).toContain("used by measurements");
+      expect(blocked.error).toBe("Cannot delete a scale that is used by measurements.");
     });
   });
 

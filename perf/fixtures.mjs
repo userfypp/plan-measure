@@ -77,37 +77,39 @@ export function generateFixtures(directory, { large = true } = {}) {
     ]);
   }
   const scan = path.join(directory, "C-scan-A0.pdf");
-  if (large && !fs.existsSync(scan)) {
-    const width = 9933,
-      height = 14043;
-    const pixels = Buffer.allocUnsafe(width * height);
-    const rng = random();
-    // 16 levels + ASCII85/Flate reproduces the method of the historical scan C (~95 MiB).
-    for (let i = 0; i < pixels.length; i++) pixels[i] = 240 + Math.floor(rng() * 16);
-    for (let i = 0; i < 9000; i++) {
-      const x = (i * 137) % width,
-        y = (i * 271) % height;
-      for (let step = 0; step < 300 && x + step < width && y + (step >> 1) < height; step++)
-        pixels[(y + (step >> 1)) * width + x + step] = 30;
-    }
-    const image = ascii85(deflateSync(pixels));
-    const content = "q 2383.937 0 0 3370.394 0 0 cm /Im0 Do Q";
-    pdf(scan, [
-      ["<< /Type /Catalog /Pages 2 0 R >>"],
-      ["<< /Type /Pages /Kids [3 0 R] /Count 1 >>"],
-      [
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 2383.937 3370.394] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>",
-      ],
-      [`<< /Length ${content.length} >>\nstream\n`, content, "\nendstream"],
-      [
-        `<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter [/ASCII85Decode /FlateDecode] /Length ${image.length} >>\nstream\n`,
-        image,
-        "\nendstream",
-      ],
-    ]);
-  }
+  if (large && !fs.existsSync(scan)) writeScan(scan);
   return { control, scan };
 }
+
+// Smaller images exercise the same A0 encoder in self-tests, without a 140 MB pixel buffer.
+export function writeScan(scan, width = 9933, height = 14043) {
+  const pixels = Buffer.allocUnsafe(width * height);
+  const rng = random();
+  // 16 levels + ASCII85/Flate reproduces the method of the historical scan C (~95 MiB).
+  for (let i = 0; i < pixels.length; i++) pixels[i] = 240 + Math.floor(rng() * 16);
+  for (let i = 0; i < 9000; i++) {
+    const x = (i * 137) % width,
+      y = (i * 271) % height;
+    for (let step = 0; step < 300 && x + step < width && y + (step >> 1) < height; step++)
+      pixels[(y + (step >> 1)) * width + x + step] = 30;
+  }
+  const image = ascii85(deflateSync(pixels));
+  const content = "q 2383.937 0 0 3370.394 0 0 cm /Im0 Do Q";
+  pdf(scan, [
+    ["<< /Type /Catalog /Pages 2 0 R >>"],
+    ["<< /Type /Pages /Kids [3 0 R] /Count 1 >>"],
+    [
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 2383.937 3370.394] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>",
+    ],
+    [`<< /Length ${content.length} >>\nstream\n`, content, "\nendstream"],
+    [
+      `<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter [/ASCII85Decode /FlateDecode] /Length ${image.length} >>\nstream\n`,
+      image,
+      "\nendstream",
+    ],
+  ]);
+}
+
 export function prepareSession(session, count) {
   const pg = session.pages[1];
   pg.calibrations = [

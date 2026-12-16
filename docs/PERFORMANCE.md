@@ -17,16 +17,17 @@ measurements. It protects:
 - Ungrouped and grouped panel: at most 40 rows and 1,000 mounted DOM nodes.
 - ID→measurement index and grouping: ID reads bounded to 6×N; the cost between
   1,000 and 5,000 rows does not grow by more than 5.1×.
-- Culling: a fixed 300×300 viewport mounts at most 50 shapes out of 5,000,
-  keeping a selected measurement outside the viewport.
+- Culling: a 300×300 viewport mounts exactly the lines within the 32px overscan,
+  plus the off-screen selection and edit owners (at most 50 out of 5,000).
 - Session commands: 5,000 consumers receive no notifications for preference,
   edit, or undo changes; the current state and semantics are preserved.
-- Autosave: exactly one JSON serialization to prepare and write the snapshot;
+- Autosave: exactly one JSON serialization of the measurement payload to prepare and write the snapshot;
   also verifies the persisted session.
 - Undo history: persisted off the editing path in one lazy chunk (idle write, one structured-clone record,
   at most 250,000 measurement slots); autosave and its single JSON serialization are unaffected.
 - CSV: each batch contains at most 200 rows, 25 yields for 5,000 rows,
-  byte-for-byte equality with the canonical generator, and a fixed SHA-256.
+  byte-for-byte equality with the canonical generator, and an independent check
+  of every row including order, calibrated length and classifications.
 - Labels: deterministic golden output to prevent changes in positions,
   priorities, and visibility. With 5,000 measurements it requires one layout run
   per new zoom and none additional per pan; it does not presuppose a global cache
@@ -43,7 +44,7 @@ measurements. It protects:
 
 These tests do not represent the cost of painting on a real GPU. The Konva mount
 test uses a simulated renderer to count shapes; the third layer observes mounting
-in the real application. A hash/golden failure requires reviewing the contract,
+in the real application. A golden fixture failure requires reviewing the contract,
 not accepting a new snapshot without explanation.
 
 ## 2. JavaScript size
@@ -211,8 +212,21 @@ identify the build and interpret differences. If `sourceDirty` is true, the comm
 alone does not describe the source; the hashes identify the measured artifact.
 This data is informational: switching commits, having a source diff, or merging
 to main does not invalidate the comparison or require regenerating the baseline.
-The comparator validates the schema, samples, scenarios, and metrics, not this
-metadata.
+Both benchmark suites warn when the platform, architecture, or Chromium version
+differs from the reference. All existing budgets still apply, but cross-platform
+results are not like-for-like: confirm on a matching runner before attributing
+differences to the code. A new platform needs a deliberately recorded and
+reviewed reference, never an automatic update on a shared runner.
+
+The harness rejects invalid calibration, negative samples, and incomplete metric
+sets before taking medians. A drop of more than 30% in DOM nodes, mounted shapes,
+or mounted rows warrants a workload check; dropping from a positive count to
+zero fails. Faster timings alone are not regressions.
+
+`npm run perf:selftest` exercises the CLI guards, calibration and budgets, PDF
+fixtures, browser probes and size comparison in a disposable local repository.
+It needs the root dependencies and Git, not a Playwright installation or downloads.
+It does not replace measuring the real editor in Chromium.
 
 For a quick diagnostic, without comparing or updating the baseline:
 

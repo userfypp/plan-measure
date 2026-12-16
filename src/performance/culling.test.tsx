@@ -6,7 +6,8 @@ import { resolveCanvasVisualRoles } from "../features/viewer/canvasVisualRoles";
 import { performanceSession } from "./fixtures";
 
 vi.mock("react-konva", () => ({
-  Group: ({ children }: { children?: React.ReactNode }) => children ?? null,
+  Group: ({ children, measurementId }: { children?: React.ReactNode; measurementId?: string }) =>
+    measurementId ? <span data-id={measurementId}>{children}</span> : (children ?? null),
   Label: ({ children }: { children?: React.ReactNode }) => children ?? null,
   Line: () => <span data-konva-line="" />,
   Circle: () => null,
@@ -29,9 +30,18 @@ vi.mock("../app/sessionState", async (importOriginal) => ({
 }));
 
 describe("presupuesto de montaje Konva", () => {
-  it("the viewport mounts ≤50 of 5000 shapes and keeps off-screen owners", () => {
+  it("only mounts lines in the padded viewport and the off-screen selection and edit owners", () => {
     const page = performanceSession().pages[1]!;
-    const far = page.measurements.find((item) => item.points[0]!.x > 5000)!.id;
+    // Put neighbouring lines exactly on and just outside the 32px overscan.
+    for (const [index, x] of [332, 333].entries())
+      page.measurements[index]!.points = [
+        { x, y: 120 },
+        { x: x + 10, y: 125 },
+      ];
+    const inside = page.measurements
+      .filter(({ points }) => points[0]!.x <= 332 && points[0]!.y <= 332)
+      .map(({ id }) => id);
+    const [selected, editing] = page.measurements.filter(({ points }) => points[0]!.x > 5000);
     const noop = () => undefined;
     const props = {
       page,
@@ -41,8 +51,6 @@ describe("presupuesto de montaje Konva", () => {
       activeTool: "select" as const,
       spacePan: false,
       isPanning: false,
-      selectedMeasurementId: far,
-      activeMeasurementEditId: null,
       calibrationReferenceEdit: null,
       measurementEditingBlocked: false,
       precisionAuthoringAvailable: true,
@@ -62,17 +70,24 @@ describe("presupuesto de montaje Konva", () => {
       onVertexDragCancellationChange: noop,
     };
     const rendered = (
-      candidate: Omit<typeof props, "selectedMeasurementId"> & {
-        selectedMeasurementId: string | null;
-      },
+      selectedMeasurementId: string | null,
+      activeMeasurementEditId: string | null,
     ) => {
       const wrapper = document.createElement("div");
-      wrapper.innerHTML = renderToStaticMarkup(<PdfAnnotationLayer {...candidate} />);
-      return wrapper.querySelectorAll("[data-konva-line]").length;
+      wrapper.innerHTML = renderToStaticMarkup(
+        <PdfAnnotationLayer
+          {...props}
+          selectedMeasurementId={selectedMeasurementId}
+          activeMeasurementEditId={activeMeasurementEditId}
+        />,
+      );
+      return Array.from(wrapper.querySelectorAll("[data-konva-line]"), (node) =>
+        node.closest("[data-id]")?.getAttribute("data-id"),
+      ).sort();
     };
-    const count = rendered(props);
-    expect(count).toBeGreaterThan(1);
-    expect(count).toBeLessThanOrEqual(50);
-    expect(count).toBe(rendered({ ...props, selectedMeasurementId: null }) + 1);
+    expect(rendered(null, null)).toEqual([...inside].sort());
+    const mounted = rendered(selected!.id, editing!.id);
+    expect(mounted).toEqual([...inside, selected!.id, editing!.id].sort());
+    expect(mounted.length).toBeLessThanOrEqual(50);
   });
 });

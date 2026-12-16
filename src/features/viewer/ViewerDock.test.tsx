@@ -1,7 +1,6 @@
 /* @vitest-environment jsdom */
 
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { stylesheet } from "../../test/cssTestUtils";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,19 +15,10 @@ import { resetAppPreferences, setAppPreference } from "../../utils/appPreference
 import { getPlanCompare, stopPlanCompare } from "../planCompare/planCompareStore";
 import { ViewerDock, type ViewerDockProps } from "./ViewerDock";
 
-const dockCss = readFileSync(resolve(import.meta.dirname, "ViewerDock.module.css"), "utf8");
-const buttonCss = readFileSync(
-  resolve(import.meta.dirname, "../../components/ui/Button.module.css"),
-  "utf8",
-);
-const controlStatesCss = readFileSync(
-  resolve(import.meta.dirname, "../../components/ui/controlStates.css"),
-  "utf8",
-);
-const popoverCss = readFileSync(
-  resolve(import.meta.dirname, "../../components/ui/Popover.module.css"),
-  "utf8",
-);
+const dockCss = stylesheet("ViewerDock.module.css");
+const buttonCss = stylesheet("Button.module.css");
+const controlStatesCss = stylesheet("controlStates.css");
+const popoverCss = stylesheet("Popover.module.css");
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
@@ -395,11 +385,9 @@ describe("ViewerDock", () => {
       act(() => control.focus());
       expect(document.activeElement).toBe(control);
     }
-    expect(buttonCss).toMatch(/composes:[^;]*\bfocusRing\b[^;]*from global/);
-    expect(controlStatesCss).toMatch(
-      /\.focusRing:focus-visible\s*\{[^}]*outline:\s*var\(--focus-outline\);/s,
-    );
-    expect(popoverCss).toMatch(/\.trigger\s*\{[^}]*composes:[^;]*\bfocusRing\b[^;]*from global/s);
+    expect(buttonCss.rule(".button").composes).toBe("focusRing disabledSurface from global");
+    expect(controlStatesCss.rule(".focusRing:focus-visible").outline).toBe("var(--focus-outline)");
+    expect(popoverCss.rule(".trigger").composes).toBe("focusRing from global");
   });
 
   it("moves through page and zoom commands with arrows, Home, and End", () => {
@@ -436,21 +424,27 @@ describe("ViewerDock", () => {
   });
 
   it("uses bounded content sizing and deterministic condensation instead of hidden scrolling", () => {
-    expect(dockCss).toContain("width: fit-content");
-    expect(dockCss).toContain("width: auto");
-    expect(dockCss).toContain("max-width: min(var(--geometry-viewer-scale-max-width), 30vw)");
-    expect(dockCss).not.toContain("overflow-x: auto");
-    expect(dockCss).not.toContain("scrollbar-width: none");
-    expect(dockCss).toContain("@container (max-width: 600px)");
-    expect(dockCss).toContain("@container (max-width: 500px)");
-    expect(dockCss).toContain("@container (max-width: 460px)");
-    expect(dockCss).toContain("@container (max-width: 400px)");
-    expect(dockCss).toMatch(
-      /@container \(max-width: 400px\) \{.*\.scaleTrigger \{\s*max-width: none;\s*flex: 1 1 auto;.*\.scaleMetadata \{\s*display: flex;/s,
-    );
-    expect(dockCss).toMatch(/@container \(max-width: 220px\) \{\s*\.dock \{\s*display: none;/s);
-    expect(dockCss).toMatch(/\.pageTriggerText strong\s*\{[^}]*text-overflow:\s*ellipsis;/s);
-    expect(dockCss).not.toMatch(/\.pageTrigger[^}]*display:\s*none/s);
+    expect(dockCss.rule(".dock").width).toBe("fit-content");
+    expect(dockCss.rule(".scaleTrigger")).toMatchObject({
+      width: "auto",
+      "max-width": "min(var(--geometry-viewer-scale-max-width), 30vw)",
+    });
+    expect(dockCss.values("overflow-x")).not.toContain("auto");
+    expect(dockCss.values("scrollbar-width")).not.toContain("none");
+    for (const width of [600, 500, 460, 400])
+      expect(dockCss.atRules).toContain("@container (max-width: " + width + "px)");
+    expect(dockCss.rule(".scaleTrigger", "@container (max-width: 400px)")).toMatchObject({
+      "max-width": "none",
+      flex: "1 1 auto",
+    });
+    expect(dockCss.rule(".scaleMetadata", "@container (max-width: 400px)").display).toBe("flex");
+    expect(dockCss.rule(".dock", "@container (max-width: 220px)").display).toBe("none");
+    expect(dockCss.rule(".pageTriggerText strong")["text-overflow"]).toBe("ellipsis");
+    for (const { selectors, declarations } of dockCss.rules)
+      if (selectors.some((s) => s.startsWith(".pageTrigger")))
+        expect(declarations).not.toContainEqual(
+          expect.objectContaining({ prop: "display", value: "none" }),
+        );
   });
 
   it("locks active-scale switching during calibration/reference workflows", () => {
@@ -530,7 +524,7 @@ describe("ViewerDock", () => {
     expect(pendingValue(pageLabelTrigger().querySelector("strong"))).toBe(false);
     expect(pendingValue(zoomValue())).toBe(false);
     expect(zoomValue()?.textContent).toBe("100%");
-    expect(dockCss).toMatch(/\.pendingValue \{\s*opacity: 0;/);
+    expect(dockCss.rule(".pendingValue").opacity).toBe("0");
   });
 
   it("opens the page-label editor with focused selected effective content and source metadata", () => {
@@ -693,7 +687,9 @@ describe("ViewerDock", () => {
     const trigger = pageLabelTrigger();
     expect(trigger.title).toBe(label);
     expect(trigger.getAttribute("aria-label")).toContain(label);
-    expect(dockCss).toMatch(/\.pageTrigger\s*\{[^}]*max-width:/s);
+    expect(dockCss.rule(".pageTrigger")["max-width"]).toBe(
+      "min(var(--geometry-viewer-page-width), 24vw)",
+    );
   });
 
   it("closes and discards the draft when the physical page changes", () => {
@@ -805,17 +801,18 @@ describe("ViewerDock", () => {
   });
 
   it("gives the View settings selects a defined column and sizes the popover around it", () => {
-    const tokensCss = readFileSync(resolve(import.meta.dirname, "../../styles/tokens.css"), "utf8");
+    const tokensCss = stylesheet("tokens.css");
     // The select column is a grid track, so no value or stylesheet order can make a trigger hug its text.
-    expect(dockCss).toMatch(
-      /\.unit\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+var\(--geometry-select-width\);/s,
+    expect(dockCss.rule(".unit")["grid-template-columns"]).toBe(
+      "minmax(0, 1fr) var(--geometry-select-width)",
     );
-    expect(dockCss).not.toMatch(/unitSelect|stackOnNarrow/);
+    for (const name of [".unitSelect", ".stackOnNarrow"])
+      expect(dockCss.selectors).not.toContain(name);
     // The popover is the label column, the select column, the gap and the side padding, at every text size.
-    expect(dockCss).toMatch(
-      /\.viewPopover\s*\{[^}]*var\(--geometry-viewer-setting-label-width\)[^}]*var\(--geometry-select-width\)/s,
+    expect(dockCss.rule(".viewPopover").width).toBe(
+      "min(calc(var(--geometry-viewer-setting-label-width) + var(--space-16) + var(--geometry-select-width) + var(--space-32)), calc(100vw - var(--space-24)))",
     );
-    expect(tokensCss.match(/--geometry-viewer-setting-label-width:/g)).toHaveLength(3);
+    expect(tokensCss.values("--geometry-viewer-setting-label-width")).toHaveLength(3);
   });
 
   it("closes View when focus moves to another Dock control and preserves that focus", () => {

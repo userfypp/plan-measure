@@ -88,18 +88,39 @@ describe("shared disabled control semantics", () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
-  it("shows a Button tooltip through the shared bubble", () => {
-    act(() =>
-      root!.render(
-        <Button tooltip="Export (Ctrl+E)" tooltipPosition="bottom">
-          Export
-        </Button>,
-      ),
-    );
-    const button = container!.querySelector<HTMLButtonElement>("button")!;
-    act(() => button.focus());
-    expect(button.hasAttribute("title")).toBe(false);
-  });
+  it.each(["Button", "IconButton"])(
+    "links the %s to its tooltip without replacing a description",
+    (kind) => {
+      vi.useFakeTimers();
+      try {
+        const props = { "aria-describedby": "help", tooltip: "Export (Ctrl+E)" };
+        act(() =>
+          root!.render(
+            <>
+              <span id="help">Choose a format</span>
+              {kind === "Button" ? (
+                <Button {...props}>Export</Button>
+              ) : (
+                <IconButton {...props} icon={<span />} aria-label="Export" />
+              )}
+            </>,
+          ),
+        );
+        const button = container!.querySelector("button")!;
+        act(() => button.focus());
+        act(() => vi.runAllTimers());
+        const bubble = document.querySelector('[role="tooltip"]');
+        expect(bubble?.textContent).toBe("Export (Ctrl+E)");
+        expect(button.getAttribute("aria-describedby")).toBe(`help ${bubble!.id}`);
+        expect(button.hasAttribute("title")).toBe(false);
+        act(() => button.blur());
+        expect(bubble!.isConnected).toBe(false);
+        expect(button.getAttribute("aria-describedby")).toBe("help");
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it("marks a quiet IconButton so it rests without a border", () => {
     act(() =>

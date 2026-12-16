@@ -140,7 +140,11 @@ describe("classification domain integration", () => {
       { type: "DELETE_CLASSIFICATION_VALUE", dimensionId: "trade", id: "missing" },
     ] as const) {
       const result = sessionReducer(state, action);
-      expect(result.error).toMatch(/no longer available/);
+      expect(result.error).toBe(
+        action.type === "DELETE_CLASSIFICATION_VALUE" && action.dimensionId === "trade"
+          ? "The classification value is no longer available."
+          : "The classification dimension is no longer available.",
+      );
       expect(result.session).toBe(state.session);
     }
     expect(
@@ -626,7 +630,8 @@ describe("classification domain integration", () => {
       valueId: "electrical",
     });
     expect(rejected.session!.pages[1]!.measurements[0]!.classificationValueIds).toEqual([]);
-    expect(rejected.error).toContain("no longer available");
+    expect(rejected.session).toBe(state.session);
+    expect(rejected.error).toBe("The classification value is no longer available.");
   });
 
   it("rejects a value paired with the wrong dimension", () => {
@@ -640,7 +645,8 @@ describe("classification domain integration", () => {
     });
 
     expect(rejected.session!.pages[1]!.measurements[0]!.classificationValueIds).toEqual([]);
-    expect(rejected.error).toContain("no longer available");
+    expect(rejected.session).toBe(state.session);
+    expect(rejected.error).toBe("The classification value is no longer available.");
   });
 
   it("removes only the selected dimension and preserves other assignments", () => {

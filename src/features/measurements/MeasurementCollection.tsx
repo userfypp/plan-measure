@@ -21,6 +21,8 @@ import styles from "./MeasurementCollection.module.css";
 
 export interface MeasurementCollectionProps {
   measurements: readonly (MeasurementViewModel & { selected: boolean })[];
+  /** Additive selections append ids in selection order, not list order. */
+  revealMeasurementId?: string;
   emptyMessage: string;
   onSelectMeasurement: (measurementId: string, additive?: boolean) => void;
   onToggleVisibility: (measurementId: string, visible: boolean) => void;
@@ -55,6 +57,7 @@ function visibleGroupMeasurementIds(
 
 export function MeasurementCollection({
   measurements,
+  revealMeasurementId,
   emptyMessage,
   onSelectMeasurement,
   onToggleVisibility,
@@ -70,7 +73,9 @@ export function MeasurementCollection({
   );
   const [collapsedGroupKeys, setCollapsedGroupKeys] = useState<Set<string>>(() => new Set());
   const selectedMeasurementId =
-    measurements.find((measurement) => measurement.selected)?.id ?? null;
+    revealMeasurementId && measurementsById.get(revealMeasurementId)?.selected
+      ? revealMeasurementId
+      : (measurements.find((measurement) => measurement.selected)?.id ?? null);
   const displayGroups = useMemo(() => groups && compactMeasurementGroups(groups), [groups]);
   const selectedGroupPath = selectedMeasurementId
     ? findGroupPath(displayGroups ?? [], selectedMeasurementId)

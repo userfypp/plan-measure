@@ -75,6 +75,71 @@ function choose(label: string) {
 }
 
 describe("measurement classification menu", () => {
+  it("disables the icon-only trigger when there are no dimensions", () => {
+    const onEdit = vi.fn(() => true);
+    act(() =>
+      root.render(
+        <MeasurementClassificationMenu
+          measurements={measurements}
+          catalog={{ dimensions: [] }}
+          onEdit={onEdit}
+          iconOnly
+        />,
+      ),
+    );
+    const button = openField("Classify");
+    expect(button.disabled).toBe(true);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(onEdit).not.toHaveBeenCalled();
+  });
+
+  it("offers a restore hint, not an assignment, when all dimensions are archived and unused", () => {
+    const onEdit = render({
+      dimensions: [{ ...catalog.dimensions[0]!, archived: true, values: [] }],
+    });
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("Restore a classification dimension to assign values.");
+    expect(dialog.querySelector('button[aria-haspopup="menu"]')).toBeNull();
+    expect(onEdit).not.toHaveBeenCalled();
+  });
+
+  it("wraps between options and lets keyboard users inspect but not assign an archived value", () => {
+    const onEdit = vi.fn(() => true);
+    act(() =>
+      root.render(
+        <MeasurementClassificationMenu
+          measurements={[measurements[0]!]}
+          catalog={catalog}
+          onEdit={onEdit}
+        />,
+      ),
+    );
+    act(() => container.querySelector<HTMLButtonElement>("button")!.click());
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain(
+      "Apply to the selected measurement.",
+    );
+    openField("Trade: Old (archived)");
+    const options = document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]');
+    expect(options[1]!.getAttribute("aria-checked")).toBe("true");
+    expect(options[1]!.getAttribute("aria-disabled")).toBe("true");
+    const press = (key: string) =>
+      act(() => {
+        document.activeElement!.dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+        );
+      });
+    act(() => options[0]!.focus());
+    press("ArrowUp");
+    expect(document.activeElement).toBe(options[2]);
+    press("ArrowDown");
+    expect(document.activeElement).toBe(options[0]);
+    press("ArrowDown");
+    expect(document.activeElement).toBe(options[1]);
+    press("Enter");
+    expect(onEdit).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+  });
+
   it("shows mixed values without changing assignments, applies a common value, and clears the dimension", () => {
     const onEdit = render();
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain(

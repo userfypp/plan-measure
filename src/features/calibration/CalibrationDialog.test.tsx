@@ -274,6 +274,65 @@ describe("CalibrationDialog", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it("allows the last safe architectural sixteenth but not the next one", () => {
+    const { onConfirm } = renderDialog({ initialUnit: "ft-in" });
+    const feet = document.querySelector<HTMLInputElement>("#calibration-feet")!;
+    const inches = document.querySelector<HTMLInputElement>("#calibration-inches")!;
+    const fraction = document.querySelector<HTMLButtonElement>("#calibration-fraction")!;
+    // Each sixteenth is 127/80 mm. The largest safe integer numerator fits
+    // 70,922,828,777,488 sixteenths = 369,389,733,216 feet and exactly 1 inch.
+    expect(feet.max).toBe("369389733216");
+    setInputValue(feet, "369389733217");
+    submitFormDirectly();
+    expect(onConfirm).not.toHaveBeenCalled();
+    setInputValue(feet, "369389733216");
+    setInputValue(inches, "1");
+    setSelectValue(fraction, "1");
+    submitFormDirectly();
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+      "Enter whole feet and whole inches from 0 to 11 within the supported range.",
+    );
+    expect(onConfirm).not.toHaveBeenCalled();
+    setSelectValue(fraction, "0");
+    act(() => saveButton().click());
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith({
+      name: "Scale 1",
+      unit: "ft-in",
+      referenceDistanceMm: (70_922_828_777_488 * 127) / 80,
+    });
+  });
+
+  it.each(["m", "ft-in"] as const)(
+    "links a confirmation error to %s inputs, giving local validation priority",
+    (initialUnit) => {
+      const confirmationError = "Choose two distinct calibration points.";
+      const { onConfirm } = renderDialog({ initialUnit, confirmationError, includeName: false });
+      const control = document.querySelector<HTMLInputElement>(
+        initialUnit === "m" ? "#calibration-distance" : "#calibration-feet",
+      )!;
+      const message = () => document.getElementById(control.getAttribute("aria-describedby")!);
+      expect(message()?.getAttribute("role")).toBe("alert");
+      expect(message()?.textContent).toBe(confirmationError);
+      if (initialUnit === "ft-in") {
+        expect(document.querySelector("fieldset")?.getAttribute("aria-invalid")).toBe("true");
+        expect(
+          document.querySelector("#calibration-inches")?.getAttribute("aria-describedby"),
+        ).toBe(message()!.id);
+      }
+      submitFormDirectly();
+      expect(message()?.textContent).toBe("Enter a distance greater than zero.");
+      expect(onConfirm).not.toHaveBeenCalled();
+      setInputValue(control, "1");
+      expect(message()?.textContent).toBe(confirmationError);
+      act(() => saveButton().click());
+      expect(onConfirm).toHaveBeenCalledExactlyOnceWith({
+        name: "Scale 1",
+        unit: initialUnit,
+        referenceDistanceMm: initialUnit === "m" ? 1000 : 304.8,
+      });
+    },
+  );
+
   it("offers all six calibration input modes", () => {
     act(() =>
       root!.render(

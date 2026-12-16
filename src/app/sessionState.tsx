@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { assertValidProjectSettings, isPoint } from "../services/persistenceValidation";
 import { getAppPreferences, subscribeAppPreferences } from "../utils/appPreferences";
 import { useAppState } from "./state";
 import type {
@@ -251,6 +252,10 @@ const cutoutsEqual = (left?: readonly AreaCutout[], right?: readonly AreaCutout[
       cutout.type === right![index]?.type && pointsEqual(cutout.points, right![index]!.points),
   );
 
+function invalidVertices(type: MeasurementType) {
+  return `${type === "ellipse" ? "An" : "A"} ${measurementPathSpecs[type].label.toLowerCase()} has an invalid set of vertices.`;
+}
+
 function createPageState(pageNumber: number): PageState {
   return {
     pageNumber,
@@ -321,6 +326,11 @@ function updatePageState(
   };
 }
 
+/** Successful no-ops only need a new result if there is a previous error to clear. */
+function withoutError(state: SessionCommandResult): SessionCommandResult {
+  return state.error === null ? state : { ...state, error: null };
+}
+
 export function sessionReducer(
   state: SessionCommandResult,
   action: SessionAction,
@@ -336,7 +346,7 @@ export function sessionReducer(
         state.session.pageCount,
         Math.max(1, Math.trunc(action.pageNumber)),
       );
-      if (pageNumber === state.session.currentPage) return { ...state, error: null };
+      if (pageNumber === state.session.currentPage) return withoutError(state);
       return {
         ...state,
         session: { ...state.session, currentPage: pageNumber },
@@ -358,7 +368,7 @@ export function sessionReducer(
       }
       if (normalized.kind === "reset") {
         if (state.session.pageLabelOverrides[pageNumber] === undefined) {
-          return { ...state, error: null };
+          return withoutError(state);
         }
         const pageLabelOverrides = { ...state.session.pageLabelOverrides };
         delete pageLabelOverrides[pageNumber];
@@ -369,7 +379,7 @@ export function sessionReducer(
         };
       }
       if (state.session.pageLabelOverrides[pageNumber] === normalized.value) {
-        return { ...state, error: null };
+        return withoutError(state);
       }
       return {
         ...state,
@@ -390,7 +400,7 @@ export function sessionReducer(
         return { ...state, error: "The selected page is no longer available." };
       }
       if (state.session.pageLabelOverrides[pageNumber] === undefined) {
-        return { ...state, error: null };
+        return withoutError(state);
       }
       const pageLabelOverrides = { ...state.session.pageLabelOverrides };
       delete pageLabelOverrides[pageNumber];
@@ -445,7 +455,7 @@ export function sessionReducer(
             : "The selected scale is no longer available.",
         };
       }
-      if (calibration.name === name) return { ...state, error: null };
+      if (calibration.name === name) return withoutError(state);
       return {
         ...state,
         session: updatePageState(state.session, action.pageNumber, (currentPage) => ({
@@ -469,10 +479,11 @@ export function sessionReducer(
       if (!page || !measurement) {
         return { ...state, error: "The selected measurement is no longer available." };
       }
-      if (measurement.type === "count") return state;
+      if (measurement.type === "count") return withoutError(state);
       if (!calibration) {
         return { ...state, error: "The selected scale is no longer available." };
       }
+      if (measurement.calibrationId === action.calibrationId) return withoutError(state);
       return {
         ...state,
         session: updatePageState(state.session, action.pageNumber, (currentPage) => ({
@@ -522,6 +533,7 @@ export function sessionReducer(
       if (!page || !findPageCalibration(page, action.calibrationId)) {
         return { ...state, error: "The selected scale is no longer available." };
       }
+      if (page.activeCalibrationId === action.calibrationId) return withoutError(state);
       return {
         ...state,
         session: updatePageState(state.session, action.pageNumber, (currentPage) => ({
@@ -545,12 +557,13 @@ export function sessionReducer(
       if (!page || (measurementType !== "count" && measurementType !== "cloud" && !calibration)) {
         return { ...state, error: "Select a valid scale before creating measurements." };
       }
-      if (!id.trim() || duplicateId || !hasValidMeasurementPoints(measurementType, points)) {
+      if (!id.trim()) return { ...state, error: "Measurement IDs cannot be empty." };
+      if (duplicateId || !hasValidMeasurementPoints(measurementType, points)) {
         return {
           ...state,
           error: duplicateId
             ? "Measurement IDs must be unique across the session."
-            : `A ${measurementPathSpecs[measurementType].label.toLowerCase()} has an invalid set of vertices.`,
+            : invalidVertices(measurementType),
         };
       }
       const session = updatePageState(state.session, pageNumber, (currentPage) => ({
@@ -567,7 +580,7 @@ export function sessionReducer(
               ? { type: "count" as const, calibrationId: null }
               : { type: measurementType, calibrationId: calibration?.id ?? null }),
             name: `${measurementPathSpecs[measurementType].label} ${currentPage.nextMeasurementNumber[measurementType]}`,
-            points,
+            points: clonePoints(points),
             classificationValueIds: [],
             visible: true,
           } as Measurement,
@@ -576,7 +589,8 @@ export function sessionReducer(
       return { ...state, session, error: null };
     }
     case "PASTE_MEASUREMENTS": {
-      if (!state.session || action.commands.length === 0) return state;
+      if (!state.session) return state;
+      if (action.commands.length === 0) return withoutError(state);
       const first = action.commands[0]!;
       if (
         action.commands.some(
@@ -587,7 +601,7 @@ export function sessionReducer(
       ) {
         return { ...state, error: "Copy measurements from a single page at a time." };
       }
-      let staged: SessionCommandResult = { ...state, error: null };
+      let staged: SessionCommandResult = withoutError(state);
       for (const command of action.commands) {
         staged = sessionReducer(staged, { type: "PASTE_MEASUREMENT", ...command });
         if (staged.error) return { ...state, error: staged.error };
@@ -664,7 +678,7 @@ export function sessionReducer(
         );
       } else {
         const name = normalizeMeasurementName(action.name) ?? "";
-        if (countItemName(count, action.itemIndex) === name) return { ...state, error: null };
+        if (countItemName(count, action.itemIndex) === name) return withoutError(state);
         updated = withCountItemNames(
           count,
           alignedCountItemNames(count).map((current, index) =>
@@ -684,7 +698,8 @@ export function sessionReducer(
       };
     }
     case "UPDATE_MEASUREMENTS": {
-      if (!state.session || action.commands.length === 0) return state;
+      if (!state.session) return state;
+      if (action.commands.length === 0) return withoutError(state);
       const pageNumber = action.commands[0]!.pageNumber;
       const page = state.session.pages[pageNumber];
       const ids = new Set(action.commands.map((command) => command.id));
@@ -736,7 +751,7 @@ export function sessionReducer(
             })),
             error: null,
           }
-        : { ...state, error: null };
+        : withoutError(state);
     }
     case "PASTE_MEASUREMENT": {
       if (!state.session) return state;
@@ -764,8 +779,8 @@ export function sessionReducer(
               : "Select a valid scale on this page before pasting measurements.",
         };
       }
+      if (!id.trim()) return { ...state, error: "Measurement IDs cannot be empty." };
       if (
-        !id.trim() ||
         duplicateId ||
         !hasValidMeasurementPoints(measurement.type, measurement.points) ||
         (isAreaMeasurement(measurement) &&
@@ -809,33 +824,40 @@ export function sessionReducer(
       const measurement = state.session.pages[pageNumber]?.measurements.find(
         (item) => item.id === id,
       );
-      const nextCutouts =
-        measurement && isAreaMeasurement(measurement)
-          ? (cutouts ?? measurement.cutouts)
-          : undefined;
+      if (!measurement)
+        return { ...state, error: "The selected measurement is no longer available." };
+      if (!hasValidMeasurementPoints(measurement.type, points))
+        return {
+          ...state,
+          error: invalidVertices(measurement.type),
+        };
       if (
-        !measurement ||
-        !hasValidMeasurementPoints(measurement.type, points) ||
-        (isAreaMeasurement(measurement) &&
-          !hasValidAreaCutouts(measurement.type, points, nextCutouts)) ||
-        (pointsEqual(points, measurement.points) &&
-          (cutouts === undefined ||
-            (isAreaMeasurement(measurement) && cutoutsEqual(measurement.cutouts, cutouts))))
+        isAreaMeasurement(measurement) &&
+        !hasValidAreaCutouts(measurement.type, points, cutouts ?? measurement.cutouts)
       )
-        return state;
+        return {
+          ...state,
+          error: "Cutouts must stay inside the area without crossing its edges or other cutouts.",
+        };
+      if (
+        pointsEqual(points, measurement.points) &&
+        (cutouts === undefined ||
+          (isAreaMeasurement(measurement) && cutoutsEqual(measurement.cutouts, cutouts)))
+      )
+        return withoutError(state);
       const session = updatePageState(state.session, pageNumber, (page) => ({
         ...page,
         measurements: page.measurements.map((item) =>
           item.id === id
             ? {
                 ...item,
-                points,
+                points: clonePoints(points),
                 ...(isAreaMeasurement(item) && cutouts ? { cutouts: cloneCutouts(cutouts) } : {}),
               }
             : item,
         ),
       }));
-      return { ...state, session };
+      return { ...state, session, error: null };
     }
     case "SET_POLYGON_CUTOUTS": {
       if (!state.session) return state;
@@ -852,7 +874,7 @@ export function sessionReducer(
           error: "Cutouts must stay inside the area without crossing its edges or other cutouts.",
         };
       }
-      if (cutoutsEqual(measurement.cutouts, next)) return { ...state, error: null };
+      if (cutoutsEqual(measurement.cutouts, next)) return withoutError(state);
       const session = updatePageState(state.session, action.pageNumber, (page) => ({
         ...page,
         measurements: page.measurements.map((item) => {
@@ -872,7 +894,9 @@ export function sessionReducer(
       const measurement = state.session.pages[action.pageNumber]?.measurements.find(
         (item) => item.id === action.id,
       );
-      if (!measurement || measurement.name === name) return { ...state, error: null };
+      if (!measurement)
+        return { ...state, error: "The selected measurement is no longer available." };
+      if (measurement.name === name) return withoutError(state);
       const session = updatePageState(state.session, action.pageNumber, (page) => ({
         ...page,
         measurements: page.measurements.map((measurement) =>
@@ -889,7 +913,7 @@ export function sessionReducer(
         return { ...state, error: "The selected measurement is no longer available." };
       }
       const note = action.note.trim();
-      if ((measurement.note ?? "") === note) return { ...state, error: null };
+      if ((measurement.note ?? "") === note) return withoutError(state);
       const session = updatePageState(state.session, action.pageNumber, (currentPage) => ({
         ...currentPage,
         measurements: currentPage.measurements.map((measurement) => {
@@ -912,7 +936,7 @@ export function sessionReducer(
       }
       // Only revision clouds carry a color, and only from the fixed palette.
       if (measurement.type !== "cloud" || !isCloudColor(action.color)) return state;
-      if (resolveCloudColor(measurement.color) === action.color) return { ...state, error: null };
+      if (resolveCloudColor(measurement.color) === action.color) return withoutError(state);
       const session = updatePageState(state.session, action.pageNumber, (currentPage) => ({
         ...currentPage,
         measurements: currentPage.measurements.map((item) =>
@@ -923,8 +947,20 @@ export function sessionReducer(
     }
     case "SET_MEASUREMENT_LABEL_OFFSET": {
       if (!state.session) return state;
+      const measurement = state.session.pages[action.pageNumber]?.measurements.find(
+        (item) => item.id === action.id,
+      );
+      if (!measurement)
+        return { ...state, error: "The selected measurement is no longer available." };
+      if (action.offset !== null && !isPoint(action.offset))
+        return { ...state, error: "Label offsets must have finite coordinates." };
       // A zero offset is the default position, so it is stored as no offset.
-      const labelOffset = action.offset?.x || action.offset?.y ? action.offset : undefined;
+      const labelOffset = action.offset?.x || action.offset?.y ? { ...action.offset } : undefined;
+      if (
+        measurement.labelOffset?.x === labelOffset?.x &&
+        measurement.labelOffset?.y === labelOffset?.y
+      )
+        return withoutError(state);
       const session = updatePageState(state.session, action.pageNumber, (currentPage) => ({
         ...currentPage,
         measurements: currentPage.measurements.map((item) =>
@@ -941,7 +977,7 @@ export function sessionReducer(
         return { ...state, error: "The selected measurement is no longer available." };
       }
       // Keep the session reference so a repeated command adds no Undo step.
-      if (target.visible === action.visible) return { ...state, error: null };
+      if (target.visible === action.visible) return withoutError(state);
       const session = updatePageState(state.session, action.pageNumber, (currentPage) => ({
         ...currentPage,
         measurements: currentPage.measurements.map((measurement) =>
@@ -954,7 +990,7 @@ export function sessionReducer(
       if (!state.session) return state;
       const page = state.session.pages[action.pageNumber];
       const measurementIds = new Set(action.measurementIds);
-      if (measurementIds.size === 0) return { ...state, error: null };
+      if (measurementIds.size === 0) return withoutError(state);
       const pageMeasurementIds = new Set(
         page?.measurements.map((measurement) => measurement.id) ?? [],
       );
@@ -969,7 +1005,7 @@ export function sessionReducer(
           .filter((measurement) => measurementIds.has(measurement.id))
           .every((measurement) => measurement.visible === action.visible)
       ) {
-        return { ...state, error: null };
+        return withoutError(state);
       }
       const session = updatePageState(state.session, action.pageNumber, (currentPage) => ({
         ...currentPage,
@@ -994,7 +1030,7 @@ export function sessionReducer(
           ...state,
           error: "One or more selected measurements are no longer available.",
         };
-      let result: SessionCommandResult = { ...state, error: null };
+      let result: SessionCommandResult = withoutError(state);
       for (const { pageNumber, measurement } of targets) {
         const operation = action.operation;
         if (operation.type === "visibility") {
@@ -1043,7 +1079,7 @@ export function sessionReducer(
       if (!state.session) return state;
       const page = state.session.pages[action.pageNumber];
       if (!page?.measurements.some((measurement) => measurement.id === action.id))
-        return { ...state, error: null };
+        return withoutError(state);
       const session = updatePageState(state.session, action.pageNumber, (page) => ({
         ...page,
         measurements: page.measurements.filter((measurement) => measurement.id !== action.id),
@@ -1067,7 +1103,7 @@ export function sessionReducer(
           result.rates === classificationRates &&
           result.currency === settings.currency
         )
-          return { ...state, error: null };
+          return withoutError(state);
         return {
           ...state,
           session: {
@@ -1191,7 +1227,7 @@ export function sessionReducer(
         return { ...state, error: "The classification dimension is no longer available." };
       }
       const archived = action.type === "ARCHIVE_CLASSIFICATION_DIMENSION";
-      if (dimension.archived === archived) return { ...state, error: null };
+      if (dimension.archived === archived) return withoutError(state);
       return {
         ...state,
         session: {
@@ -1224,7 +1260,7 @@ export function sessionReducer(
       ) {
         return { ...state, error: "Classification dimension names must be unique and non-empty." };
       }
-      if (dimension.name === name) return { ...state, error: null };
+      if (dimension.name === name) return withoutError(state);
       return {
         ...state,
         session: {
@@ -1303,7 +1339,7 @@ export function sessionReducer(
       ) {
         return { ...state, error: "Classification value names must be unique and non-empty." };
       }
-      if (value.name === name) return { ...state, error: null };
+      if (value.name === name) return withoutError(state);
       return {
         ...state,
         session: {
@@ -1332,9 +1368,12 @@ export function sessionReducer(
       if (dimension?.archived) {
         return { ...state, error: "Restore the classification dimension before editing it." };
       }
-      if (!dimension?.values.some((value) => value.id === action.id)) {
+      const value = dimension?.values.find((value) => value.id === action.id);
+      if (!value) {
         return { ...state, error: "The classification value is no longer available." };
       }
+      const archived = action.type === "ARCHIVE_CLASSIFICATION_VALUE";
+      if (value.archived === archived) return withoutError(state);
       return {
         ...state,
         session: {
@@ -1345,9 +1384,7 @@ export function sessionReducer(
                 ? {
                     ...candidate,
                     values: candidate.values.map((value) =>
-                      value.id === action.id
-                        ? { ...value, archived: action.type === "ARCHIVE_CLASSIFICATION_VALUE" }
-                        : value,
+                      value.id === action.id ? { ...value, archived } : value,
                     ),
                   }
                 : candidate,
@@ -1357,65 +1394,37 @@ export function sessionReducer(
         error: null,
       };
     }
-    case "ASSIGN_CLASSIFICATION_VALUE": {
-      if (!state.session) return state;
-      const dimension = state.session.classificationCatalog.dimensions.find(
-        (candidate) => candidate.id === action.dimensionId,
-      );
-      const value = dimension?.values.find((candidate) => candidate.id === action.valueId);
-      const page = state.session.pages[action.pageNumber];
-      if (dimension?.archived) {
-        return { ...state, error: "Restore the classification dimension before assigning values." };
-      }
-      if (!value || value.archived) {
-        return { ...state, error: "The classification value is no longer available." };
-      }
-      if (!page?.measurements.some((measurement) => measurement.id === action.measurementId)) {
-        return { ...state, error: "The selected measurement is no longer available." };
-      }
-      const session = updatePageState(state.session, action.pageNumber, (currentPage) => ({
-        ...currentPage,
-        measurements: currentPage.measurements.map((measurement) =>
-          measurement.id === action.measurementId
-            ? {
-                ...measurement,
-                classificationValueIds: [
-                  ...measurement.classificationValueIds.filter(
-                    (valueId) =>
-                      !dimension!.values.some((dimensionValue) => dimensionValue.id === valueId),
-                  ),
-                  action.valueId,
-                ],
-              }
-            : measurement,
-        ),
-      }));
-      return { ...state, session, error: null };
-    }
+    case "ASSIGN_CLASSIFICATION_VALUE":
     case "REMOVE_CLASSIFICATION_VALUE": {
       if (!state.session) return state;
+      const assigning = action.type === "ASSIGN_CLASSIFICATION_VALUE";
       const dimension = state.session.classificationCatalog.dimensions.find(
         (candidate) => candidate.id === action.dimensionId,
       );
       const value = dimension?.values.find((candidate) => candidate.id === action.valueId);
-      const page = state.session.pages[action.pageNumber];
-      if (!dimension || !value) {
+      if (assigning && dimension?.archived) {
+        return { ...state, error: "Restore the classification dimension before assigning values." };
+      }
+      if (!dimension || !value || (assigning && value.archived)) {
         return { ...state, error: "The classification value is no longer available." };
       }
-      if (!page?.measurements.some((measurement) => measurement.id === action.measurementId)) {
+      const target = state.session.pages[action.pageNumber]?.measurements.find(
+        (measurement) => measurement.id === action.measurementId,
+      );
+      if (!target) {
         return { ...state, error: "The selected measurement is no longer available." };
       }
+      // A repeated assignment (or removing an old value after replacement) is not an edit.
+      if (target.classificationValueIds.includes(action.valueId) === assigning)
+        return withoutError(state);
+      const classificationValueIds = target.classificationValueIds.filter(
+        (id) => !dimension.values.some((candidate) => candidate.id === id),
+      );
+      if (assigning) classificationValueIds.push(action.valueId);
       const session = updatePageState(state.session, action.pageNumber, (page) => ({
         ...page,
         measurements: page.measurements.map((measurement) =>
-          measurement.id === action.measurementId
-            ? {
-                ...measurement,
-                classificationValueIds: measurement.classificationValueIds.filter(
-                  (valueId) => !dimension.values.some((candidate) => candidate.id === valueId),
-                ),
-              }
-            : measurement,
+          measurement === target ? { ...measurement, classificationValueIds } : measurement,
         ),
       }));
       return { ...state, session, error: null };
@@ -1454,7 +1463,7 @@ export function sessionReducer(
             ),
         ) === JSON.stringify(entry)
       ) {
-        return { ...state, error: null };
+        return withoutError(state);
       }
       return {
         ...state,
@@ -1475,11 +1484,18 @@ export function sessionReducer(
       if ("currency" in action.settings && currency !== null && !isCurrencyCode(currency)) {
         return { ...state, error: "The currency is invalid." };
       }
-      return {
-        ...state,
-        session: { ...state.session, settings: { ...state.session.settings, ...action.settings } },
-        error: null,
-      };
+      const previous = state.session.settings;
+      const keys = Object.keys(action.settings) as (keyof SessionSettings)[];
+      if (keys.some((key) => !Object.hasOwn(previous, key)))
+        return { ...state, error: "The project settings are invalid." };
+      if (keys.every((key) => previous[key] === action.settings[key])) return withoutError(state);
+      const settings = { ...previous, ...action.settings };
+      try {
+        assertValidProjectSettings(settings, state.session.classificationCatalog);
+      } catch {
+        return { ...state, error: "The project settings are invalid." };
+      }
+      return { ...state, session: { ...state.session, settings }, error: null };
     }
   }
 }
@@ -1495,6 +1511,13 @@ const CALIBRATION_GEOMETRY_KEYS = [
   "y",
   "referenceDistanceMm",
 ];
+
+function sameCalibrationGeometry(left: CalibrationInput, right: CalibrationInput) {
+  return (
+    JSON.stringify(left, CALIBRATION_GEOMETRY_KEYS) ===
+    JSON.stringify(right, CALIBRATION_GEOMETRY_KEYS)
+  );
+}
 
 function updateRecalibration(
   state: SessionCommandResult,
@@ -1516,11 +1539,8 @@ function updateRecalibration(
     };
   }
   // Saving the current geometry, such as an unchanged ratio, must not add an Undo step.
-  if (
-    JSON.stringify(existing, CALIBRATION_GEOMETRY_KEYS) ===
-    JSON.stringify(calibration, CALIBRATION_GEOMETRY_KEYS)
-  ) {
-    return { ...state, error: null };
+  if (sameCalibrationGeometry(existing, calibration)) {
+    return withoutError(state);
   }
   return {
     ...state,
@@ -1557,6 +1577,7 @@ function updateCalibrationReferencePoints(
       error: "Scale reference requires distinct points and a valid uniform, X, or Y orientation.",
     };
   }
+  if (sameCalibrationGeometry(calibration, updatedCalibration)) return withoutError(state);
   return {
     ...state,
     session: updatePageState(state.session, pageNumber, (currentPage) => ({
@@ -1787,7 +1808,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const measurement = result.session?.pages[command.pageNumber]?.measurements.find(
           (candidate) => candidate.id === command.id,
         );
-        return measurement ? pointsEqual(measurement.points, command.points) : false;
+        return (
+          result.error === null && !!measurement && pointsEqual(measurement.points, command.points)
+        );
       },
       setMeasurementLabelOffset: (pageNumber, id, offset) => {
         const result = applyAction({

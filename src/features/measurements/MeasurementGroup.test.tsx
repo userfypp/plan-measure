@@ -1,16 +1,12 @@
 /* @vitest-environment jsdom */
 
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { stylesheet } from "../../test/cssTestUtils";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MeasurementGroup } from "./MeasurementGroup";
 
-const measurementGroupCss = readFileSync(
-  resolve(import.meta.dirname, "MeasurementGroup.module.css"),
-  "utf8",
-);
+const measurementGroupCss = stylesheet("MeasurementGroup.module.css");
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
@@ -75,9 +71,7 @@ describe("MeasurementGroup header", () => {
 
   it("raises the block holding the focus above the ones after it", () => {
     // The next block opens with an opaque strip that would cut the focus ring of a collapsed group.
-    expect(measurementGroupCss).toMatch(
-      /\.rootGroup:focus-within\s*\{[^}]*z-index:\s*var\(--z-raised\);/s,
-    );
+    expect(measurementGroupCss.rule(".rootGroup:focus-within")["z-index"]).toBe("var(--z-raised)");
   });
 
   it("toggles from its title, count and empty space", () => {
@@ -102,11 +96,16 @@ describe("MeasurementGroup header", () => {
   });
 
   it("lights the chevron while the pointer is over the rest of the header", () => {
-    expect(measurementGroupCss).toMatch(
-      /\.header\s*\{[^}]*cursor:\s*pointer;[^}]*user-select:\s*none;/s,
-    );
-    expect(measurementGroupCss).toMatch(
-      /\.toggle:hover,\s*\.header:hover:not\(:has\(\.visibilityControl:hover\)\) \.toggle\s*\{/,
-    );
+    expect(measurementGroupCss.rule(".header")).toMatchObject({
+      cursor: "pointer",
+      "user-select": "none",
+    });
+    for (const selector of [
+      ".toggle:hover",
+      ".header:hover:not(:has(.visibilityControl:hover)) .toggle",
+    ])
+      expect(measurementGroupCss.rule(selector).background).toBe(
+        "var(--color-control-hover-surface)",
+      );
   });
 });

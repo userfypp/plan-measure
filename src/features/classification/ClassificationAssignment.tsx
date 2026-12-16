@@ -127,7 +127,10 @@ export function ClassificationAssignment({
                   label: `${value.name}${value.archived ? " (archived)" : ""}`,
                 })),
               ]}
-              onChange={(valueId) => onAssign(measurementId, dimension.id, valueId || null)}
+              onChange={(valueId) => {
+                if (valueId !== (current?.id ?? ""))
+                  onAssign(measurementId, dimension.id, valueId || null);
+              }}
             />
           </div>
         );

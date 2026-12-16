@@ -83,9 +83,7 @@ function save(value = "Residential") {
 }
 
 beforeEach(() => {
-  (
-    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
-  ).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   localStorage.clear();
   restoreDialogMethods = stubDialogMethods();
   apply.mockClear();
@@ -189,7 +187,9 @@ describe("template library interactions", () => {
     expect(container.querySelector('[role="status"]')!.textContent).toBe("");
     click("Apply template Residential");
     expect(toggles()[0]!.getAttribute("aria-expanded")).toBe("false");
-    expect(container.querySelector('[role="status"]')!.textContent).toContain("applied");
+    expect(container.querySelector('[role="status"]')!.textContent).toBe(
+      "Template “Residential” applied.",
+    );
     save("Commercial");
     expect(container.querySelector('[role="status"]')!.textContent).not.toContain("applied");
   });
@@ -253,11 +253,20 @@ describe("template library interactions", () => {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
 
     act(() => {
+      setter.call(renameInput, "  ");
+      renameInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    click("Save template name");
+    expect(container.querySelector('[role="alert"]')!.textContent).toBe("Enter a template name.");
+
+    act(() => {
       setter.call(renameInput, "commercial");
       renameInput.dispatchEvent(new Event("input", { bubbles: true }));
     });
     click("Save template name");
-    expect(container.querySelector('[role="alert"]')!.textContent).toContain("unique");
+    expect(container.querySelector('[role="alert"]')!.textContent).toBe(
+      "Template names must be unique. Choose another name.",
+    );
 
     act(() => {
       setter.call(renameInput, "Housing");
@@ -303,10 +312,13 @@ describe("template library interactions", () => {
 
   it("rejects duplicate names without replacing the saved template", () => {
     render();
-    save();
-    save("RESIDENTIAL");
-    expect(container.querySelector('[role="alert"]')!.textContent).toContain("unique");
-    expect(readClassificationTemplates().templates).toHaveLength(1);
+    save("Café");
+    const before = readClassificationTemplates();
+    save(" CAFE\u0301 ");
+    expect(container.querySelector('[role="alert"]')!.textContent).toBe(
+      "Template names must be unique. Choose another name.",
+    );
+    expect(readClassificationTemplates()).toEqual(before);
   });
 
   it("keeps the library usable after failed writes and does not show a successful save", () => {
@@ -331,6 +343,37 @@ describe("template library interactions", () => {
     expect(localStorage.getItem(CLASSIFICATION_TEMPLATES_STORAGE_KEY)).toBe("broken");
   });
 
+  it.each(["empty", "archived", "duplicate"] as const)(
+    "explains why Save is disabled (%s catalog) and prevents submission",
+    (reason) => {
+      const trade = catalog.dimensions[0]!;
+      const dimensions =
+        reason === "empty"
+          ? []
+          : reason === "archived"
+            ? [{ ...trade, archived: true }]
+            : [trade, { ...trade, id: "other", name: "TRADE", values: [] }];
+      render({ dimensions });
+      const saveButton = findButton("Save template")!;
+      expect(saveButton.getAttribute("aria-disabled")).toBe("true");
+      const description = saveButton.getAttribute("aria-describedby");
+      expect(document.getElementById(description!)?.textContent).toBe(
+        "Create an active dimension with unique names before saving.",
+      );
+      act(() => saveButton.click());
+      expect(localStorage.getItem(CLASSIFICATION_TEMPLATES_STORAGE_KEY)).toBeNull();
+
+      render();
+      name("  ");
+      expect(findButton("Save template")!.disabled).toBe(true);
+      name("New");
+      expect(findButton("Save template")!.disabled).toBe(false);
+      expect(findButton("Save template")!.hasAttribute("aria-disabled")).toBe(false);
+      click("Save template");
+      expect(readClassificationTemplates().templates.map((t) => t.name)).toEqual(["New"]);
+    },
+  );
+
   it("disables save on empty projects and disables all changes during a blocked workflow", () => {
     render();
     save();
@@ -346,12 +389,17 @@ describe("template library interactions", () => {
     expect(apply).not.toHaveBeenCalled();
   });
 
-  it("does not announce a failed application as successful", () => {
+  it("clears the previous success announcement when reapplying a template fails", () => {
     render();
     save();
+    click("Apply template Residential");
+    expect(container.querySelector('[role="status"]')!.textContent).toBe(
+      "Template “Residential” applied.",
+    );
     apply.mockReturnValueOnce(false);
     click("Apply template Residential");
-    expect(container.querySelector('[role="status"]')!.textContent).not.toContain("applied");
+    expect(apply).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('[role="status"]')!.textContent).toBe("");
   });
 
   describe("rates", () => {

@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-import { resolve } from "node:path";
-import { readFileSync } from "node:fs";
+import { stylesheet } from "../../test/cssTestUtils";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ClassificationCatalog } from "../../types/domain";
@@ -8,24 +7,12 @@ import { ClassificationAssignment } from "./ClassificationAssignment";
 import { ClassificationManager } from "./ClassificationManager";
 import { ClassificationWorkspace } from "./ClassificationWorkspace";
 
-const managerCss = readFileSync(
-  resolve(import.meta.dirname, "./ClassificationManager.module.css"),
-  "utf8",
-);
+const managerCss = stylesheet("ClassificationManager.module.css");
 
-const workspaceCss = readFileSync(
-  resolve(import.meta.dirname, "./ClassificationWorkspace.module.css"),
-  "utf8",
-);
+const workspaceCss = stylesheet("ClassificationWorkspace.module.css");
 
-const inlineFieldCss = readFileSync(
-  resolve(import.meta.dirname, "../../components/ui/InlineField.module.css"),
-  "utf8",
-);
-const inputCss = readFileSync(
-  resolve(import.meta.dirname, "../../components/ui/Input.module.css"),
-  "utf8",
-);
+const inlineFieldCss = stylesheet("InlineField.module.css");
+const inputCss = stylesheet("Input.module.css");
 
 const catalog: ClassificationCatalog = {
   dimensions: [
@@ -105,38 +92,51 @@ describe("classification surfaces", () => {
   });
 
   it("keeps the folding dimensions, value rows and contextual creation styling", () => {
-    expect(managerCss).toMatch(
-      /\.list\s*\{[^}]*composes:\s*list from "\.\.\/\.\.\/components\/ui\/Disclosure\.module\.css"/s,
-    );
-    expect(managerCss).toMatch(
-      /\.item\s*\{[^}]*composes:\s*item from "\.\.\/\.\.\/components\/ui\/Disclosure\.module\.css"/s,
-    );
+    for (const name of ["list", "item"]) {
+      const composed = managerCss.rule("." + name).composes!;
+      expect(composed.startsWith(name + " from ")).toBe(true);
+      expect(composed.endsWith('Disclosure.module.css"')).toBe(true);
+    }
     // The list sits on the viewer tone; its blocks are the panel's own surface, set apart by 8px of it.
-    expect(managerCss).toMatch(
-      /\.body\s*\{[^}]*gap:\s*var\(--space-8\);[^}]*padding-block:\s*var\(--space-8\);[^}]*background:\s*var\(--color-surface-viewer\);/s,
-    );
-    expect(managerCss).not.toMatch(/\.body\s*\{[^}]*padding:/s);
-    expect(managerCss).toMatch(/\.valueList\s*\{[^}]*display:\s*grid;[^}]*gap:\s*0;/s);
-    expect(managerCss).toMatch(
-      /\.valueRow\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto;[^}]*gap:\s*var\(--space-4\);/s,
-    );
-    expect(managerCss).toMatch(
-      /\.valueActions\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*center;/s,
-    );
-    expect(managerCss).toMatch(
-      /\.valueOpen,\s*\.valueStatic\s*\{[^}]*min-height:\s*var\(--control-height-compact\);[^}]*padding:\s*var\(--space-4\) var\(--space-8\) var\(--space-4\) calc\(var\(--space-24\) - var\(--border-width\)\);/s,
-    );
+    expect(managerCss.rule(".body")).toMatchObject({
+      gap: "var(--space-8)",
+      "padding-block": "var(--space-8)",
+      background: "var(--color-surface-viewer)",
+    });
+    expect(managerCss.rule(".body")).not.toHaveProperty("padding");
+    expect(managerCss.rule(".valueList")).toMatchObject({ display: "grid", gap: "0" });
+    expect(managerCss.rule(".valueRow")).toMatchObject({
+      "grid-template-columns": "minmax(0, 1fr) auto",
+      gap: "var(--space-4)",
+    });
+    expect(managerCss.rule(".valueActions")).toMatchObject({
+      display: "flex",
+      "align-items": "center",
+    });
+    expect(managerCss.rule(".valueOpen")).toMatchObject({
+      "min-height": "var(--control-height-compact)",
+      padding:
+        "var(--space-4) var(--space-8) var(--space-4) calc(var(--space-24) - var(--border-width))",
+    });
+    expect(managerCss.rule(".valueStatic")).toMatchObject({
+      "min-height": "var(--control-height-compact)",
+      padding:
+        "var(--space-4) var(--space-8) var(--space-4) calc(var(--space-24) - var(--border-width))",
+    });
     // One line per value: the name, then its rule right-aligned, so rows share one height.
-    expect(managerCss).toMatch(
-      /\.valueText\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*baseline;/s,
-    );
-    expect(managerCss).toMatch(/\.valueSummary\s*\{[^}]*flex:\s*1 1 0;[^}]*text-align:\s*end;/s);
-    expect(managerCss).toMatch(
-      /\.valueName\s*\{[^}]*font-size:\s*var\(--font-size-base\);[^}]*font-weight:\s*var\(--font-weight-medium\);/s,
-    );
-    expect(managerCss).toMatch(
-      /\.valueSummary\s*\{[^}]*font-size:\s*var\(--font-size-secondary\);[^}]*font-variant-numeric:\s*tabular-nums;/s,
-    );
+    expect(managerCss.rule(".valueText")).toMatchObject({
+      display: "flex",
+      "align-items": "baseline",
+    });
+    expect(managerCss.rule(".valueSummary")).toMatchObject({ flex: "1 1 0", "text-align": "end" });
+    expect(managerCss.rule(".valueName")).toMatchObject({
+      "font-size": "var(--font-size-base)",
+      "font-weight": "var(--font-weight-medium)",
+    });
+    expect(managerCss.rule(".valueSummary")).toMatchObject({
+      "font-size": "var(--font-size-secondary)",
+      "font-variant-numeric": "tabular-nums",
+    });
     for (const retired of [
       ".valueChipTrigger",
       ".valueChipContent",
@@ -144,43 +144,54 @@ describe("classification surfaces", () => {
       ".itemHeader",
       ".itemTitle",
       ".valueSection",
-      "flex-wrap",
+      ".compactInput",
+      ".inlineForm",
+      ".inlineLabel",
+      ".create",
+      ".renameForm",
     ]) {
-      expect(managerCss).not.toContain(retired);
+      expect(managerCss.selectors).not.toContain(retired);
     }
-    expect(managerCss).not.toContain("@container");
-    expect(inlineFieldCss).toMatch(
-      /\.row\s*\{[^}]*padding:\s*var\(--space-4\);[^}]*border-block:\s*var\(--border-width\) solid var\(--color-divider\);[^}]*background:\s*var\(--color-surface-panel\);/s,
-    );
-    expect(inlineFieldCss).toMatch(
-      /\.row label\s*\{[^}]*padding-inline:\s*var\(--space-8\);[^}]*font-size:\s*var\(--font-size-heading\);[^}]*font-weight:\s*var\(--font-weight-semibold\);/s,
-    );
+    expect(managerCss.values("flex-wrap")).toEqual([]);
+    expect(managerCss.atRules.some((rule) => rule.startsWith("@container "))).toBe(false);
+    expect(inlineFieldCss.rule(".row")).toMatchObject({
+      padding: "var(--space-4)",
+      "border-block": "var(--border-width) solid var(--color-divider)",
+      background: "var(--color-surface-panel)",
+    });
+    expect(inlineFieldCss.rule(".row label")).toMatchObject({
+      "padding-inline": "var(--space-8)",
+      "font-size": "var(--font-size-heading)",
+      "font-weight": "var(--font-weight-semibold)",
+    });
     // Text in a body sits on the 12px text edge; its controls keep the 4px edge.
-    expect(managerCss).toMatch(/\.archivedNote\s*\{[^}]*padding-inline:\s*var\(--space-8\);/s);
-    expect(workspaceCss).toMatch(/\.preview\s*\{[^}]*padding-inline:\s*var\(--space-4\);/s);
-    expect(workspaceCss).toMatch(
-      /\.confirmBar\s*\{[^}]*padding:\s*var\(--space-8\) var\(--space-12\);/s,
-    );
+    expect(managerCss.rule(".archivedNote")["padding-inline"]).toBe("var(--space-8)");
+    expect(workspaceCss.rule(".preview")["padding-inline"]).toBe("var(--space-4)");
+    expect(workspaceCss.rule(".confirmBar").padding).toBe("var(--space-8) var(--space-12)");
     // The empty state is a block of the panel titled like a list item and a composer.
-    expect(workspaceCss).toMatch(
-      /\.emptyState\s*\{[^}]*border-block:\s*var\(--border-width\) solid var\(--color-divider\);[^}]*background:\s*var\(--color-surface-panel\);/s,
-    );
-    expect(workspaceCss).toMatch(
-      /\.emptyState h3\s*\{[^}]*font-size:\s*var\(--font-size-heading\);[^}]*line-height:\s*var\(--line-height-heading\);[^}]*font-weight:\s*var\(--font-weight-semibold\);/s,
-    );
+    expect(workspaceCss.rule(".emptyState")).toMatchObject({
+      "border-block": "var(--border-width) solid var(--color-divider)",
+      background: "var(--color-surface-panel)",
+    });
+    expect(workspaceCss.rule(".emptyState h3")).toMatchObject({
+      "font-size": "var(--font-size-heading)",
+      "line-height": "var(--line-height-heading)",
+      "font-weight": "var(--font-weight-semibold)",
+    });
   });
 
   it("keeps action menus and create controls compact at the real panel widths", () => {
-    expect(managerCss).toMatch(
-      /\.menuTrigger\s*\{[^}]*width:\s*var\(--control-height-compact\);[^}]*height:\s*var\(--control-height-compact\);/s,
-    );
-    expect(inputCss).toMatch(
-      /\.row\s*\{[^}]*display:\s*flex;[^}]*min-width:\s*0;[^}]*gap:\s*var\(--space-8\);/s,
-    );
-    expect(inputCss).toMatch(/\.trailing\s*\{[^}]*flex:\s*0 0 auto;[^}]*gap:\s*var\(--space-8\);/s);
-    expect(managerCss).not.toContain(".compactInput");
-    expect(managerCss).not.toMatch(/\.(inlineForm|inlineLabel|create|renameForm)\b/);
-    expect(managerCss).not.toContain("@container (max-width: 320px)");
+    expect(managerCss.rule(".menuTrigger")).toMatchObject({
+      width: "var(--control-height-compact)",
+      height: "var(--control-height-compact)",
+    });
+    expect(inputCss.rule(".row")).toMatchObject({
+      display: "flex",
+      "min-width": "0",
+      gap: "var(--space-8)",
+    });
+    expect(inputCss.rule(".trailing")).toMatchObject({ flex: "0 0 auto", gap: "var(--space-8)" });
+    expect(managerCss.atRules).not.toContain("@container (max-width: 320px)");
   });
 
   it("renders archived dimensions with restore, actions, and preserved-assignment guidance", () => {

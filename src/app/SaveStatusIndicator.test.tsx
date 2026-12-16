@@ -29,35 +29,111 @@ afterEach(() => {
 });
 
 describe("save status and backups", () => {
-  it.each(["saving", "saved", "failed", "conflict", "repair-required", "unavailable"] as const)(
-    "renders %s as visible text with a polite status region",
-    (state) => {
-      const store = createSaveStatusStore();
-      store.set(state);
+  it("forwards the active project, history availability, actions and preloads to the real application bar", () => {
+    const handlers = {
+      onUndo: vi.fn(),
+      onRedo: vi.fn(),
+      onPrepareExport: vi.fn(),
+      onPrepareProjects: vi.fn(),
+      onExport: vi.fn(),
+      onOpenProjects: vi.fn(),
+      onCloseProject: vi.fn(),
+    };
+    function render(canUndo: boolean) {
       act(() =>
         root.render(
-          <SaveStatusIndicator
-            store={store}
-            pending={false}
-            canRetry={false}
-            onExport={vi.fn()}
-            onRetry={vi.fn()}
-            onReload={vi.fn()}
-          />,
+          <ThemeProvider>
+            <AppProvider>
+              <SessionProvider>
+                <AppShell
+                  documentName="Plan.pdf"
+                  savedProjectCount={3}
+                  canExport
+                  canUndo={canUndo}
+                  canRedo={!canUndo}
+                  {...handlers}
+                >
+                  <main />
+                </AppShell>
+              </SessionProvider>
+            </AppProvider>
+          </ThemeProvider>,
         ),
       );
-      expect(container.querySelector("button")!.textContent).toBe(SAVE_STATUS_TEXT[state]);
-      expect(container.querySelector('[role="status"]')!.getAttribute("aria-live")).toBe("polite");
-      act(() => container.querySelector("button")!.click());
-      const details = document.querySelector('[role="dialog"]')!;
-      expect(details.querySelector("h2")!.textContent).toBe("Local autosave");
-      expect(details.textContent).toContain("only in this browser");
-      expect(details.textContent).toContain("Clearing site data removes saved projects");
-      expect(details.textContent).toContain("PDF and editable project data");
-      if (state === "unavailable")
-        expect(details.textContent).toContain("Browser recovery is unavailable");
-    },
-  );
+    }
+    render(true);
+    const header = container.querySelector('header[aria-label="Application bar"]')!;
+    expect(header.querySelector('[title="Plan.pdf"]')).not.toBeNull();
+    const action = (name: string) =>
+      Array.from(header.querySelectorAll("button")).find(
+        (b) => (b.ariaLabel ?? b.textContent) === name,
+      )!;
+    expect(action("Undo").disabled).toBe(false);
+    expect(action("Redo").disabled).toBe(true);
+    act(() => action("Undo").click());
+    expect(handlers.onUndo).toHaveBeenCalledOnce();
+    render(false);
+    expect(action("Undo").disabled).toBe(true);
+    expect(action("Redo").disabled).toBe(false);
+    act(() => action("Redo").click());
+    expect(handlers.onRedo).toHaveBeenCalledOnce();
+    act(() => action("Export").focus());
+    expect(handlers.onPrepareExport).toHaveBeenCalledOnce();
+    act(() => action("Export").click());
+    expect(handlers.onExport).toHaveBeenCalledOnce();
+    act(() => action("Projects, 3 saved").focus());
+    expect(handlers.onPrepareProjects).toHaveBeenCalledOnce();
+    act(() => action("Projects, 3 saved").click());
+    expect(handlers.onOpenProjects).toHaveBeenCalledOnce();
+    act(() => action("Close project").click());
+    expect(handlers.onCloseProject).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    "inactive",
+    "saving",
+    "saved",
+    "failed",
+    "conflict",
+    "repair-required",
+    "unavailable",
+  ] as const)("renders %s as visible text with a polite status region", (state) => {
+    const store = createSaveStatusStore();
+    store.set(state);
+    act(() =>
+      root.render(
+        <SaveStatusIndicator
+          store={store}
+          pending={false}
+          canRetry={false}
+          onExport={vi.fn()}
+          onRetry={vi.fn()}
+          onReload={vi.fn()}
+        />,
+      ),
+    );
+    expect(container.querySelector("button")!.textContent).toBe(SAVE_STATUS_TEXT[state]);
+    expect(container.querySelector('[role="status"]')!.getAttribute("aria-live")).toBe("polite");
+    act(() => container.querySelector("button")!.click());
+    const details = document.querySelector('[role="dialog"]')!;
+    expect(details.querySelector("h2")!.textContent).toBe("Local autosave");
+    expect(details.textContent).toContain("only in this browser");
+    expect(details.textContent).toContain("Clearing site data removes saved projects");
+    expect(details.textContent).toContain("PDF and editable project data");
+    const actions = Array.from(details.querySelectorAll("button"), (button) => button.textContent);
+    expect(actions).toEqual([
+      ...(state === "conflict" ? ["Reload saved projects"] : []),
+      "Export backup (.planispan)",
+    ]);
+    if (state === "conflict")
+      expect(details.textContent).toContain("Export your edits before reloading saved projects");
+    if (state === "repair-required")
+      expect(details.textContent).toContain(
+        "Repair the reported data to resume autosave automatically",
+      );
+    if (state === "unavailable")
+      expect(details.textContent).toContain("Browser recovery is unavailable");
+  });
 
   it("announces problems and recovery without announcing routine autosaves", () => {
     const store = createSaveStatusStore();
@@ -160,12 +236,13 @@ describe("save status and backups", () => {
 
   it("disables actions during project operations", () => {
     const store = createSaveStatusStore();
-    store.set("failed");
+    store.set("conflict");
     act(() =>
       root.render(
         <SaveStatusIndicator
           store={store}
           pending={true}
+          onSaveToFile={vi.fn()}
           canRetry={true}
           onExport={vi.fn()}
           onRetry={vi.fn()}
@@ -174,8 +251,16 @@ describe("save status and backups", () => {
       ),
     );
     act(() => container.querySelector("button")!.click());
-    for (const button of document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
-      expect(button.disabled).toBe(true);
+    const buttons = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    );
+    expect(buttons.map((b) => b.textContent)).toEqual([
+      "Retry saving",
+      "Reload saved projects",
+      "Save to file…",
+      "Export backup (.planispan)",
+    ]);
+    for (const button of buttons) expect(button.disabled).toBe(true);
   });
 
   it("keeps shape command consumers and the panel isolated from every save update", () => {
@@ -231,11 +316,18 @@ describe("save status and backups", () => {
       act(() => store.set(state));
     expect(shapeRenders).toBe(1);
     expect(panelRenders).toBe(1);
-    expect(container.querySelector('header [role="status"]')).toBeNull();
-    expect(container.querySelector('[role="status"]')).not.toBeNull();
+    const header = container.querySelector('header[aria-label="Application bar"]');
+    expect(header).not.toBeNull();
+    const statusButton = container.querySelector('button[aria-label$=". Save status and backups"]');
+    expect(statusButton).not.toBeNull();
+    expect(statusButton!.parentElement!.querySelector('[role="status"]')).not.toBeNull();
+    expect(header!.contains(statusButton)).toBe(false);
   });
 
-  it("shows direct disk save actions when supported or linked to a file", () => {
+  it.each([
+    [null, "Save to file…"],
+    ["house.planmeasure", "Save to house.planmeasure"],
+  ])("offers direct disk save with linked file %s", (linkedFileName, expected) => {
     const store = createSaveStatusStore();
     store.set("saved");
     const onSaveToFile = vi.fn();
@@ -245,7 +337,7 @@ describe("save status and backups", () => {
           store={store}
           pending={false}
           canRetry={false}
-          linkedFileName="house.planmeasure"
+          linkedFileName={linkedFileName}
           onSaveToFile={onSaveToFile}
           onExport={vi.fn()}
           onRetry={vi.fn()}
@@ -257,7 +349,7 @@ describe("save status and backups", () => {
     const buttons = Array.from(
       document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
     );
-    const saveButton = buttons.find((button) => button.textContent === "Save to house.planmeasure");
+    const saveButton = buttons.find((button) => button.textContent === expected);
     expect(saveButton).toBeDefined();
     act(() => saveButton!.click());
     expect(onSaveToFile).toHaveBeenCalledOnce();

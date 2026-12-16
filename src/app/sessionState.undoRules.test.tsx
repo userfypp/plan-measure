@@ -196,12 +196,12 @@ describe("errors and an empty history", () => {
     load();
     rename("edited");
     act(() => session.setMeasurementVisibility(1, "missing", false));
-    expect(app.state.error).not.toBeNull();
+    expect(app.state.error).toBe("The selected measurement is no longer available.");
     act(() => session.undo());
     expect(app.state.error).toBeNull();
 
     act(() => session.setMeasurementVisibility(1, "missing", false));
-    expect(app.state.error).not.toBeNull();
+    expect(app.state.error).toBe("The selected measurement is no longer available.");
     act(() => session.redo());
     expect(app.state.error).toBeNull();
   });
@@ -215,7 +215,7 @@ describe("errors and an empty history", () => {
     const before = session.session;
     act(() => session.setMeasurementVisibility(1, "missing", false));
     const error = app.state.error;
-    expect(error).not.toBeNull();
+    expect(error).toBe("The selected measurement is no longer available.");
     act(() => session.undo());
     act(() => session.redo());
     expect(session.session).toBe(before);
@@ -315,6 +315,100 @@ describe("scale and page-label commands", () => {
     act(() => session.redo());
     expect(session.session).toEqual(stepsBefore);
     expect(session.canRedo).toBe(false);
+  });
+});
+
+describe("classification history", () => {
+  const assignment = { pageNumber: 1, measurementId: "a", dimensionId: "trade", valueId: "wall" };
+  function classified() {
+    const base = baseSession();
+    base.classificationCatalog.dimensions = [
+      {
+        id: "trade",
+        name: "Trade",
+        archived: false,
+        values: [
+          { id: "wall", name: "Wall", archived: false },
+          { id: "door", name: "Door", archived: false },
+        ],
+      },
+    ];
+    base.pages[1]!.measurements[0]!.classificationValueIds = ["wall"];
+    return base;
+  }
+
+  const edits: [string, () => void][] = [
+    ["add dimension", () => session.addClassificationDimension("floor", "Floor")],
+    ["add value", () => session.addClassificationValue("trade", "window", "Window")],
+    ["rename dimension", () => session.renameClassificationDimension("trade", "TRADE")],
+    ["rename value", () => session.renameClassificationValue("trade", "wall", "WALL")],
+    ["archive dimension", () => session.archiveClassificationDimension("trade")],
+    ["archive value", () => session.archiveClassificationValue("trade", "wall")],
+    [
+      "replace assignment",
+      () => session.assignClassificationValue({ ...assignment, valueId: "door" }),
+    ],
+    ["remove assignment", () => session.removeClassificationValue(assignment)],
+    ["delete assigned value", () => session.deleteClassificationValue("trade", "wall")],
+    ["delete assigned dimension", () => session.deleteClassificationDimension("trade")],
+  ];
+  it.each(edits)("restores the catalog and assignments in one Undo/Redo: %s", (_label, edit) => {
+    load(classified());
+    const before = snapshot();
+    act(edit);
+    const after = snapshot();
+    expect(app.state.error).toBeNull();
+    expect(after).not.toEqual(before);
+    act(() => session.undo());
+    expect(session.session).toEqual(before);
+    expect(session.canUndo).toBe(false);
+    act(() => session.redo());
+    expect(session.session).toEqual(after);
+    expect(session.canRedo).toBe(false);
+  });
+
+  it.each(["dimension", "value"] as const)(
+    "undoes and redoes restoring a %s without losing historical assignments",
+    (kind) => {
+      const archived = classified();
+      const dimension = archived.classificationCatalog.dimensions[0]!;
+      if (kind === "dimension") dimension.archived = true;
+      else dimension.values[0]!.archived = true;
+      load(archived);
+      const before = snapshot();
+      act(() => {
+        if (kind === "dimension") session.restoreClassificationDimension("trade");
+        else session.restoreClassificationValue("trade", "wall");
+      });
+      expect(session.session).toEqual(classified());
+      act(() => session.undo());
+      expect(session.session).toEqual(before);
+      expect(session.canUndo).toBe(false);
+      act(() => session.redo());
+      expect(session.session).toEqual(classified());
+    },
+  );
+
+  it("preserves Redo after a failed rename, repeated assignment and rejected template", () => {
+    load(classified());
+    act(() => session.renameClassificationValue("trade", "wall", "Partition"));
+    const renamed = snapshot();
+    act(() => session.undo());
+    const before = session.session;
+    act(() => session.renameClassificationValue("trade", "wall", " DOOR "));
+    expect(app.state.error).toBe("Classification value names must be unique and non-empty.");
+    act(() => session.assignClassificationValue(assignment));
+    expect(app.state.error).toBeNull();
+    act(() => {
+      session.applyClassificationTemplate({ dimensions: [], currency: null }, "keep");
+    });
+    expect(app.state.error).toBe("This template is invalid.");
+    expect(session.session).toBe(before);
+    expect(session.canUndo).toBe(false);
+    expect(session.canRedo).toBe(true);
+    act(() => session.redo());
+    expect(session.session).toEqual(renamed);
+    expect(app.state.error).toBeNull();
   });
 });
 
@@ -456,6 +550,34 @@ describe("what add, paste, update and apply-template report", () => {
       true,
     );
     expect(session.session!.pages[1]!.measurements[0]!.points).toEqual(moved);
+  });
+
+  it("reports an invalid cutout even when the outside vertices already match", () => {
+    const base = baseSession();
+    const points = [
+      { x: 0, y: 0 },
+      { x: 20, y: 0 },
+      { x: 0, y: 20 },
+    ];
+    base.pages[1]!.measurements = [
+      { ...line("a"), type: "polygon", calibrationId: "scale-1", points },
+    ];
+    load(base);
+    expect(
+      run(() =>
+        session.updateMeasurement({
+          pageNumber: 1,
+          id: "a",
+          points,
+          cutouts: [{ type: "polygon", points }],
+        }),
+      ),
+    ).toBe(false);
+    expect(app.state.error).toBe(
+      "Cutouts must stay inside the area without crossing its edges or other cutouts.",
+    );
+    expect(session.session).toBe(base);
+    expect(session.canUndo).toBe(false);
   });
 
   it("apply-template, rates and bulk edits are false without a project", () => {

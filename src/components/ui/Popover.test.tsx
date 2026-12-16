@@ -3,10 +3,11 @@
 import { StrictMode, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubResizeObserver } from "../../test/domTestUtils";
 import { Popover } from "./Popover";
 
 let root: Root | null = null;
-let container: HTMLDivElement | null = null;
+let container: HTMLDivElement;
 
 function renderPopover() {
   container = document.createElement("div");
@@ -32,7 +33,7 @@ function renderPopover() {
 }
 
 function trigger(): HTMLButtonElement {
-  const button = Array.from(container?.querySelectorAll("button") ?? []).find(
+  const button = Array.from(container.querySelectorAll("button")).find(
     (candidate) => candidate.textContent === "Open disclosure",
   );
   if (!button) throw new Error("Popover trigger was not rendered.");
@@ -64,25 +65,21 @@ beforeEach(() => {
 
 afterEach(() => {
   if (root) act(() => root?.unmount());
-  container?.remove();
-  document.querySelectorAll('[role="dialog"]').forEach((element) => element.remove());
+  container.remove();
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
   root = null;
-  container = null;
 });
 
 describe("Popover", () => {
   it("does not invent dialog semantics for an unlabeled generic popover", () => {
-    const genericContainer = document.createElement("div");
-    document.body.append(genericContainer);
-    const genericRoot = createRoot(genericContainer);
     act(() => {
-      genericRoot.render(
+      root!.render(
         <Popover trigger="Open generic">
           <button type="button">Generic action</button>
         </Popover>,
       );
     });
-    const genericTrigger = Array.from(genericContainer.querySelectorAll("button")).find(
+    const genericTrigger = Array.from(container.querySelectorAll("button")).find(
       (candidate) => candidate.textContent === "Open generic",
     );
     if (!genericTrigger) throw new Error("Generic trigger was not rendered.");
@@ -95,9 +92,6 @@ describe("Popover", () => {
       (candidate) => candidate.textContent === "Generic action",
     );
     expect(genericAction?.parentElement?.getAttribute("role")).toBeNull();
-
-    act(() => genericRoot.unmount());
-    genericContainer.remove();
   });
 
   it("exposes an accessible open relationship and focuses interactive content", () => {
@@ -124,7 +118,7 @@ describe("Popover", () => {
 
   it("dismisses on an outside pointer interaction", () => {
     openPopover();
-    const outside = Array.from(container?.querySelectorAll("button") ?? []).find(
+    const outside = Array.from(container.querySelectorAll("button")).find(
       (candidate) => candidate.textContent === "Outside action",
     );
     if (!outside) throw new Error("Outside action was not rendered.");
@@ -325,12 +319,9 @@ describe("Popover", () => {
       toggle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
     });
     // Intermediate close (focus moved away) before the click arrives.
-    act(() => {
-      document.body.appendChild(
-        Object.assign(document.createElement("button"), { id: "elsewhere" }),
-      );
-      document.getElementById("elsewhere")!.focus();
-    });
+    const elsewhere = document.createElement("button");
+    container.append(elsewhere);
+    act(() => elsewhere.focus());
     expect(dialog("Toggled")).toBeNull();
     act(() => toggle.click());
     expect(dialog("Toggled")).toBeNull();
@@ -338,7 +329,6 @@ describe("Popover", () => {
     // A keyboard click (no pointerdown) still toggles open.
     act(() => toggle.click());
     expect(dialog("Toggled")).not.toBeNull();
-    document.getElementById("elsewhere")?.remove();
   });
 
   it("keeps a nested child above its parent when both open in the same commit", () => {
@@ -541,9 +531,6 @@ describe("Popover", () => {
   });
 
   it("sets the minimum width to the trigger width when matchTriggerWidth is set", () => {
-    container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
     act(() => {
       root!.render(
         <Popover trigger="Wide trigger" matchTriggerWidth role="dialog" aria-label="Sized">
@@ -571,9 +558,6 @@ describe("Popover", () => {
     expect(content.style.minWidth).toBe("180px");
   });
   it("opens above and end-aligned to the trigger with the top-end placement", () => {
-    container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
     act(() => {
       root!.render(
         <Popover trigger="Corner trigger" placement="top-end" role="dialog" aria-label="Above">
@@ -622,9 +606,6 @@ describe("Popover", () => {
     expect(parseFloat(content.style.left) + 300).toBeCloseTo(980, 0);
   });
   it("keeps the popover edges on an anchor that sits closer to the viewport edge than the margin", () => {
-    container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
     act(() => {
       root!.render(
         <Popover trigger="Framed trigger" matchTriggerWidth role="dialog" aria-label="Framed">
@@ -653,26 +634,7 @@ describe("Popover", () => {
   });
 
   it("moves again when its content changes size while open", () => {
-    const observers: { callback: () => void; targets: Element[]; disconnected: boolean }[] = [];
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        record: { callback: () => void; targets: Element[]; disconnected: boolean };
-        constructor(callback: () => void) {
-          this.record = { callback, targets: [], disconnected: false };
-          observers.push(this.record);
-        }
-        observe(target: Element) {
-          this.record.targets.push(target);
-        }
-        disconnect() {
-          this.record.disconnected = true;
-        }
-      },
-    );
-    container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
+    const observers = stubResizeObserver();
     act(() => {
       root!.render(
         <Popover trigger="Growing trigger" role="dialog" aria-label="Growing">
@@ -713,13 +675,13 @@ describe("Popover", () => {
     act(() => button.click());
     const content = document.body.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(content.style.top).toBe("524px");
-    const observer = observers.find(({ targets }) => targets.includes(content))!;
+    const observer = observers.find(({ targets }) => targets.has(content))!;
     // 400 px no longer fits below a trigger at 520 in jsdom's 768 px window: it flips above.
     contentHeight = 400;
-    act(() => observer.callback());
+    act(() => observer.emit(200, contentHeight, content));
     expect(content.style.top).toBe("96px");
     act(() => button.click());
-    expect(observer.disconnected).toBe(true);
+    expect(observer.disconnect).toHaveBeenCalled();
   });
 
   it("stays open when Escape ends an IME composition, and closes on the next Escape", () => {

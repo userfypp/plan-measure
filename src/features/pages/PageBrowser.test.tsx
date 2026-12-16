@@ -1,18 +1,16 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubResizeObserver } from "../../test/domTestUtils";
+import { AppProvider } from "../../app/state";
+import { createEmptySession, SessionProvider, useSessionState } from "../../app/sessionState";
+import { WorkspaceProvider } from "../../app/workspaceState";
 import { PageBrowser } from "./PageBrowser";
-import {
-  PAGE_OVERSCAN,
-  PAGE_ROW_HEIGHT,
-  filterPages,
-  initialPageWindow,
-  pageBrowserLabel,
-  parsePhysicalPage,
-} from "./pageBrowserModel";
-import { DEFERRED_PREVIEW_FILE_BYTES, prefetchThumbnails } from "./thumbnailQueue";
+import { PageBrowserHost, prefetchPageThumbnails } from "./PageBrowserHost";
+import { PAGE_OVERSCAN, PAGE_ROW_HEIGHT } from "./pageBrowserModel";
+import { DEFERRED_PREVIEW_FILE_BYTES } from "./thumbnailQueue";
 import { releaseRetainedThumbnails } from "./thumbnailRetention";
 import { resetAppPreferences, setAppPreference } from "../../utils/appPreferences";
 
@@ -67,14 +65,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   navigate.mockClear();
   close.mockClear();
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      disconnect() {}
-    },
-  );
-  Object.defineProperty(window, "innerWidth", { value: 1200, configurable: true });
+  stubResizeObserver();
+  vi.stubGlobal("innerWidth", 1200);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(320);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     drawImage: vi.fn(),
@@ -100,6 +92,52 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+it("prefers project overrides, then PDF labels, then physical page numbers in both rows and search", async () => {
+  pdf = { ...pdf, numPages: 4 } as PDFDocumentProxy;
+  const initial = createEmptySession({ name: "plans.pdf", size: 1, lastModified: 1 }, 4);
+  initial.pageLabelOverrides = { 1: "Lobby" };
+  function Host() {
+    const { session, loadSession, setPageLabelOverride } = useSessionState();
+    useLayoutEffect(() => {
+      if (!session) loadSession(initial);
+    }, [session, loadSession]);
+    return (
+      <>
+        <button onClick={() => setPageLabelOverride(1, "")}>Reset label</button>
+        <PageBrowserHost
+          document={pdf}
+          sourceLabels={["Cover", "Floors", "  "]}
+          onNavigate={navigate}
+          onClose={close}
+        />
+      </>
+    );
+  }
+  await act(async () =>
+    root.render(
+      <AppProvider>
+        <SessionProvider>
+          <WorkspaceProvider>
+            <Host />
+          </WorkspaceProvider>
+        </SessionProvider>
+      </AppProvider>,
+    ),
+  );
+  const rows = () =>
+    Array.from(container.querySelectorAll('[role="option"]'), (row) =>
+      row.getAttribute("aria-label"),
+    );
+  expect(rows()).toEqual(["Lobby, Page 1, current page", "Floors, Page 2", "Page 3", "Page 4"]);
+  await change(input("Search labels"), "Cover");
+  expect(rows()).toEqual([]);
+  const reset = Array.from(container.querySelectorAll("button")).find(
+    (button) => button.textContent === "Reset label",
+  )!;
+  await act(async () => reset.click());
+  expect(rows()).toEqual(["Cover, Page 1, current page"]);
+});
+
 describe("page browser", () => {
   it("pauses previews of a large PDF behind one panel-level Load previews button", async () => {
     await act(async () =>
@@ -252,6 +290,53 @@ describe("page browser", () => {
     expect(navigate).toHaveBeenCalledWith(4);
     expect(field.hasAttribute("aria-invalid")).toBe(false);
   });
+  it.each(["altKey", "ctrlKey", "metaKey", "isComposing"])(
+    "leaves list navigation and activation alone with %s",
+    async (guard) => {
+      await mount(2);
+      const target = list();
+      const activePage = () =>
+        container.querySelector('[aria-selected="true"]')?.getAttribute("data-page-number");
+      await key(target, "ArrowDown");
+      expect(activePage()).toBe("3");
+      for (const key of ["ArrowLeft", "Home", "End", "Enter"]) {
+        const event = new KeyboardEvent("keydown", {
+          key,
+          [guard]: true,
+          cancelable: true,
+          bubbles: true,
+        });
+        await act(async () => {
+          target.dispatchEvent(event);
+        });
+        expect(event.defaultPrevented).toBe(false);
+        expect(activePage()).toBe("3");
+      }
+      expect(navigate).not.toHaveBeenCalled();
+      await key(target, "Enter");
+      expect(navigate).toHaveBeenCalledExactlyOnceWith(3);
+    },
+  );
+
+  it("does not commit a single search match while the user is composing", async () => {
+    await mount();
+    const search = input("Search labels");
+    await change(search, "Plan A");
+    const enter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      isComposing: true,
+      cancelable: true,
+      bubbles: true,
+    });
+    await act(async () => {
+      search.dispatchEvent(enter);
+    });
+    expect(enter.defaultPrevented).toBe(false);
+    expect(navigate).not.toHaveBeenCalled();
+    await key(search, "Enter");
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(6);
+  });
+
   it("uses one list tab stop, arrows, Home/End and Enter without global shortcut conflicts", async () => {
     await mount(4);
     const globalKey = vi.fn();
@@ -313,7 +398,7 @@ describe("page browser", () => {
     expect(navigate).not.toHaveBeenCalled();
   });
   it("closes with Escape, outside pointer and navigation in the narrow layout; supports one page", async () => {
-    Object.defineProperty(window, "innerWidth", { value: 500, configurable: true });
+    vi.stubGlobal("innerWidth", 500);
     await mount(1, false, 1);
     expect(container.textContent).toContain("1 page");
     await key(input("Search labels"), "Escape");
@@ -373,8 +458,8 @@ describe("previews across openings", () => {
     expect(pdf.getPage).toHaveBeenCalledTimes(requests);
   });
   it("prefetches exactly the previews a new panel shows first", async () => {
-    const expected = initialPageWindow(pdf.numPages, 250, 320);
-    prefetchThumbnails(pdf, expected);
+    const expected = [249, 250, 247, 248, 251, 252]; // Visible pages first, then overscan.
+    prefetchPageThumbnails(pdf, 0, 250, 320);
     await act(async () => vi.advanceTimersByTimeAsync(10));
     expect(vi.mocked(pdf.getPage).mock.calls.map(([number]) => number)).toEqual(expected);
 
@@ -382,19 +467,5 @@ describe("previews across openings", () => {
     expect(thumbnails().sort((a, b) => a - b)).toEqual([...expected].sort((a, b) => a - b));
     await act(async () => vi.advanceTimersByTimeAsync(10));
     expect(pdf.getPage).toHaveBeenCalledTimes(expected.length);
-  });
-});
-describe("page search model", () => {
-  it("predicts the initial window with the current page scrolled just into view", () => {
-    expect(initialPageWindow(500, 1, 320)).toEqual([1, 2, 3, 4]);
-    expect(initialPageWindow(500, 250, 320)).toEqual([249, 250, 247, 248, 251, 252]);
-    expect(initialPageWindow(3, 3, 900)).toEqual([1, 2, 3]);
-  });
-  it("falls back to physical numbers and never guesses numeric labels for direct navigation", () => {
-    expect(filterPages(5, null, " 4 ")).toEqual([4]);
-    expect(filterPages(4, ["i", "ii", "iii", "iv"], " IV ")).toEqual([4]);
-    expect(parsePhysicalPage("iv", 500)).toBeNull();
-    expect(parsePhysicalPage("1e2", 500)).toBeNull();
-    expect(pageBrowserLabel(1, ["  Plan A  "])).toBe("  Plan A  ");
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { deepFreeze } from "../test/deepFreeze";
 import {
   createEmptySession,
   sessionReducer,
@@ -17,15 +18,6 @@ const INVALID_RECALIBRATION =
 const SCALE_UNAVAILABLE = "The selected scale is no longer available.";
 const SCALE_IN_USE = "Cannot delete a scale that is used by measurements.";
 const MEASUREMENT_UNAVAILABLE = "The selected measurement is no longer available.";
-
-/** Freezes the whole fixture, so a command that mutates its input throws instead of passing. */
-function deepFreeze<T>(value: T): T {
-  if (value && typeof value === "object" && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const child of Object.values(value)) deepFreeze(child);
-  }
-  return value;
-}
 
 function uniform(endX: number, referenceDistanceMm = 1000): CalibrationInput {
   return { mode: "uniform", start: { x: 0, y: 0 }, end: { x: endX, y: 0 }, referenceDistanceMm };
@@ -89,6 +81,7 @@ function expectRejected(actions: SessionAction[], error: string) {
 
 function expectNoOp(action: SessionAction) {
   const state = frozenState();
+  expect(sessionReducer(state, action)).toBe(state);
   const result = sessionReducer({ ...state, error: "stale" }, action);
   expect(result.session).toBe(state.session);
   expect(result.error).toBeNull();
@@ -288,6 +281,76 @@ describe("session scale commands", () => {
     expect(unused.error).toBeNull();
     expect(unused.session?.pages[2]?.calibrations).toEqual([]);
     expect(unused.session?.pages[2]?.activeCalibrationId).toBeNull();
+  });
+
+  it("does not add an edit for an unchanged scale, name or binding", () => {
+    expectNoOp({
+      type: "UPDATE_CALIBRATION_REFERENCE_POINTS",
+      pageNumber: 1,
+      calibrationId: "scale-1",
+      reference: "uniform",
+      points: [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+      ],
+    });
+    expectNoOp({ type: "SET_ACTIVE_CALIBRATION", pageNumber: 1, calibrationId: "scale-1" });
+    expectNoOp({
+      type: "RENAME_CALIBRATION",
+      pageNumber: 1,
+      calibrationId: "scale-1",
+      name: " Main ",
+    });
+    expectNoOp({
+      type: "ASSIGN_MEASUREMENT_CALIBRATION",
+      pageNumber: 1,
+      measurementId: "line-1",
+      calibrationId: "scale-1",
+    });
+  });
+
+  it("rejects blank scale IDs and stale reference targets", () => {
+    expectRejected(
+      [
+        { type: "SET_ACTIVE_CALIBRATION", pageNumber: 1, calibrationId: " " },
+        { type: "RENAME_CALIBRATION", pageNumber: 1, calibrationId: " ", name: "Plan" },
+        { type: "DELETE_CALIBRATION", pageNumber: 1, calibrationId: " " },
+        {
+          type: "ASSIGN_MEASUREMENT_CALIBRATION",
+          pageNumber: 1,
+          measurementId: "line-1",
+          calibrationId: " ",
+        },
+      ],
+      SCALE_UNAVAILABLE,
+    );
+    expectRejected(
+      [
+        {
+          type: "RECALIBRATE_CALIBRATION",
+          pageNumber: 1,
+          calibrationId: " ",
+          calibration: uniform(20),
+        },
+      ],
+      INVALID_RECALIBRATION,
+    );
+    expectRejected(
+      [
+        { pageNumber: 1, calibrationId: " " },
+        { pageNumber: 1, calibrationId: "missing" },
+        { pageNumber: 3, calibrationId: "scale-1" },
+      ].map((target): SessionAction => ({
+        type: "UPDATE_CALIBRATION_REFERENCE_POINTS",
+        ...target,
+        reference: "uniform",
+        points: [
+          { x: 0, y: 0 },
+          { x: 20, y: 0 },
+        ],
+      })),
+      "Scale reference requires distinct points and a valid uniform, X, or Y orientation.",
+    );
   });
 
   it("rejects activating a scale on another or missing page", () => {

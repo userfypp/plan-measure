@@ -3,6 +3,11 @@
 import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  stubResizeObserver,
+  stubProperty,
+  ControlledResizeObserver,
+} from "../../test/domTestUtils";
 import { resetAppPreferences, setAppPreference } from "../../utils/appPreferences";
 import { INPUT_MODALITY_ATTRIBUTE } from "../../utils/inputModality";
 import { Tooltip, type TooltipPosition } from "./Tooltip";
@@ -11,8 +16,6 @@ let root: Root;
 let container: HTMLDivElement;
 let triggerRect: DOMRect;
 let tooltipSize: { width: number; height: number };
-let resizeCallback: ResizeObserverCallback;
-const disconnect = vi.fn();
 
 function rect(x: number, y: number, width: number, height: number): DOMRect {
   return new DOMRect(x, y, width, height);
@@ -46,18 +49,9 @@ beforeEach(() => {
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
   ).IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers();
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      constructor(callback: ResizeObserverCallback) {
-        resizeCallback = callback;
-      }
-      observe() {}
-      disconnect = disconnect;
-    },
-  );
-  Object.defineProperty(window, "innerWidth", { configurable: true, value: 375 });
-  Object.defineProperty(window, "innerHeight", { configurable: true, value: 600 });
+  stubResizeObserver();
+  vi.stubGlobal("innerWidth", 375);
+  vi.stubGlobal("innerHeight", 600);
   triggerRect = rect(4, 100, 24, 24);
   tooltipSize = { width: 160, height: 32 };
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
@@ -79,7 +73,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   resetAppPreferences();
-  disconnect.mockClear();
 });
 
 describe("Tooltip viewport placement", () => {
@@ -144,7 +137,7 @@ describe("Tooltip viewport placement", () => {
     renderTooltip();
     showTooltip();
     expectPosition(207, 60);
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: 320 });
+    vi.stubGlobal("innerWidth", 320);
     act(() => window.dispatchEvent(new Event("resize")));
     expectPosition(152, 60);
     triggerRect = rect(10, 200, 24, 24);
@@ -160,10 +153,13 @@ describe("Tooltip viewport placement", () => {
     renderTooltip("top", "A longer description");
     expectPosition(127, 28);
     tooltipSize = { width: 180, height: 48 };
-    act(() => resizeCallback([], {} as ResizeObserver));
+    const observer = ControlledResizeObserver.instances.find(({ targets }) =>
+      targets.has(tooltip()),
+    )!;
+    act(() => observer.emit(tooltipSize.width, tooltipSize.height, tooltip()));
     expectPosition(187, 44);
     act(() => container.querySelector("button")!.blur());
-    expect(disconnect).toHaveBeenCalled();
+    expect(observer.disconnect).toHaveBeenCalled();
   });
 
   it("preserves the show delay and removes its description on blur", () => {
@@ -220,8 +216,11 @@ describe("Tooltip delay preference", () => {
 
 describe("Tooltip fit to text", () => {
   function mockLines(widths: number[], paddingAndBorder = { padding: 10, border: 1 }) {
-    Range.prototype.getClientRects = () =>
-      widths.map((width) => rect(0, 0, width, 16)) as unknown as DOMRectList;
+    stubProperty(
+      Range.prototype,
+      "getClientRects",
+      () => widths.map((width) => rect(0, 0, width, 16)) as unknown as DOMRectList,
+    );
     vi.spyOn(window, "getComputedStyle").mockReturnValue({
       paddingLeft: `${paddingAndBorder.padding}px`,
       paddingRight: `${paddingAndBorder.padding}px`,

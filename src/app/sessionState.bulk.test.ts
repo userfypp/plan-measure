@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { deepFreeze } from "../test/deepFreeze";
 import { createEmptySession, sessionReducer, type BulkMeasurementCommand } from "./sessionState";
 
-function fixture() {
+function fixture(archived = false) {
   const session = createEmptySession({ name: "plan.pdf", size: 1, lastModified: 1 }, 2);
   session.classificationCatalog.dimensions = [
     {
       id: "trade",
       name: "Trade",
-      archived: false,
+      archived,
       values: [
         { id: "old", name: "Old", archived: true },
         { id: "new", name: "New", archived: false },
@@ -21,12 +22,23 @@ function fixture() {
     },
   ];
   for (const page of Object.values(session.pages)) {
+    page.calibrations = [
+      {
+        id: page.pageNumber === 1 ? "scale" : "destination",
+        name: "Scale",
+        mode: "uniform",
+        start: { x: 0, y: 0 },
+        end: { x: 10, y: 0 },
+        referenceDistanceMm: 1000,
+      },
+    ];
+    page.activeCalibrationId = page.calibrations[0]!.id;
     page.measurements = [
       {
         id: `line-${page.pageNumber}`,
         name: "Line",
         type: "line",
-        calibrationId: "scale",
+        calibrationId: page.activeCalibrationId,
         points: [
           { x: 1, y: 2 },
           { x: 10, y: 20 },
@@ -38,7 +50,7 @@ function fixture() {
     ];
   }
   session.pages[1]!.measurements.push({ ...session.pages[1]!.measurements[0]!, id: "unselected" });
-  return { session, error: null };
+  return deepFreeze({ session, error: null });
 }
 
 function bulk(
@@ -75,9 +87,9 @@ describe("bulk measurement edits", () => {
     const removed = bulk(state, { type: "classification", dimensionId: "trade", valueId: null });
     for (const page of Object.values(removed.session!.pages))
       expect(page.measurements[0]!.classificationValueIds).toEqual(["ground"]);
-    state.session.classificationCatalog.dimensions[0]!.archived = true;
+
     expect(
-      bulk(state, { type: "classification", dimensionId: "trade", valueId: null }).error,
+      bulk(fixture(true), { type: "classification", dimensionId: "trade", valueId: null }).error,
     ).toBeNull();
   });
 
@@ -92,25 +104,76 @@ describe("bulk measurement edits", () => {
   });
 
   it.each([
-    { type: "classification", dimensionId: "trade", valueId: "old" },
-    { type: "classification", dimensionId: "missing", valueId: null },
-  ] as const)("rejects invalid classification edits atomically", (operation) => {
+    [
+      { type: "classification", dimensionId: "trade", valueId: "old" },
+      "The classification value is no longer available.",
+    ],
+    [
+      { type: "classification", dimensionId: "missing", valueId: null },
+      "The classification dimension is no longer available.",
+    ],
+  ] as const)("rejects invalid classification edits atomically: %s", (operation, error) => {
     const state = fixture();
     const result = bulk(state, operation);
-    expect(result.error).toBeTruthy();
+    expect(result.error).toBe(error);
     expect(result.session).toBe(state.session);
   });
 
   it("rejects stale selections without partial edits and treats empty selections as no-ops", () => {
     const state = fixture();
     const result = bulk(state, { type: "delete" }, ["line-1", "missing"]);
-    expect(result.error).toBeTruthy();
+    expect(result.error).toBe("One or more selected measurements are no longer available.");
     expect(result.session).toBe(state.session);
-    expect(bulk(state, { type: "delete" }, []).session).toBe(state.session);
+    expect(bulk(state, { type: "delete" }, [])).toBe(state);
   });
 });
 
 describe("atomic measurement geometry batches", () => {
+  it.each(["PASTE_MEASUREMENTS", "UPDATE_MEASUREMENTS"] as const)("ignores an empty %s", (type) => {
+    const state = fixture();
+    expect(sessionReducer(state, { type, commands: [] })).toBe(state);
+  });
+
+  it("only replaces changed rows and copies their points, even in a mixed batch", () => {
+    const state = fixture();
+    const [first, second] = state.session.pages[1]!.measurements;
+    const commands = [first!, second!].map(({ id, points }) => ({
+      id,
+      pageNumber: 1,
+      points: structuredClone(points),
+    }));
+    commands[1]!.points[0]!.x = 99;
+    const result = sessionReducer(state, { type: "UPDATE_MEASUREMENTS", commands });
+    expect(result.error).toBeNull();
+    const rows = result.session!.pages[1]!.measurements;
+    expect(rows[0]).toBe(first);
+    expect(rows[1]).toEqual({ ...second, points: commands[1]!.points });
+    expect(sessionReducer(result, { type: "UPDATE_MEASUREMENTS", commands })).toBe(result);
+    commands[1]!.points[0]!.x = -1;
+    expect(rows[1]!.points[0]!.x).toBe(99);
+  });
+
+  it("binds a pasted batch to the destination scale, not the source scale", () => {
+    const state = fixture();
+    const commands = state.session.pages[1]!.measurements.map((measurement, index) => ({
+      measurement,
+      pageNumber: 2,
+      sourcePageNumber: 1,
+      id: "copy-" + index,
+    }));
+    const result = sessionReducer(state, { type: "PASTE_MEASUREMENTS", commands });
+    expect(result.error).toBeNull();
+    expect(result.session!.pages[1]).toBe(state.session.pages[1]);
+    expect(
+      result
+        .session!.pages[2]!.measurements.slice(1)
+        .map(({ id, calibrationId }) => [id, calibrationId]),
+    ).toEqual([
+      ["copy-0", "destination"],
+      ["copy-1", "destination"],
+    ]);
+  });
+
   it("updates all points together, preserves metadata, and rejects invalid or missing members", () => {
     const state = fixture();
     const original = state.session.pages[1]!.measurements;
@@ -142,7 +205,7 @@ describe("atomic measurement geometry batches", () => {
         commands: [commands[0]!, invalid],
       });
       expect(rejected.session).toBe(state.session);
-      expect(rejected.error).not.toBeNull();
+      expect(rejected.error).toBe("The selected measurements can no longer be moved together.");
     }
     expect(sessionReducer(moved, { type: "UPDATE_MEASUREMENTS", commands }).session).toBe(
       moved.session,
@@ -151,16 +214,6 @@ describe("atomic measurement geometry batches", () => {
 
   it("pastes the entire batch or none and preserves the per-measurement scales", () => {
     const state = fixture();
-    state.session.pages[1]!.calibrations = [
-      {
-        id: "scale",
-        name: "Scale",
-        mode: "uniform",
-        start: { x: 0, y: 0 },
-        end: { x: 10, y: 0 },
-        referenceDistanceMm: 1000,
-      },
-    ];
     const commands = state.session.pages[1]!.measurements.map((measurement, index) => ({
       pageNumber: 1,
       sourcePageNumber: 1,
@@ -175,24 +228,32 @@ describe("atomic measurement geometry batches", () => {
         .session!.pages[1]!.measurements.slice(2)
         .map((measurement) => measurement.calibrationId),
     ).toEqual(["scale", "scale"]);
-    for (const invalid of [
-      { ...commands[1]!, id: commands[0]!.id },
-      {
-        ...commands[1]!,
-        measurement: {
-          ...commands[1]!.measurement,
-          type: "line" as const,
-          calibrationId: "missing",
+    for (const [invalid, error] of [
+      [
+        { ...commands[1]!, id: commands[0]!.id },
+        "Measurement IDs must be unique across the session.",
+      ],
+      [{ ...commands[1]!, id: "line-2" }, "Measurement IDs must be unique across the session."],
+      [
+        {
+          ...commands[1]!,
+          measurement: {
+            ...commands[1]!.measurement,
+            type: "line" as const,
+            calibrationId: "missing",
+          },
         },
-      },
-      { ...commands[1]!, sourcePageNumber: 2 },
-    ]) {
+        "The copied measurement's scale is no longer available.",
+      ],
+      [{ ...commands[1]!, sourcePageNumber: 2 }, "Copy measurements from a single page at a time."],
+      [{ ...commands[1]!, pageNumber: 2 }, "Copy measurements from a single page at a time."],
+    ] as const) {
       const rejected = sessionReducer(state, {
         type: "PASTE_MEASUREMENTS",
         commands: [commands[0]!, invalid],
       });
       expect(rejected.session).toBe(state.session);
-      expect(rejected.error).not.toBeNull();
+      expect(rejected.error).toBe(error);
     }
   });
 });

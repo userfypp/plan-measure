@@ -197,6 +197,14 @@ function isUncalibratedCloudMeasurement(value: unknown): value is Measurement {
   );
 }
 
+function hasValidVisibility(settings: Record<string, unknown>): boolean {
+  return (
+    typeof settings.showLabels === "boolean" &&
+    typeof settings.showMeasurements === "boolean" &&
+    typeof settings.showCalibration === "boolean"
+  );
+}
+
 function hasValidSessionHeader(
   value: Record<string, unknown>,
   allowArchitecturalUnits = false,
@@ -214,9 +222,7 @@ function hasValidSessionHeader(
     (value.currentPage as number) <= (value.pageCount as number) &&
     isObject(value.settings) &&
     (allowArchitecturalUnits || ["mm", "cm", "m"].includes(String(value.settings.displayUnit))) &&
-    typeof value.settings.showLabels === "boolean" &&
-    typeof value.settings.showMeasurements === "boolean" &&
-    typeof value.settings.showCalibration === "boolean" &&
+    hasValidVisibility(value.settings) &&
     isObject(value.pages)
   );
 }
@@ -908,6 +914,26 @@ export function assertValidSessionV19(
   assertValidRatesSession(value, 19, allowClassificationNameConflicts);
 }
 
+/** Shared by settings edits and V20 loading. Currency is checked separately alongside rates. */
+export function assertValidProjectSettings(
+  settings: Record<string, unknown>,
+  catalog: unknown,
+): void {
+  if (!hasValidVisibility(settings)) throw new Error("The saved session is invalid.");
+  // The header only checks the metric units of the oldest schemas; V10 onwards allow more.
+  assertValidDisplaySettings(settings);
+  assertValidDecimalPlaces(settings);
+  assertValidCsvExportSettings({ settings });
+  if (typeof settings.measureClouds !== "boolean") {
+    throw new Error("The saved cloud measurement setting is invalid.");
+  }
+  const filters = settings.defaultMeasurementFilters;
+  if (filters !== null && !isDefaultMeasurementFilters(filters, "project", isMeasurementType)) {
+    throw new Error("The saved session is invalid.");
+  }
+  assertValidLabelDimension(settings, catalog);
+}
+
 /** V20 = the current schema, validated in one pass per page and measurement. */
 export function assertValidSessionV20(
   value: Record<string, unknown>,
@@ -920,23 +946,12 @@ export function assertValidSessionV20(
   if (!hasValidSessionHeader(value, true)) {
     throw new Error("The saved session is invalid.");
   }
-  // The header only checks the metric units of the oldest schemas; V10 onwards allow more.
-  assertValidDisplaySettings(settings);
-  assertValidDecimalPlaces(settings);
-  assertValidCsvExportSettings(value);
-  if (typeof settings.measureClouds !== "boolean") {
-    throw new Error("The saved cloud measurement setting is invalid.");
-  }
-  const filters = settings.defaultMeasurementFilters;
-  if (filters !== null && !isDefaultMeasurementFilters(filters, "project", isMeasurementType)) {
-    throw new Error("The saved session is invalid.");
-  }
   const valueDimensions = assertValidClassificationCatalog(
     value.classificationCatalog,
     true,
     allowClassificationNameConflicts,
   );
-  assertValidLabelDimension(settings, value.classificationCatalog);
+  assertValidProjectSettings(settings, value.classificationCatalog);
   assertValidSessionPages(value, {
     allowCounts: true,
     allowUncalibratedClouds: true,

@@ -184,6 +184,41 @@ describe("CustomRatioDialog", () => {
     );
   });
 
+  it("keeps the name and each axis error separate, then trims the valid name", () => {
+    const { onConfirm } = renderDialog();
+    const name = document.querySelector<HTMLInputElement>("#custom-ratio-name")!;
+    act(() => document.querySelector<HTMLInputElement>('input[value="xy"]')!.click());
+    const x = document.querySelector<HTMLInputElement>("#custom-ratio-x")!;
+    const y = document.querySelector<HTMLInputElement>("#custom-ratio-y")!;
+    const error = (input: HTMLInputElement) =>
+      document.getElementById(input.getAttribute("aria-describedby")!)?.textContent;
+    setInputValue(name, "  ");
+    setInputValue(x, "-5");
+    setInputValue(y, "1e308");
+    act(() => button("Save scale").click());
+    expect(error(name)).toBe("Enter a scale name.");
+    expect(error(x)).toBe("Enter a ratio denominator greater than zero.");
+    expect(error(y)).toBe("Enter a ratio denominator within the supported range.");
+    setInputValue(x, "70");
+    expect(error(x)).toBeUndefined();
+    expect(error(name)).toBe("Enter a scale name.");
+    expect(error(y)).toBe("Enter a ratio denominator within the supported range.");
+    setInputValue(y, "30");
+    act(() => button("Save scale").click());
+    expect(onConfirm).not.toHaveBeenCalled();
+    setInputValue(name, "  Survey  ");
+    expect(error(name)).toBeUndefined();
+    act(() => button("Save scale").click());
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith({
+      name: "Survey",
+      calibration: expect.objectContaining({
+        mode: "xy",
+        xReference: expect.objectContaining({ referenceDistanceMm: 1778 }),
+        yReference: expect.objectContaining({ referenceDistanceMm: 762 }),
+      }),
+    });
+  });
+
   it("reports empty, non-positive, and independent X/Y validation errors accessibly", () => {
     const { onConfirm } = renderDialog();
     act(() => button("Save scale").click());

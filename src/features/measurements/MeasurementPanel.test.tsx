@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { stylesheet } from "../../test/cssTestUtils";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Measurement, PageState } from "../../types/domain";
@@ -14,22 +14,10 @@ import {
   shouldRenderMeasurement,
 } from "./measurementViewModels";
 
-const measurementPanelCss = readFileSync(
-  new URL("./MeasurementPanel.module.css", import.meta.url),
-  "utf8",
-);
-const measurementCollectionCss = readFileSync(
-  new URL("./MeasurementCollection.module.css", import.meta.url),
-  "utf8",
-);
-const measurementGroupCss = readFileSync(
-  new URL("./MeasurementGroup.module.css", import.meta.url),
-  "utf8",
-);
-const measurementRowCss = readFileSync(
-  new URL("./MeasurementRow.module.css", import.meta.url),
-  "utf8",
-);
+const measurementPanelCss = stylesheet("MeasurementPanel.module.css");
+const measurementCollectionCss = stylesheet("MeasurementCollection.module.css");
+const measurementGroupCss = stylesheet("MeasurementGroup.module.css");
+const measurementRowCss = stylesheet("MeasurementRow.module.css");
 
 const measurement: Measurement = {
   id: "line-1",
@@ -359,83 +347,111 @@ describe("MeasurementRow accessibility", () => {
   });
 
   it("keeps quantity alignment and visibility target sizing independent from the optical eye", () => {
-    expect(measurementRowCss).toMatch(/\.value\s*\{[^}]*text-align:\s*right;/s);
+    expect(measurementRowCss.rule(".value")["text-align"]).toBe("right");
     // The eye is centred vertically in its column and pinned to its start.
-    expect(measurementRowCss).toMatch(
-      /\.actions\s*\{[^}]*display:\s*grid;[^}]*align-items:\s*center;[^}]*justify-items:\s*start;/s,
-    );
-    expect(measurementRowCss).toMatch(
-      /\.visibilityButton svg\s*\{[^}]*width:\s*var\(--geometry-icon-size-small\);[^}]*height:\s*var\(--geometry-icon-size-small\);/s,
-    );
-    expect(measurementRowCss).toMatch(
-      /\.actions \.visibilityButton\s*\{[^}]*width:\s*var\(--control-height-compact\);[^}]*height:\s*var\(--control-height-compact\);/s,
-    );
+    expect(measurementRowCss.rule(".actions")).toMatchObject({
+      display: "grid",
+      "align-items": "center",
+      "justify-items": "start",
+    });
+    expect(measurementRowCss.rule(".visibilityButton svg")).toMatchObject({
+      width: "var(--geometry-icon-size-small)",
+      height: "var(--geometry-icon-size-small)",
+    });
+    expect(measurementRowCss.rule(".actions .visibilityButton")).toMatchObject({
+      width: "var(--control-height-compact)",
+      height: "var(--control-height-compact)",
+    });
   });
 
   it("extends the row state surface to the container edge without changing row or Eye geometry", () => {
-    expect(measurementCollectionCss).toMatch(
-      /\.list\s*\{[^}]*--measurement-selection-marker-width:\s*0px;/s,
+    expect(measurementCollectionCss.rule(".list")["--measurement-selection-marker-width"]).toBe(
+      "0px",
     );
-    expect(measurementCollectionCss).not.toContain("--measurement-row-inline-bleed");
-    expect(measurementRowCss).toMatch(
-      /\.row::before\s*\{[^}]*inset:\s*0;[^}]*pointer-events:\s*none;/s,
-    );
-    expect(measurementRowCss).toMatch(
-      /\.row::after\s*\{[^}]*var\(--tree-row-depth, 0\)[^}]*pointer-events:\s*none;/s,
-    );
-    expect(measurementRowCss).toMatch(
-      /\.row\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) calc\(\s*var\(--control-height-compact\) \+ var\(--tree-edge-end, 0px\)\s*\);/s,
+    expect(
+      measurementCollectionCss.declarations.some(({ prop, value }) =>
+        [prop, value].some((s) => s.includes("--measurement-row-inline-bleed")),
+      ),
+    ).toBe(false);
+    expect(measurementRowCss.rule(".row::before")).toMatchObject({
+      inset: "0",
+      "pointer-events": "none",
+    });
+    expect(measurementRowCss.rule(".row::after")).toMatchObject({
+      width: expect.stringContaining("var(--tree-row-depth, 0)"),
+      "pointer-events": "none",
+    });
+    expect(measurementRowCss.rule(".row")["grid-template-columns"]).toBe(
+      "minmax(0, 1fr) calc(var(--control-height-compact) + var(--tree-edge-end, 0px))",
     );
     // The eye is a visual square and its own hit area: no ::after bleeds clicks outside it.
-    expect(measurementRowCss).toMatch(
-      /\.actions \.visibilityButton\s*\{[^}]*width:\s*var\(--control-height-compact\);[^}]*height:\s*var\(--control-height-compact\);/s,
+    expect(measurementRowCss.rule(".actions .visibilityButton")).toMatchObject({
+      width: "var(--control-height-compact)",
+      height: "var(--control-height-compact)",
+    });
+    expect(
+      Object.values(measurementRowCss.rule(".actions .visibilityButton")).some((v) =>
+        v.includes("tree-edge-end"),
+      ),
+    ).toBe(false);
+    expect(measurementRowCss.selectors.some((s) => s.includes(".visibilityButton::after"))).toBe(
+      false,
     );
-    expect(measurementRowCss).not.toMatch(/\.actions \.visibilityButton\s*\{[^}]*tree-edge-end/s);
-    expect(measurementRowCss).not.toContain(".visibilityButton::after");
-    expect(measurementRowCss).toMatch(
-      /\.glyph\s*\{[^}]*margin-inline-start:\s*calc\(-1 \* var\(--space-4\)\);/s,
+    expect(measurementRowCss.rule(".glyph")["margin-inline-start"]).toBe(
+      "calc(-1 * var(--space-4))",
     );
   });
 });
 
 describe("measurement grouping surfaces", () => {
   it("keeps advanced controls out of the list layout and bounds their responsive popovers", () => {
-    expect(measurementPanelCss).toMatch(
-      /\.panel\s*\{[^}]*grid-template-rows:\s*auto minmax\(0, 1fr\);/s,
-    );
-    expect(measurementPanelCss).toMatch(
-      /\.toolbar\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);[^}]*grid-auto-columns:\s*auto;[^}]*grid-auto-flow:\s*column;[^}]*gap:\s*var\(--space-4\);[^}]*padding:\s*var\(--space-4\);/s,
-    );
+    expect(measurementPanelCss.rule(".panel")["grid-template-rows"]).toBe("auto minmax(0, 1fr)");
+    expect(measurementPanelCss.rule(".toolbar")).toMatchObject({
+      "grid-template-columns": "minmax(0, 1fr)",
+      "grid-auto-columns": "auto",
+      "grid-auto-flow": "column",
+      gap: "var(--space-4)",
+      padding: "var(--space-4)",
+    });
     // Icon-only triggers with IconButton geometry; an applied filter or grouping looks pressed.
-    expect(measurementPanelCss).toMatch(
-      /\.toolbarButton\s*\{[^}]*min-width:\s*var\(--control-height-compact\);[^}]*min-height:\s*var\(--control-height-compact\);[^}]*border:\s*var\(--border-width\) solid transparent;[^}]*background:\s*transparent;/s,
-    );
-    expect(measurementPanelCss).not.toContain(".toolbarButton::after");
-    expect(measurementPanelCss).toMatch(
-      /\.toolbarButton\.active\s*\{[^}]*background:\s*var\(--color-selection-surface\);[^}]*color:\s*var\(--color-accent\);/s,
-    );
+    expect(measurementPanelCss.rule(".toolbarButton")).toMatchObject({
+      "min-width": "var(--control-height-compact)",
+      "min-height": "var(--control-height-compact)",
+      border: "var(--border-width) solid transparent",
+      background: "transparent",
+    });
+    expect(measurementPanelCss.selectors).not.toContain(".toolbarButton::after");
+    expect(measurementPanelCss.rule(".toolbarButton.active")).toMatchObject({
+      background: "var(--color-selection-surface)",
+      color: "var(--color-accent)",
+    });
     // One toolbar row at every sidebar width: no wrap rule, no truncated trigger text.
-    expect(measurementPanelCss).not.toMatch(
-      /max-width: 439px|grouping(Prefix|Name|Count)|filterRow/,
-    );
+    expect(measurementPanelCss.atRules.some((s) => s.includes("max-width: 439px"))).toBe(false);
+    for (const name of ["groupingPrefix", "groupingName", "groupingCount", "filterRow"])
+      expect(measurementPanelCss.selectors.some((s) => s.includes(name))).toBe(false);
     // Popover bodies: label | control rows sharing one control column, clear action in a footer.
-    expect(measurementPanelCss).toMatch(
-      /\.fields\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*max-content minmax\(0, 1fr\);/s,
+    expect(measurementPanelCss.rule(".fields")).toMatchObject({
+      display: "grid",
+      "grid-template-columns": "max-content minmax(0, 1fr)",
+    });
+    expect(measurementPanelCss.rule(".field")["grid-template-columns"]).toBe("subgrid");
+    expect(measurementPanelCss.rule(".popoverFooter")["border-top"]).toBe(
+      "var(--border-width) solid var(--color-divider)",
     );
-    expect(measurementPanelCss).toMatch(/\.field\s*\{[^}]*grid-template-columns:\s*subgrid;/s);
-    expect(measurementPanelCss).toMatch(
-      /\.popoverFooter\s*\{[^}]*border-top:\s*var\(--border-width\) solid var\(--color-divider\);/s,
+    expect(measurementPanelCss.rule(".controlsPopover").width).toBe(
+      "min(var(--geometry-measurement-popover-width), calc(100vw - var(--space-16)))",
     );
-    expect(measurementPanelCss).toMatch(
-      /\.controlsPopover\s*\{[^}]*width:\s*min\(var\(--geometry-measurement-popover-width\), calc\(100vw - var\(--space-16\)\)\);/s,
-    );
-    expect(measurementPanelCss).toContain("container-name: measurement-panel");
+    expect(measurementPanelCss.rule(".panel")["container-name"]).toBe("measurement-panel");
   });
 
   it("keeps grouped layout bound to the Measurement Panel container without the old wrap rule", () => {
-    expect(measurementPanelCss).toContain("container-name: measurement-panel");
-    expect(measurementPanelCss).toContain("container-type: inline-size");
-    expect(measurementGroupCss).not.toContain("@container measurement-panel (max-width: 330px)");
+    expect(measurementPanelCss.rule(".panel")).toMatchObject({
+      "container-name": "measurement-panel",
+      "container-type": "inline-size",
+    });
+    expect(measurementGroupCss.atRules).not.toContain(
+      "@container measurement-panel (max-width: 330px)",
+    );
   });
 
   it("keeps Group by out of the header when the catalog has no dimensions", () => {
@@ -529,93 +545,126 @@ describe("measurement grouping surfaces", () => {
   });
 
   it("renders the tree with one-line headers, inset-based indentation and full-width guides", () => {
-    expect(measurementGroupCss).not.toMatch(/\.group\s*\{[^}]*border-bottom:/s);
-    expect(measurementGroupCss).not.toMatch(
-      /rootHeader|headerWithoutMeta|childHeader|deepHeader|uppercase/,
-    );
-    expect(measurementGroupCss).toMatch(
-      /\.header\s*\{[^}]*grid-template-columns:\s*var\(--target-current\) minmax\(0, 1fr\)\s*minmax\(var\(--geometry-tree-count-min-width\), auto\)\s*calc\(var\(--control-height-compact\) \+ var\(--tree-edge-end, 0px\)\);[^}]*min-height:\s*var\(--target-current\)|\.header\s*\{[^}]*min-height:\s*var\(--target-current\);[^}]*grid-template-columns:\s*var\(--target-current\) minmax\(0, 1fr\)\s*minmax\(var\(--geometry-tree-count-min-width\), auto\)\s*calc\(var\(--control-height-compact\) \+ var\(--tree-edge-end, 0px\)\);/s,
-    );
-    expect(measurementGroupCss).toMatch(
-      /\.header\s*\{[^}]*padding-inline:\s*calc\(var\(--geometry-tree-inset-start\) \+ var\(--tree-depth, 0\) \* var\(--tree-indent\)\)\s*0;/s,
+    expect(measurementGroupCss.rule(".group")).not.toHaveProperty("border-bottom");
+    for (const name of ["rootHeader", "headerWithoutMeta", "childHeader", "deepHeader"])
+      expect(measurementGroupCss.selectors.some((s) => s.includes(name))).toBe(false);
+    expect(measurementGroupCss.values("text-transform")).not.toContain("uppercase");
+    expect(measurementGroupCss.rule(".header")).toMatchObject({
+      "grid-template-columns":
+        "var(--target-current) minmax(0, 1fr) minmax(var(--geometry-tree-count-min-width), auto) calc(var(--control-height-compact) + var(--tree-edge-end, 0px))",
+      "min-height": "var(--target-current)",
+    });
+    expect(measurementGroupCss.rule(".header")["padding-inline"]).toBe(
+      "calc(var(--geometry-tree-inset-start) + var(--tree-depth, 0) * var(--tree-indent)) 0",
     );
     // A root header opens its block inside its own (measured) top border: an 8px strip of the
     // collection's tone, whose last pixel is the block's hairline.
-    expect(measurementGroupCss).toMatch(
-      /\.header\[data-group-depth="0"\]\s*\{[^}]*border-top:\s*calc\(var\(--space-8\) \+ var\(--border-width\)\) solid var\(--color-surface-viewer\);/s,
+    expect(measurementGroupCss.rule('.header[data-group-depth="0"]')["border-top"]).toBe(
+      "calc(var(--space-8) + var(--border-width)) solid var(--color-surface-viewer)",
     );
-    expect(measurementGroupCss).toMatch(
-      /\.header\[data-group-depth="0"\]::before\s*\{[^}]*inset:\s*calc\(-1 \* var\(--border-width\)\) 0 auto;[^}]*height:\s*var\(--border-width\);[^}]*background:\s*var\(--color-divider\);[^}]*pointer-events:\s*none;/s,
-    );
+    expect(measurementGroupCss.rule('.header[data-group-depth="0"]::before')).toMatchObject({
+      inset: "calc(-1 * var(--border-width)) 0 auto",
+      height: "var(--border-width)",
+      background: "var(--color-divider)",
+      "pointer-events": "none",
+    });
     // Selectors across modules never match (class names are hashed per file).
-    expect(measurementGroupCss).not.toContain(".groups >");
-    expect(measurementGroupCss).toMatch(/\.childGroups\s*\{[^}]*position:\s*relative;/s);
-    expect(measurementGroupCss).not.toMatch(/\.childGroups\s*\{[^}]*(border|padding)/s);
-    expect(measurementGroupCss).toMatch(
-      /\.childGroups::after\s*\{[^}]*repeating-linear-gradient[^}]*var\(--color-divider\)[^}]*pointer-events:\s*none;/s,
-    );
-    expect(measurementGroupCss).toMatch(
-      /\.title\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*nowrap;/s,
-    );
-    expect(measurementGroupCss).toMatch(
-      /\.dimensionName\s*\{[^}]*flex:\s*0 100 auto;[^}]*font-size:\s*var\(--font-size-secondary\);/s,
-    );
-    expect(measurementGroupCss).toMatch(/\.dimensionName::after\s*\{[^}]*content:\s*":";/s);
-    expect(measurementGroupCss).toMatch(
-      /\.toggle\s*\{[^}]*border-radius:\s*var\(--radius-control\);/s,
-    );
+    expect(measurementGroupCss.selectors.some((s) => s.includes(".groups >"))).toBe(false);
+    expect(measurementGroupCss.rule(".childGroups").position).toBe("relative");
+    expect(
+      Object.keys(measurementGroupCss.rule(".childGroups")).some(
+        (prop) => prop.startsWith("border") || prop.startsWith("padding"),
+      ),
+    ).toBe(false);
+    const guide = measurementGroupCss.rule(".childGroups::after");
+    expect(guide.background).toContain("repeating-linear-gradient");
+    expect(guide.background).toContain("var(--color-divider)");
+    expect(guide["pointer-events"]).toBe("none");
+    expect(measurementGroupCss.rule(".title")).toMatchObject({
+      display: "flex",
+      "flex-wrap": "nowrap",
+    });
+    expect(measurementGroupCss.rule(".dimensionName")).toMatchObject({
+      flex: "0 100 auto",
+      "font-size": "var(--font-size-secondary)",
+    });
+    expect(measurementGroupCss.rule(".dimensionName::after").content).toBe('":"');
+    expect(measurementGroupCss.rule(".toggle")["border-radius"]).toBe("var(--radius-control)");
     // Square eye whose cell hugs the button: only the button is clickable.
-    expect(measurementGroupCss).toMatch(
-      /\.header > :last-child\s*\{[^}]*align-self:\s*center;[^}]*justify-self:\s*start;/s,
+    expect(measurementGroupCss.rule(".header > :last-child")).toMatchObject({
+      "align-self": "center",
+      "justify-self": "start",
+    });
+    expect(measurementGroupCss.rule(".visibilityControl")).toMatchObject({
+      width: "var(--control-height-compact)",
+      height: "var(--control-height-compact)",
+    });
+    expect(
+      Object.values(measurementGroupCss.rule(".visibilityControl")).some((v) =>
+        v.includes("tree-edge-end"),
+      ),
+    ).toBe(false);
+    expect(measurementGroupCss.selectors.some((s) => s.includes(".visibilityControl::after"))).toBe(
+      false,
     );
-    expect(measurementGroupCss).toMatch(
-      /\.visibilityControl\s*\{[^}]*width:\s*var\(--control-height-compact\);[^}]*height:\s*var\(--control-height-compact\);/s,
+    expect(measurementGroupCss.rule(".count")).toMatchObject({
+      "margin-inline": "var(--space-8)",
+      "text-align": "right",
+    });
+    expect(measurementGroupCss.rule(".list")).toMatchObject({
+      "--tree-row-depth": "calc(var(--tree-depth, 0) + 1)",
+      "--measurement-row-content-indent":
+        "calc(var(--tree-row-depth) * var(--tree-indent) + var(--space-8))",
+      "--measurement-selection-marker-width": "0px",
+      padding: "0",
+    });
+    expect(measurementCollectionCss.rule(".collection")["--tree-indent"]).toBe(
+      "calc(var(--target-current) / 2)",
     );
-    expect(measurementGroupCss).not.toMatch(/\.visibilityControl\s*\{[^}]*tree-edge-end/s);
-    expect(measurementGroupCss).not.toContain(".visibilityControl::after");
-    expect(measurementGroupCss).toMatch(
-      /\.count\s*\{[^}]*margin-inline:\s*var\(--space-8\);[^}]*text-align:\s*right;/s,
+    expect(measurementCollectionCss.rule(".collection")["scrollbar-gutter"]).toBe("auto");
+    expect(measurementCollectionCss.rule(".collection")["--tree-edge-end"]).toBe(
+      "var(--geometry-tree-inset-end)",
     );
-    expect(measurementGroupCss).toMatch(
-      /\.list\s*\{[^}]*--tree-row-depth:\s*calc\(var\(--tree-depth, 0\) \+ 1\);[^}]*--measurement-row-content-indent:\s*calc\(\s*var\(--tree-row-depth\) \* var\(--tree-indent\) \+ var\(--space-8\)\s*\);[^}]*--measurement-selection-marker-width:\s*0px;[^}]*padding:\s*0;/s,
-    );
-    expect(measurementCollectionCss).toMatch(
-      /\.collection\s*\{[^}]*--tree-indent:\s*calc\(var\(--target-current\) \/ 2\);/s,
-    );
-    expect(measurementCollectionCss).toMatch(/\.collection\s*\{[^}]*scrollbar-gutter:\s*auto;/s);
-    expect(measurementCollectionCss).toMatch(
-      /\.collection\s*\{[^}]*--tree-edge-end:\s*var\(--geometry-tree-inset-end\);/s,
-    );
-    expect(measurementCollectionCss).not.toContain("edge-reserve");
-    expect(measurementGroupCss).not.toMatch(/\.list\s*\{[^}]*border-left:/s);
+    expect(
+      measurementCollectionCss.declarations.some(({ prop, value }) =>
+        [prop, value].some((s) => s.includes("edge-reserve")),
+      ),
+    ).toBe(false);
+    expect(measurementGroupCss.rule(".list")).not.toHaveProperty("border-left");
     // The measurements list sits flush on the panel surface right under the search toolbar.
-    expect(measurementCollectionCss).toMatch(
-      /\.collection\s*\{[^}]*background:\s*var\(--color-surface-panel\);/s,
+    expect(measurementCollectionCss.rule(".collection").background).toBe(
+      "var(--color-surface-panel)",
     );
-    expect(measurementCollectionCss).not.toMatch(/\.list\s*\{[^}]*margin-top:/s);
-    expect(measurementCollectionCss).toMatch(
-      /\.list\s*\{[^}]*background:\s*var\(--color-surface-panel\);/s,
-    );
-    expect(measurementCollectionCss).toMatch(
-      /\.empty\s*\{[^}]*margin:\s*0;[^}]*background:\s*var\(--color-surface-panel\);/s,
-    );
+    expect(measurementCollectionCss.rule(".list")).not.toHaveProperty("margin-top");
+    expect(measurementCollectionCss.rule(".list").background).toBe("var(--color-surface-panel)");
+    expect(measurementCollectionCss.rule(".empty")).toMatchObject({
+      margin: "0",
+      background: "var(--color-surface-panel)",
+    });
     // A root group is one panel block; the groups' own lists are transparent and its closing
     // hairline lies behind the rows (a row's own hairline is that line when a row ends the block).
-    expect(measurementGroupCss).toMatch(
-      /\.rootGroup\s*\{[^}]*position:\s*relative;[^}]*isolation:\s*isolate;[^}]*background:\s*var\(--color-surface-panel\);/s,
+    expect(measurementGroupCss.rule(".rootGroup")).toMatchObject({
+      position: "relative",
+      isolation: "isolate",
+      background: "var(--color-surface-panel)",
+    });
+    expect(measurementGroupCss.rule(".rootGroup::after")).toMatchObject({
+      position: "absolute",
+      "z-index": "-1",
+      inset: "auto 0 0",
+      height: "var(--border-width)",
+      background: "var(--color-divider)",
+      "pointer-events": "none",
+    });
+    expect(measurementGroupCss.rule(".list")).not.toHaveProperty("background");
+    expect(measurementRowCss.rule(".selectionMarker").width).toBe(
+      "var(--measurement-selection-marker-width, var(--geometry-measurement-selection-marker-width))",
     );
-    expect(measurementGroupCss).toMatch(
-      /\.rootGroup::after\s*\{[^}]*position:\s*absolute;[^}]*z-index:\s*-1;[^}]*inset:\s*auto 0 0;[^}]*height:\s*var\(--border-width\);[^}]*background:\s*var\(--color-divider\);[^}]*pointer-events:\s*none;/s,
-    );
-    expect(measurementGroupCss).not.toMatch(/\.list\s*\{[^}]*background:/s);
-    expect(measurementRowCss).toMatch(
-      /\.selectionMarker\s*\{[^}]*width:\s*var\(\s*--measurement-selection-marker-width,\s*var\(--geometry-measurement-selection-marker-width\)\s*\);/s,
-    );
-    expect(measurementRowCss).toMatch(
-      /\.selection\s*\{[^}]*padding:[^;]*var\(--space-8\)[^;]*calc\(\s*var\(--geometry-tree-inset-start\) \+ var\(--measurement-row-content-indent, var\(--space-8\)\)\s*\);/s,
+    expect(measurementRowCss.rule(".selection").padding).toBe(
+      "var(--space-4) var(--space-8) var(--space-4) calc(var(--geometry-tree-inset-start) + var(--measurement-row-content-indent, var(--space-8)))",
     );
     // The selection surface is the feedback; the name keeps its weight.
-    expect(measurementRowCss).not.toMatch(/\.selected \.name/);
+    expect(measurementRowCss.selectors).not.toContain(".selected .name");
   });
 
   it("keeps a collapsed group's controlled list mounted and hidden", () => {

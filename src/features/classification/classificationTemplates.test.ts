@@ -285,10 +285,24 @@ describe("classification templates", () => {
       ),
     ],
     [
+      "blank value in an otherwise valid dimension",
+      (library) => {
+        library.templates[0]!.dimensions[0]!.values.push("  ");
+        return library;
+      },
+    ],
+    [
+      "canonically equivalent value names",
+      (library) => {
+        library.templates[0]!.dimensions[0]!.values.push("Étage", "E\u0301TAGE");
+        return library;
+      },
+    ],
+    [
       "two values with the same name",
       (library) => ((firstDimension(library).values = ["Wall", "WALL"]), library),
     ],
-  ])("reports invalid rates without overwriting the storage: %s", (_label, mutate) => {
+  ])("reports invalid template data without overwriting storage: %s", (_label, mutate) => {
     const raw = JSON.stringify(mutate(validLibrary()));
     window.localStorage.setItem(CLASSIFICATION_TEMPLATES_STORAGE_KEY, raw);
     expect(readClassificationTemplates()).toEqual({

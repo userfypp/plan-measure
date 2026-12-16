@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import os from "node:os";
-import { chromium } from "playwright";
 import { generateFixtures } from "./fixtures.mjs";
 import { measureSize } from "./size.mjs";
 import { pageBrowserBenchmarks } from "./page-browser.mjs";
@@ -18,7 +17,8 @@ import {
   gesture,
   drag,
 } from "./browser.mjs";
-import { checkStartup, median, compareResults, fpsWarnings } from "./budgets.mjs";
+import { checkStartup, fpsWarnings } from "./budgets.mjs";
+import { summarizeScenarios, compareBenchmarks } from "./benchmark.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const repo = process.env.PLAN_MEASURE_REPO || path.dirname(root);
@@ -35,8 +35,16 @@ const partial =
   samples !== 5 || counts.length !== 2 || cpus.length !== 2 || process.env.PERF_SKIP_PDF === "1";
 if (update && partial)
   throw Error("The baseline requires the full matrix and five samples; remove the PERF_* filters");
+if (
+  recordPageBrowserBaseline &&
+  (samples !== 5 || cpus.length !== 2 || process.env.PERF_SKIP_PDF === "1")
+)
+  throw Error(
+    "The page browser baseline requires five samples at both CPU rates with PDFs enabled.",
+  );
 if (!fs.existsSync(path.join(repo, "dist/index.html")))
   throw Error("Run npm run build before the benchmark");
+const { chromium } = await import("playwright");
 const fixtures = generateFixtures(path.join(root, ".tmp"), {
   large: process.env.PERF_SKIP_PDF !== "1",
 });
@@ -255,33 +263,7 @@ try {
           }
         }
       }
-    for (const name of [...new Set(output.rawSamples.map((row) => row.name))]) {
-      const rows = output.rawSamples.filter((row) => row.name === name);
-      const calibrationMs = median(rows.map((row) => row.calibrationMs));
-      const referenceCalibrationMs =
-        baseline?.scenarios.find((row) => row.name === name)?.calibrationMs || calibrationMs;
-      const metrics = {};
-      for (const metric of Object.keys(rows[0].metrics)) {
-        metrics[metric] = median(
-          rows.map((row) => {
-            const ratio = referenceCalibrationMs / row.calibrationMs;
-            return (
-              row.metrics[metric] *
-              (metric.endsWith("Ms") ? ratio : metric === "fps" ? 1 / ratio : 1)
-            );
-          }),
-        );
-      }
-      output.scenarios.push({
-        name,
-        calibrationMs,
-        referenceCalibrationMs,
-        ...(metrics.fps === undefined
-          ? {}
-          : { rawMedianFps: median(rows.map((row) => row.metrics.fps)) }),
-        metrics,
-      });
-    }
+    output.scenarios = summarizeScenarios(output.rawSamples, baseline, { rawFps: true });
     if (!partial) {
       output.targetWarnings = fpsWarnings(output);
       if (output.targetWarnings.length)
@@ -308,7 +290,7 @@ try {
       console.log("Partial diagnostic run: does not compare or update the baseline.");
     else {
       if (!baseline) throw Error("Missing perf/baseline.json: run perf:update-baseline explicitly");
-      const failures = compareResults(output, baseline, { strict });
+      const failures = compareBenchmarks(output, baseline, { strict });
       if (failures.length) throw Error("Budgets exceeded:\n" + failures.join("\n"));
       console.log("All e2e budgets passed.");
     }

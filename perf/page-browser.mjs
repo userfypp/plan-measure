@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { compareResults, median } from "./budgets.mjs";
+import { summarizeScenarios, compareBenchmarks } from "./benchmark.mjs";
 import { gesture, measure, ready } from "./browser.mjs";
 
 // Generated text pages exercise labels and traversal without a committed PDF binary.
@@ -146,27 +146,7 @@ export async function pageBrowserBenchmarks({
           await c.result.close();
         }
       }
-  for (const name of [...new Set(output.rawSamples.map((row) => row.name))]) {
-    const rows = output.rawSamples.filter((row) => row.name === name);
-    const calibrationMs = median(rows.map((row) => row.calibrationMs));
-    const referenceCalibrationMs =
-      baseline?.scenarios.find((row) => row.name === name)?.calibrationMs || calibrationMs;
-    const metrics = Object.fromEntries(
-      Object.keys(rows[0].metrics).map((metric) => [
-        metric,
-        median(
-          rows.map((row) => {
-            const ratio = referenceCalibrationMs / row.calibrationMs;
-            return (
-              row.metrics[metric] *
-              (metric.endsWith("Ms") ? ratio : metric === "fps" ? 1 / ratio : 1)
-            );
-          }),
-        ),
-      ]),
-    );
-    output.scenarios.push({ name, calibrationMs, referenceCalibrationMs, metrics });
-  }
+  output.scenarios = summarizeScenarios(output.rawSamples, baseline);
   output.panelComparison = output.scenarios
     .filter((row) => /\/open-(pan|zoom)$/.test(row.name))
     .map((row) => {
@@ -224,7 +204,7 @@ export async function pageBrowserBenchmarks({
   } else if (samples === 5 && cpus.length === 2) {
     if (!baseline)
       throw Error("Missing page browser baseline; record it with --record-page-browser-baseline.");
-    const failures = compareResults(output, baseline);
+    const failures = compareBenchmarks(output, baseline);
     if (failures.length) throw Error(`Page browser budgets failed:\n${failures.join("\n")}`);
   }
   console.log(`Page browser benchmarks complete: ${output.scenarios.length} scenarios.`);
