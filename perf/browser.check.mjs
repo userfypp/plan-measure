@@ -8,6 +8,7 @@ import {
   instrument,
   measure,
   ready,
+  recordCsvDialogClose,
   runtime,
   seed,
 } from "./browser.mjs";
@@ -194,4 +195,86 @@ test("runtime seeding clones the session and a drag must change the recorded fir
   await drag(page);
   delete current.child;
   await assert.rejects(runtime(page, "read"), /SessionProvider not found/);
+});
+
+test("paired closeCSV times an open dialog, consumes Escape and keeps the selected measurement", async () => {
+  async function simulate(failure) {
+    let open = false,
+      focus,
+      selected = true,
+      timed = false;
+    const opener = {};
+    const page = pageWith({ requestAnimationFrame: (fn) => fn() });
+    page.getByRole = (role, { name, exact }) => {
+      assert.equal(exact, true);
+      if (role === "button" && name === "Export")
+        return {
+          click() {
+            assert.equal(timed, false);
+            open = true;
+            focus = "dialog";
+          },
+          evaluate(callback) {
+            return pageWith({ document: { activeElement: focus === opener ? 1 : 0 } }).evaluate(
+              callback,
+              1,
+            );
+          },
+        };
+      if (role === "button" && name === "Rename selected measurement Audit 0")
+        return {
+          waitFor({ state }) {
+            assert.equal(state, "visible");
+            assert(selected);
+          },
+          isVisible() {
+            return selected;
+          },
+        };
+      assert.equal(role, "dialog");
+      assert.equal(name, "Export");
+      return {
+        waitFor({ state }) {
+          assert.equal(state, "hidden");
+          assert.equal(open, false);
+        },
+        getByRole(inner, { name, exact }) {
+          assert.equal(inner, "button");
+          assert.equal(name, "Export CSV");
+          assert(exact);
+          return {
+            waitFor() {
+              assert(open);
+              assert.equal(timed, false);
+            },
+          };
+        },
+        isVisible() {
+          return open;
+        },
+      };
+    };
+    page.keyboard = {
+      press(key) {
+        assert.equal(key, "Escape");
+        assert(timed);
+        assert(open);
+        open = false;
+        focus = failure === "lost-focus" ? null : opener;
+        if (failure === "lost-selection") selected = false;
+      },
+    };
+    await recordCsvDialogClose(page, async (action) => {
+      assert(open);
+      timed = true;
+      if (failure === "not-open") open = false;
+      await action();
+      timed = false;
+      assert.equal(open, false);
+    });
+  }
+  await simulate();
+  await assert.rejects(simulate("not-open"), /requires an open Export dialog/);
+  await assert.rejects(simulate("lost-focus"), /did not return focus/);
+  await assert.rejects(simulate("lost-selection"), /lost the selection/);
 });

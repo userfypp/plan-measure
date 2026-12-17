@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { compareResults, median, relativeTolerance } from "./budgets.mjs";
 
+export const closeCsvWorkload = "dismiss-open-export-v1";
+
 // Both the editor and page-browser suites normalize each sample *before* taking
 // medians. Wall times and FPS scale in opposite directions; counts are untouched.
 export function summarizeScenarios(samples, baseline, { rawFps = false } = {}) {

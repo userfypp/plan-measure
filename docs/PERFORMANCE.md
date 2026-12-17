@@ -165,9 +165,9 @@ fallback allows measuring painting, but does not demonstrate recovery or CAS.
 
 Each of the five samples uses a new context, Chromium at 1440×900, DPR 2, CPU 1x
 and 4x. For M1000 and M5000 it measures wheel zoom, middle-button pan, vertex
-drag, the first CSV export after the drag, closing the CSV dialog, and opening the
-panel. CSV includes the initial download of the dialog chunk, not the dialog
-animation. It also opens C at both CPU rates and measures heap after loading. It checks that pan and drag change
+drag, the first CSV export after the drag, Escape, and opening the panel. The
+paired run times Escape in an open dialog; see the distinction from the archived
+single-checkout workload below. CSV excludes the dialog animation. It also opens C at both CPU rates and measures heap after loading. It checks that pan and drag change
 the visual session and that zoom has observed transformations; page errors make
 the run fail.
 
@@ -415,6 +415,15 @@ git worktree add --detach ../planispan-perf-reference "$reference"
 (cd ../planispan-perf-reference && npm ci --ignore-scripts && npm run build)
 npm run perf:e2e:paired -- ../planispan-perf-reference
 ```
+
+In paired captures, `closeCSV` times Escape **inside an open Export dialog**.
+A successful CSV download already dismisses it, so the harness first reopens it
+outside the timer. Closing must restore focus to Export and preserve the selected
+measurement on both builds. Old single-checkout `closeCSV` rows instead measured
+Escape in the workspace after export; do not compare their timings to paired
+captures. Both fresh raw editor captures and their comparison carry
+`closeCsvWorkload: "dismiss-open-export-v1"`. Older, unmarked comparisons
+measure a different operation. The saved references and tolerances have not changed.
 
 The paired mode saves results in `perf/results/paired-*` and accepts
 `--strict` after the checkout path to enforce the existing raw zoom targets.

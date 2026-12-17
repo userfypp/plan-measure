@@ -8,6 +8,7 @@ import { generateFixtures } from "./fixtures.mjs";
 import { measureSize } from "./size.mjs";
 import { pageBrowserBenchmarks } from "./page-browser.mjs";
 import {
+  recordCsvDialogClose,
   holdIdleCallbacks,
   instrument,
   ready,
@@ -18,7 +19,7 @@ import {
   drag,
 } from "./browser.mjs";
 import { checkStartup, fpsWarnings } from "./budgets.mjs";
-import { summarizeScenarios, compareBenchmarks } from "./benchmark.mjs";
+import { closeCsvWorkload, summarizeScenarios, compareBenchmarks } from "./benchmark.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const repo = process.env.PLAN_MEASURE_REPO || path.dirname(root);
@@ -143,6 +144,7 @@ const output = {
   createdAt: new Date().toISOString(),
   viewport: { width: 1440, height: 900, dpr: 2 },
   ...(capture && {
+    closeCsvWorkload,
     fixtureHashes: {
       control: sha256(fs.readFileSync(fixtures.control)),
       scan: sha256(fs.readFileSync(fixtures.scan)),
@@ -244,18 +246,23 @@ try {
               if (fs.statSync(path.join(root, ".tmp", "latest.csv")).size === 0)
                 throw Error("Empty CSV");
             });
-            await record(name + "/closeCSV", sample, c, async () => {
-              await c.page.keyboard.press("Escape");
-              await c.page
-                .getByRole("button", { name: "Export CSV", exact: true })
-                .waitFor({ state: "hidden" });
-              await c.page.evaluate(
-                () =>
-                  new Promise((resolve) =>
-                    requestAnimationFrame(() => requestAnimationFrame(resolve)),
-                  ),
-              );
-            });
+            const recordClose = (action) => record(name + "/closeCSV", sample, c, action);
+            if (capture) await recordCsvDialogClose(c.page, recordClose);
+            else {
+              // Preserve the single-checkout workload behind the archived macOS timing values.
+              await recordClose(async () => {
+                await c.page.keyboard.press("Escape");
+                await c.page
+                  .getByRole("button", { name: "Export CSV", exact: true })
+                  .waitFor({ state: "hidden" });
+                await c.page.evaluate(
+                  () =>
+                    new Promise((resolve) =>
+                      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+                    ),
+                );
+              });
+            }
             await record(name + "/panel", sample, c, async () => {
               await c.page.getByRole("button", { name: /^Workspace module:/ }).click();
               await c.page
