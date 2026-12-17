@@ -38,7 +38,8 @@ export function WorkspacePanel({
   onPrepareModules,
 }: WorkspacePanelProps) {
   const drawer = useWorkspaceDrawerPresentation();
-  const { workspaceModule, measurementDetailsOpen, setWorkspaceModule } = useWorkspaceState();
+  const { workspaceModule, workspaceVersion, measurementDetailsOpen, setWorkspaceModule } =
+    useWorkspaceState();
   const activeLabel = workspaceModuleLabel(workspaceModule);
 
   return (
@@ -78,7 +79,8 @@ export function WorkspacePanel({
           />
         )}
       </header>
-      <div className={styles.body}>
+      {/* Dormant panes skip prop updates within a project, not across projects. */}
+      <div key={workspaceVersion} className={styles.body}>
         <WorkspaceModulePane active={!measurementDetailsOpen && workspaceModule === "measurements"}>
           {measurements}
         </WorkspaceModulePane>
