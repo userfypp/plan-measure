@@ -34,6 +34,7 @@ import { createScaleCheckStore } from "../features/calibration/scaleCheckState";
 import { getPlanCompare, startPlanCompare } from "../features/planCompare/planCompareStore";
 import { getSymbolCount, startSymbolCount } from "../features/symbolCount/symbolCountStore";
 import type { WorkspaceModule } from "./workspaceState";
+import type { PlatformProjectFileHandle } from "../services/platformFile";
 
 vi.mock("../services/pdf", () => ({
   loadPdf: async () => ({
@@ -1432,6 +1433,69 @@ describe("workspace initialization", () => {
       if (originalRevoke) Object.defineProperty(URL, "revokeObjectURL", originalRevoke);
       else Reflect.deleteProperty(URL, "revokeObjectURL");
     }
+  });
+
+  it("does not link a pending save to a project opened after it started", async () => {
+    const projectA = createEmptySession({ name: "A-101.pdf", size: 5, lastModified: 1 }, 1);
+    const projectB = createEmptySession({ name: "B-202.pdf", size: 5, lastModified: 2 }, 1);
+    let revision = await replaceSavedSession(
+      projectA,
+      new Blob(["pdf-a"], { type: "application/pdf" }),
+      null,
+      "project-a",
+    );
+    revision = await replaceSavedSession(
+      projectB,
+      new Blob(["pdf-b"], { type: "application/pdf" }),
+      revision,
+      "project-b",
+      projectA,
+    );
+    await activateSavedProject("project-a", revision);
+    await renderLifecycleHarness();
+    await act(async () => {
+      await lifecycle!.continueRecovery();
+    });
+    expect(harnessSession?.pdf.name).toBe("A-101.pdf");
+
+    const writes: Blob[] = [];
+    const handle: PlatformProjectFileHandle = {
+      name: "A-101.planispan",
+      getFile: async () => new File([], "A-101.planispan"),
+      createWritable: async () => ({
+        write: async (data: Blob) => {
+          writes.push(data);
+        },
+        close: async () => undefined,
+      }),
+      queryPermission: async () => "granted",
+    };
+    let chooseSaveTarget!: (target: PlatformProjectFileHandle) => void;
+    const showSaveFilePicker = vi.fn(
+      () =>
+        new Promise<PlatformProjectFileHandle>((resolve) => {
+          chooseSaveTarget = resolve;
+        }),
+    );
+    stubProperty(window, "showSaveFilePicker", showSaveFilePicker);
+
+    let saving!: Promise<void>;
+    await act(async () => {
+      saving = lifecycle!.exportProject(undefined, true);
+    });
+    await vi.waitFor(() => expect(showSaveFilePicker).toHaveBeenCalledOnce());
+
+    await act(async () => {
+      await lifecycle!.openProject("project-b");
+    });
+    expect(harnessSession?.pdf.name).toBe("B-202.pdf");
+
+    await act(async () => {
+      chooseSaveTarget(handle);
+      await saving;
+    });
+    expect(writes).toHaveLength(1);
+    expect(lifecycle!.linkedFileName).toBeNull();
   });
 
   it("keeps a newer PDF replacement prompt open when an earlier save finishes", async () => {
