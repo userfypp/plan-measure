@@ -1678,6 +1678,8 @@ export function PdfViewer({
       clearSnapFeedback();
       releaseSpacePan();
       finishPan();
+      // A background tab may suspend the next frame indefinitely.
+      if (wheelGestureActiveRef.current) settleWheelZoom();
     }
     window.addEventListener("keyup", handleGlobalKeyUp);
     const unregisterEnvironmentCancellation = registerWholeMeasurementDragEnvironmentCancellation({
@@ -1706,6 +1708,7 @@ export function PdfViewer({
     clearSnapFeedback,
     executeKeyboardAction,
     finishPan,
+    settleWheelZoom,
     cancelKeyboardGeometry,
     releaseSpacePan,
   ]);
@@ -2629,7 +2632,11 @@ export function PdfViewer({
     wheelFrameStartRef.current = null;
     const stepMs = started === null ? 0 : performance.now() - started;
     wheelSettleTimerRef.current = window.setTimeout(
-      settleWheelZoom,
+      () => {
+        // Input can arrive before this deadline while its animation frame is still queued.
+        // That frame starts the next idle window; do not rebuild the annotation scene twice.
+        if (!pendingWheelZoomRef.current) settleWheelZoom();
+      },
       Math.min(WHEEL_ZOOM_MAX_SETTLE_MS, Math.max(WHEEL_ZOOM_SETTLE_MS, stepMs * 2)),
     );
   }, [wheelGesture, viewTransform, settleWheelZoom]);

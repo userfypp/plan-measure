@@ -342,3 +342,46 @@ it("commits one updated stage per wheel step, without repainting to retain the t
   expect(parseFloat(canvas().style.width)).toBeCloseTo(transform().zoom * 600);
   expect(konvaCapture.stages.length - renders).toBe(1);
 });
+
+it.each([false, true])(
+  "keeps the annotation cache when another wheel input is queued before the previous idle deadline (net zero: %s)",
+  async (netZero) => {
+    const { step, wheel, frames, group } = await start();
+    await step();
+    expect(group.cache).toHaveBeenCalledOnce();
+    await act(async () => {
+      vi.advanceTimersByTime(119);
+      wheel(-100);
+      if (netZero) wheel(100);
+      // The next animation frame is still queued on a busy renderer.
+      vi.advanceTimersByTime(20);
+    });
+    expect(group.clearCache).not.toHaveBeenCalled();
+    expect(listening()).toBe(false);
+    await act(async () => frames.flush());
+    await act(async () => {
+      vi.advanceTimersByTime(119);
+    });
+    expect(group.clearCache).not.toHaveBeenCalled();
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(group.clearCache).toHaveBeenCalledOnce();
+    expect(listening()).toBe(true);
+  },
+);
+
+it("releases the wheel cache when the queued frame is suspended in a hidden tab", async () => {
+  const { step, wheel, group } = await start();
+  await step();
+  await act(async () => {
+    vi.advanceTimersByTime(119);
+    wheel(-100);
+    vi.advanceTimersByTime(20);
+  });
+  expect(group.clearCache).not.toHaveBeenCalled();
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  expect(group.clearCache).toHaveBeenCalledOnce();
+  expect(listening()).toBe(true);
+});
