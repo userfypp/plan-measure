@@ -425,6 +425,32 @@ describe("project settings", () => {
     unchanged({ type: "UPDATE_SETTINGS", settings }, "The project settings are invalid.");
   });
 
+  it("does not replace the project snapshot when export repeats the current CSV columns", () => {
+    unchanged({ type: "UPDATE_SETTINGS", settings: { csvExport: { columnOverrides: {} } } }, null);
+    const changed = sessionReducer(state, {
+      type: "UPDATE_SETTINGS",
+      settings: { csvExport: { columnOverrides: { name: false, note: true } } },
+    });
+    expect(changed.session).not.toBe(state.session);
+    expect(changed.session!.settings.csvExport.columnOverrides).toEqual({
+      name: false,
+      note: true,
+    });
+
+    const repeated = sessionReducer(changed, {
+      type: "UPDATE_SETTINGS",
+      settings: { csvExport: { columnOverrides: { note: true, name: false } } },
+    });
+    expect(repeated).toBe(changed);
+
+    const reset = sessionReducer(repeated, {
+      type: "UPDATE_SETTINGS",
+      settings: { csvExport: { columnOverrides: {} }, showLabels: false },
+    });
+    expect(reset.session!.settings.csvExport.columnOverrides).toEqual({});
+    expect(reset.session!.settings.showLabels).toBe(false);
+  });
+
   it("accepts valid boundaries, a real dimension and project filters, retaining unrelated settings", () => {
     const settings = {
       measurementDecimalPlaces: 8,

@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as geometry from "../utils/geometry";
 import { createEmptySession } from "../app/sessionState";
 import type {
   ClassificationCatalog,
@@ -373,6 +374,67 @@ describe("buildTakeoffSummary", () => {
       ["Unclassified", absent, absent],
     ]);
     expect(trade!.groups.map((group) => group.cost)).toEqual([value(337.5), absent, absent]);
+  });
+
+  it("calculates geometry once across breakdowns and refreshes it on the next export", () => {
+    const session = project();
+    const selection = {
+      breakdowns: ["page", "type"] as const,
+      classificationDimensionIds: ["trade", "phase"],
+    };
+    const results = vi.spyOn(geometry, "measurementResultsMm");
+    const first = buildTakeoffSummary(session, selection);
+    // Eight measurements: the Count and missing-scale line need no geometry computation.
+    expect(results).toHaveBeenCalledTimes(6);
+    expect(first.breakdowns).toHaveLength(4);
+    expect(first.projectTotals.length).toEqual(value(9000));
+    session.pages[1]!.calibrations = [{ ...UNIFORM, referenceDistanceMm: 2000 }];
+    const next = buildTakeoffSummary(session, selection);
+    expect(next.projectTotals.length).toEqual(value(16_000));
+    expect(next.breakdowns[2]!.groups[0]!.length).toEqual(value(10_000));
+  });
+
+  it("sums sparse prices in rates order even if measurements encounter them in reverse", () => {
+    const session = project();
+    const ids = ["minor-a", "minor-b", "major"];
+    session.classificationCatalog = {
+      dimensions: [
+        {
+          id: "type",
+          name: "Type",
+          archived: false,
+          values: ids.map((id) => ({ id, name: id, archived: false })),
+        },
+        catalog.dimensions[1]!,
+      ],
+    };
+    session.classificationRates = ids.map((valueId) => ({
+      valueId,
+      derivation: null,
+      price: { amount: valueId === "major" ? 1e16 : 1, basis: "count", unit: "each" },
+    }));
+    session.pages[1]!.measurements = [...ids].reverse().map((id) => ({
+      id,
+      name: id,
+      type: "count",
+      points: [{ x: 1, y: 1 }],
+      visible: true,
+      calibrationId: null,
+      classificationValueIds: [id, "planned"],
+    }));
+    session.pages[2]!.measurements = [];
+    const result = buildTakeoffSummary(session, {
+      breakdowns: ["page", "type"],
+      classificationDimensionIds: ["type", "phase"],
+    });
+    // 1 + 1 + 1e16, not 1e16 + 1 + 1, which loses both units.
+    expect(result.projectTotals.cost).toEqual(value(1e16 + 2));
+    expect(result.breakdowns[2]!.groups.map((group) => group.cost)).toEqual([
+      value(1),
+      value(1),
+      value(1e16),
+    ]);
+    expect(result.breakdowns[3]!.groups[0]!.cost).toEqual(value(1e16 + 2));
   });
 
   it("uses source page labels when no override names the page", () => {

@@ -19,7 +19,6 @@ import {
   measurementPathSpecs,
   measurementResultsMm,
   measurementTypeRequiresScale,
-  millimetresPerPageUnit,
 } from "../utils/geometry";
 import { formatCsvNumber, resolveLinearUnit } from "../utils/format";
 import { roundExportNumber } from "../utils/exportNumber";
@@ -45,16 +44,7 @@ function exportedConversion(sourceMm: number, converted: number): number {
   return converted === 0 && sourceMm !== 0 ? Number.NaN : converted;
 }
 
-interface CsvRowContext {
-  pdfName: string;
-  pageNumber: number;
-  pageLabel: string;
-  measurement: Measurement;
-  calibration: PageCalibration | null;
-  spec: MeasurementPathSpec;
-  result: ReturnType<typeof measurementResultsMm>;
-  unit: LinearUnit;
-  areaDisplay: AreaDisplay;
+interface CsvCalibrationDetails {
   scaleX: number | null;
   scaleY: number | null;
   calibrationReferenceMm: number | null;
@@ -67,6 +57,19 @@ interface CsvRowContext {
   calibrationXPageSpan: number | null;
   calibrationYReferenceMm: number | null;
   calibrationYPageSpan: number | null;
+}
+
+interface CsvRowContext {
+  pdfName: string;
+  pageNumber: number;
+  pageLabel: string;
+  measurement: Measurement;
+  calibration: PageCalibration | null;
+  spec: MeasurementPathSpec;
+  result: ReturnType<typeof measurementResultsMm>;
+  unit: LinearUnit;
+  areaDisplay: AreaDisplay;
+  calibrationDetails: CsvCalibrationDetails;
   classificationValues: ReadonlyMap<string, ClassificationValue | null>;
 }
 
@@ -194,7 +197,7 @@ const STATIC_CSV_COLUMNS: readonly CsvColumnDefinition[] = [
     type: "number",
     defaultEnabled: false,
     required: false,
-    extract: (context) => context.calibrationReferenceMm,
+    extract: (context) => context.calibrationDetails.calibrationReferenceMm,
   },
   {
     id: "calibration_page_distance",
@@ -204,7 +207,7 @@ const STATIC_CSV_COLUMNS: readonly CsvColumnDefinition[] = [
     type: "number",
     defaultEnabled: false,
     required: false,
-    extract: (context) => context.calibrationPageDistance,
+    extract: (context) => context.calibrationDetails.calibrationPageDistance,
   },
   {
     id: "calibration_mm_per_page_unit",
@@ -214,7 +217,7 @@ const STATIC_CSV_COLUMNS: readonly CsvColumnDefinition[] = [
     type: "number",
     defaultEnabled: false,
     required: false,
-    extract: (context) => context.calibrationMmPerPageUnit,
+    extract: (context) => context.calibrationDetails.calibrationMmPerPageUnit,
   },
   {
     id: "calibration_scale_x_mm_per_page_unit",
@@ -224,7 +227,7 @@ const STATIC_CSV_COLUMNS: readonly CsvColumnDefinition[] = [
     type: "number",
     defaultEnabled: false,
     required: false,
-    extract: (context) => context.scaleX,
+    extract: (context) => context.calibrationDetails.scaleX,
   },
   {
     id: "calibration_scale_y_mm_per_page_unit",
@@ -234,7 +237,7 @@ const STATIC_CSV_COLUMNS: readonly CsvColumnDefinition[] = [
     type: "number",
     defaultEnabled: false,
     required: false,
-    extract: (context) => context.scaleY,
+    extract: (context) => context.calibrationDetails.scaleY,
   },
   {
     id: "length",
@@ -390,7 +393,7 @@ const STATIC_CSV_COLUMNS: readonly CsvColumnDefinition[] = [
     type: "number",
     defaultEnabled: false,
     required: false,
-    extract: (context) => context.calibrationRatioDenominator,
+    extract: (context) => context.calibrationDetails.calibrationRatioDenominator,
   },
   {
     id: "calibration_ratio_x_denominator",
@@ -400,7 +403,7 @@ const STATIC_CSV_COLUMNS: readonly CsvColumnDefinition[] = [
     type: "number",
     defaultEnabled: false,
     required: false,
-    extract: (context) => context.calibrationRatioXDenominator,
+    extract: (context) => context.calibrationDetails.calibrationRatioXDenominator,
   },
   {
     id: "calibration_ratio_y_denominator",
@@ -410,7 +413,7 @@ const STATIC_CSV_COLUMNS: readonly CsvColumnDefinition[] = [
     type: "number",
     defaultEnabled: false,
     required: false,
-    extract: (context) => context.calibrationRatioYDenominator,
+    extract: (context) => context.calibrationDetails.calibrationRatioYDenominator,
   },
   {
     id: "calibration_x_reference_mm",
@@ -420,7 +423,7 @@ const STATIC_CSV_COLUMNS: readonly CsvColumnDefinition[] = [
     type: "number",
     defaultEnabled: false,
     required: false,
-    extract: (context) => context.calibrationXReferenceMm,
+    extract: (context) => context.calibrationDetails.calibrationXReferenceMm,
   },
   {
     id: "calibration_x_page_span",
@@ -430,7 +433,7 @@ const STATIC_CSV_COLUMNS: readonly CsvColumnDefinition[] = [
     type: "number",
     defaultEnabled: false,
     required: false,
-    extract: (context) => context.calibrationXPageSpan,
+    extract: (context) => context.calibrationDetails.calibrationXPageSpan,
   },
   {
     id: "calibration_y_reference_mm",
@@ -440,7 +443,7 @@ const STATIC_CSV_COLUMNS: readonly CsvColumnDefinition[] = [
     type: "number",
     defaultEnabled: false,
     required: false,
-    extract: (context) => context.calibrationYReferenceMm,
+    extract: (context) => context.calibrationDetails.calibrationYReferenceMm,
   },
   {
     id: "calibration_y_page_span",
@@ -450,7 +453,7 @@ const STATIC_CSV_COLUMNS: readonly CsvColumnDefinition[] = [
     type: "number",
     defaultEnabled: false,
     required: false,
-    extract: (context) => context.calibrationYPageSpan,
+    extract: (context) => context.calibrationDetails.calibrationYPageSpan,
   },
   {
     id: "note",
@@ -693,21 +696,16 @@ function classificationValueIndex(
   return index;
 }
 
-function createCsvRowContext(
-  pageNumber: number,
-  pageLabel: string,
-  measurement: Measurement,
-  page: PageState,
-  session: CurrentSession,
-  classificationIndex: ReadonlyMap<string, IndexedClassificationValue>,
-): CsvRowContext {
-  // Counts and unmeasured clouds (markup) carry no scale or measures, so their cells stay empty.
-  const calibration = getMeasuringCalibration(page, measurement, session.settings.measureClouds);
-  if (!calibration && measurementTypeRequiresScale(measurement.type)) {
-    throw new Error(`Measurement ${measurement.id} has a missing calibration.`);
-  }
+function ratioDenominator(scale: number) {
+  return practicalScaleRatioDenominator(scaleRatioDenominatorFromMillimetresPerPageUnit(scale));
+}
+
+function describeCsvCalibration(
+  calibration: PageCalibration | null,
+  includeRatios: boolean,
+): CsvCalibrationDetails {
   const scaleX = calibration ? calibrationScaleX(calibration) : null;
-  const scaleY = calibration ? calibrationScaleY(calibration) : null;
+  const scaleY = calibration?.mode === "xy" ? calibrationScaleY(calibration) : scaleX;
   if (
     (scaleX !== null && !Number.isFinite(scaleX)) ||
     (scaleY !== null && !Number.isFinite(scaleY))
@@ -718,16 +716,13 @@ function createCsvRowContext(
     calibration?.mode === "uniform" ? calibration.referenceDistanceMm : null;
   const calibrationPageDistanceValue =
     calibration?.mode === "uniform" ? distance(calibration.start, calibration.end) : null;
-  const calibrationMmPerPageUnitValue =
-    calibration?.mode === "uniform" ? millimetresPerPageUnit(calibration) : null;
-  const ratioDenominator = (scale: number) =>
-    practicalScaleRatioDenominator(scaleRatioDenominatorFromMillimetresPerPageUnit(scale));
+  const calibrationMmPerPageUnitValue = calibration?.mode === "uniform" ? scaleX : null;
   const calibrationRatioDenominator =
-    calibration?.mode === "uniform" ? ratioDenominator(scaleX!) : null;
+    includeRatios && calibration?.mode === "uniform" ? ratioDenominator(scaleX!) : null;
   const calibrationRatioXDenominator =
-    calibration?.mode === "xy" ? ratioDenominator(scaleX!) : null;
+    includeRatios && calibration?.mode === "xy" ? ratioDenominator(scaleX!) : null;
   const calibrationRatioYDenominator =
-    calibration?.mode === "xy" ? ratioDenominator(scaleY!) : null;
+    includeRatios && calibration?.mode === "xy" ? ratioDenominator(scaleY!) : null;
   const calibrationXReferenceMm =
     calibration?.mode === "xy" ? calibration.xReference.referenceDistanceMm : null;
   const calibrationXPageSpan =
@@ -740,7 +735,43 @@ function createCsvRowContext(
     calibration?.mode === "xy"
       ? Math.abs(calibration.yReference.end.y - calibration.yReference.start.y)
       : null;
-  const unit = resolveLinearUnit(session.settings.displayUnit);
+  return {
+    scaleX,
+    scaleY,
+    calibrationReferenceMm,
+    calibrationPageDistance: calibrationPageDistanceValue,
+    calibrationMmPerPageUnit: calibrationMmPerPageUnitValue,
+    calibrationRatioDenominator,
+    calibrationRatioXDenominator,
+    calibrationRatioYDenominator,
+    calibrationXReferenceMm,
+    calibrationXPageSpan,
+    calibrationYReferenceMm,
+    calibrationYPageSpan,
+  };
+}
+
+function createCsvRowContext(
+  pageNumber: number,
+  pageLabel: string,
+  measurement: Measurement,
+  page: PageState,
+  session: CurrentSession,
+  classificationIndex: ReadonlyMap<string, IndexedClassificationValue>,
+  calibrationDetails: Map<PageCalibration | null, CsvCalibrationDetails>,
+  includeRatios: boolean,
+  unit: LinearUnit,
+): CsvRowContext {
+  // Counts and unmeasured clouds (markup) carry no scale or measures, so their cells stay empty.
+  const calibration = getMeasuringCalibration(page, measurement, session.settings.measureClouds);
+  if (!calibration && measurementTypeRequiresScale(measurement.type)) {
+    throw new Error(`Measurement ${measurement.id} has a missing calibration.`);
+  }
+  let details = calibrationDetails.get(calibration);
+  if (!details) {
+    details = describeCsvCalibration(calibration, includeRatios);
+    calibrationDetails.set(calibration, details);
+  }
   const areaDisplay = session.settings.areaDisplay;
   const spec = measurementPathSpecs[measurement.type];
   let result: ReturnType<typeof measurementResultsMm>;
@@ -781,18 +812,7 @@ function createCsvRowContext(
     result,
     unit,
     areaDisplay,
-    scaleX,
-    scaleY,
-    calibrationReferenceMm,
-    calibrationPageDistance: calibrationPageDistanceValue,
-    calibrationMmPerPageUnit: calibrationMmPerPageUnitValue,
-    calibrationRatioDenominator,
-    calibrationRatioXDenominator,
-    calibrationRatioYDenominator,
-    calibrationXReferenceMm,
-    calibrationXPageSpan,
-    calibrationYReferenceMm,
-    calibrationYPageSpan,
+    calibrationDetails: details,
     classificationValues,
   };
 }
@@ -868,18 +888,27 @@ function* measurementRows(
   columns: readonly CsvColumnDefinition[],
 ): Generator<ExportCell[]> {
   const classificationIndex = classificationValueIndex(session);
+  const unit = resolveLinearUnit(session.settings.displayUnit);
+  const includeRatios = columns.some((column) => column.id.startsWith("calibration_ratio_"));
+  // Calibration objects belong to the immutable export snapshot. Separate scales (even
+  // with the same ID) and later edits must not reuse these audit values.
+  const calibrationDetails = new Map<PageCalibration | null, CsvCalibrationDetails>();
   for (let pageNumber = 1; pageNumber <= session.pageCount; pageNumber += 1) {
     const page = session.pages[pageNumber];
     if (!page) continue;
+    const pageLabel = effectivePageLabel(pageNumber, session.pageLabelOverrides, pageLabels);
     for (const measurement of page.measurements) {
       assertExportableMeasurement(session, measurement, pageLabels);
       const context = createCsvRowContext(
         pageNumber,
-        effectivePageLabel(pageNumber, session.pageLabelOverrides, pageLabels),
+        pageLabel,
         measurement,
         page,
         session,
         classificationIndex,
+        calibrationDetails,
+        includeRatios,
+        unit,
       );
       yield columns.map((column) => {
         const value = column.extract(context);

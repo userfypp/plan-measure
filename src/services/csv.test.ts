@@ -4,6 +4,7 @@ import { createStandardScalePreset } from "../features/calibration/standardScale
 import { createPageCalibrationFromRatio } from "../features/calibration/ratioCalibration";
 import { translateMeasurementPoints } from "../features/viewer/measurementDrag";
 import type { CurrentSession, MeasurementDisplayUnit } from "../types/domain";
+import * as pdfUnits from "../utils/pdfUnits";
 import * as exportDownload from "./exportDownload";
 import {
   buildClassificationAssignmentsCsv,
@@ -543,6 +544,40 @@ describe("CSV export", () => {
       dimensionArchived: false,
       field: "value",
     });
+  });
+
+  it("calculates ratio audit fields only for selected columns and separately per scale", () => {
+    const session = measuredSession();
+    const first = session.pages[1]!.calibrations[0]!;
+    const second = session.pages[2]!.calibrations[0]!;
+    if (first.mode !== "uniform" || second.mode !== "uniform")
+      throw new Error("Expected uniform scales.");
+    session.pages[1]!.measurements.push({
+      ...session.pages[1]!.measurements[0]!,
+      id: "same-scale",
+    });
+    second.id = first.id;
+    session.pages[2]!.measurements[0]!.calibrationId = second.id;
+    const round = vi.spyOn(pdfUnits, "practicalScaleRatioDenominator");
+    try {
+      buildMeasurementTable(session);
+      expect(round).not.toHaveBeenCalled();
+      const table = buildMeasurementTable(session, null, allColumns(session));
+      const ratioColumn = table.headers.indexOf("calibration_ratio_denominator");
+      expect(table.rows.map((row) => row[ratioColumn])).toEqual([
+        283.464566929134,
+        null,
+        283.464566929134,
+        70.8661417322835,
+      ]);
+      expect(round).toHaveBeenCalledTimes(4); // two uniform audits and the X/Y pair
+      second.referenceDistanceMm *= 2;
+      expect(
+        buildMeasurementTable(session, null, allColumns(session)).rows.at(-1)![ratioColumn],
+      ).toBe(141.732283464567);
+    } finally {
+      round.mockRestore();
+    }
   });
 
   it("exports canonical measurement audit values without display rounding", () => {

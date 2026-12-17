@@ -11,6 +11,7 @@ const XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 const MAX_DIGIT_WIDTH = 6;
 
 function xmlEscape(value: string): string {
+  if (!/[&<>"'\r\n\t]/.test(value)) return value;
   return (
     value
       .replaceAll("&", "&amp;")
@@ -143,5 +144,8 @@ export function writeXlsx(
   files["xl/sharedStrings.xml"] = strToU8(
     `${XML_DECLARATION}<sst xmlns="${MAIN_NS}" count="${stringCellCount}" uniqueCount="${sharedStrings.size}">${strings}</sst>`,
   );
-  return zipSync(files);
+  // Large XML sheets dominate the run time. A shorter deflate search keeps the
+  // same XML and ZIP structure while trading a little compression for speed.
+  const largeSheet = Object.values(files).some((part) => part.byteLength >= 256 * 1024);
+  return zipSync(files, largeSheet ? { level: 5 } : undefined);
 }

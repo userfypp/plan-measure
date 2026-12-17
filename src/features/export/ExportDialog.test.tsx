@@ -10,6 +10,7 @@ import { ExportDialog } from "./ExportDialog";
 import { stubDialogMethods } from "../../test/domTestUtils";
 
 const mocks = vi.hoisted(() => ({
+  buildTakeoffTables: vi.fn(),
   downloadTakeoff: vi.fn(),
   downloadCsvWithTakeoff: vi.fn(),
   downloadCsv: vi.fn(),
@@ -42,11 +43,15 @@ vi.mock("../../services/csv", async (importOriginal) => {
 vi.mock("../../services/spreadsheetExport", () => ({
   downloadSpreadsheet: mocks.downloadSpreadsheet,
 }));
-vi.mock("../../services/takeoffExport", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../services/takeoffExport")>()),
-  downloadTakeoff: mocks.downloadTakeoff,
-  downloadCsvWithTakeoff: mocks.downloadCsvWithTakeoff,
-}));
+vi.mock("../../services/takeoffExport", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../services/takeoffExport")>();
+  return {
+    ...actual,
+    buildTakeoffTables: mocks.buildTakeoffTables.mockImplementation(actual.buildTakeoffTables),
+    downloadTakeoff: mocks.downloadTakeoff,
+    downloadCsvWithTakeoff: mocks.downloadCsvWithTakeoff,
+  };
+});
 vi.mock("../../services/dataJson", () => ({ downloadDataJson: mocks.downloadDataJson }));
 
 let root: Root | null = null;
@@ -183,6 +188,7 @@ beforeEach(() => {
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
   ).IS_REACT_ACT_ENVIRONMENT = true;
   restoreDialogMethods = stubDialogMethods();
+  mocks.buildTakeoffTables.mockClear();
   mocks.downloadTakeoff.mockReset().mockResolvedValue(undefined);
   mocks.downloadCsvWithTakeoff.mockReset().mockResolvedValue(undefined);
   mocks.downloadCsv.mockReset();
@@ -700,6 +706,56 @@ function measuredFixture() {
   return session;
 }
 describe("Takeoff summary export dialog", () => {
+  it("uses the displayed snapshot across tabular formats and does not compute it again at submit", async () => {
+    const { session } = renderDialog(measuredFixture());
+    choose("csv-data", "takeoff");
+    checkSummary("Project totals");
+    expect(mocks.buildTakeoffTables).toHaveBeenCalledTimes(1);
+    const prepared = mocks.buildTakeoffTables.mock.results[0]!.value;
+    choose("export-format", "xlsx");
+    choose("export-format", "ods");
+    expect(mocks.buildTakeoffTables).toHaveBeenCalledTimes(1);
+    await act(async () => button("Export ODS")!.click());
+    expect(mocks.downloadTakeoff).toHaveBeenCalledWith(
+      "ods",
+      session,
+      { includeProjectTotals: true, breakdowns: [], classificationDimensionIds: [] },
+      ["1"],
+      prepared,
+    );
+    expect(mocks.buildTakeoffTables).toHaveBeenCalledTimes(1);
+  });
+
+  it("recalculates the prepared tables before download after the plan changes", async () => {
+    const { session } = renderDialog(measuredFixture());
+    choose("csv-data", "takeoff");
+    checkSummary("Project totals");
+    const previous = mocks.buildTakeoffTables.mock.results[0]!.value;
+
+    const updated = structuredClone(session);
+    updated.pages[1]!.calibrations.push({
+      id: "missing",
+      name: "Repaired scale",
+      mode: "uniform",
+      start: { x: 0, y: 0 },
+      end: { x: 1, y: 0 },
+      referenceDistanceMm: 10,
+    });
+    renderDialog(updated);
+    expect(mocks.buildTakeoffTables).toHaveBeenCalledTimes(2);
+    const prepared = mocks.buildTakeoffTables.mock.results[1]!.value;
+    expect(prepared).not.toEqual(previous);
+
+    await act(async () => button("Export CSV")!.click());
+    expect(mocks.downloadTakeoff).toHaveBeenCalledWith(
+      "csv",
+      updated,
+      { includeProjectTotals: true, breakdowns: [], classificationDimensionIds: [] },
+      ["1"],
+      prepared,
+    );
+  });
+
   it.each(["csv", "xlsx", "ods"])(
     "exports %s totals without measurement columns or saving column preferences",
     async (format) => {
@@ -722,6 +778,7 @@ describe("Takeoff summary export dialog", () => {
           classificationDimensionIds: [],
         },
         ["1"],
+        expect.objectContaining({ project: expect.anything(), breakdowns: expect.any(Array) }),
       );
       expect(mocks.updateSettings).not.toHaveBeenCalled();
       expect(onClose).toHaveBeenCalledOnce();
@@ -745,6 +802,7 @@ describe("Takeoff summary export dialog", () => {
         classificationDimensionIds: ["trade"],
       },
       ["1"],
+      expect.objectContaining({ project: expect.anything(), breakdowns: expect.any(Array) }),
     );
     expect(mocks.setError).not.toHaveBeenCalled();
     expect(dialog().querySelector('[role="alert"]')?.textContent).toBe("Cannot write this file.");
@@ -844,11 +902,12 @@ describe("Combined Takeoff exports", () => {
     checkSummary("Trade");
     expect(dialog().textContent).toContain("mm / mm²");
     await act(async () => button("Export JSON")!.click());
-    expect(mocks.downloadDataJson).toHaveBeenCalledWith(session, ["1"], {
-      includeProjectTotals: true,
-      breakdowns: ["page"],
-      classificationDimensionIds: ["trade"],
-    });
+    expect(mocks.downloadDataJson).toHaveBeenCalledWith(
+      session,
+      ["1"],
+      { includeProjectTotals: true, breakdowns: ["page"], classificationDimensionIds: ["trade"] },
+      expect.objectContaining({ projectTotals: expect.anything(), breakdowns: expect.any(Array) }),
+    );
     choose("export-format", "csv");
     expect(dialog().textContent).toContain("Project totals");
     expect(dialog().textContent).toContain("ZIP with separate CSV files");
@@ -859,6 +918,7 @@ describe("Combined Takeoff exports", () => {
       ["1"],
       expect.anything(),
       "measurements",
+      expect.objectContaining({ project: expect.anything(), breakdowns: expect.any(Array) }),
     );
     expect(mocks.downloadCsv).not.toHaveBeenCalled();
     expect(mocks.downloadTakeoff).not.toHaveBeenCalled();
@@ -941,6 +1001,7 @@ describe("CSV summary bundles", () => {
       ["1"],
       expect.anything(),
       "measurements",
+      expect.objectContaining({ project: expect.anything(), breakdowns: expect.any(Array) }),
     );
     expect(mocks.updateSettings).toHaveBeenCalledOnce();
     expect(onClose).toHaveBeenCalledOnce();
@@ -957,6 +1018,7 @@ describe("CSV summary bundles", () => {
       ["1"],
       expect.anything(),
       "classification-assignments",
+      expect.objectContaining({ project: expect.anything(), breakdowns: expect.any(Array) }),
     );
     expect(mocks.updateSettings).not.toHaveBeenCalled();
   });

@@ -1495,6 +1495,26 @@ export function sessionReducer(
       } catch {
         return { ...state, error: "The project settings are invalid." };
       }
+      // A successful data export passes a newly normalized CSV settings object even
+      // when the user changed nothing. Preserve the current snapshot to avoid autosaving
+      // the entire plan for this no-op. Leave unfamiliar stored fields to ordinary updates.
+      if (
+        keys.every((key) => key === "csvExport" || previous[key] === settings[key]) &&
+        Object.keys(previous.csvExport).length === 1 &&
+        Object.keys(settings.csvExport).length === 1
+      ) {
+        const oldColumns = previous.csvExport.columnOverrides;
+        const newColumns = settings.csvExport.columnOverrides;
+        const columns = Object.entries(newColumns);
+        if (
+          columns.length === Object.keys(oldColumns).length &&
+          columns.every(
+            ([column, enabled]) =>
+              Object.hasOwn(oldColumns, column) && oldColumns[column] === enabled,
+          )
+        )
+          return withoutError(state);
+      }
       return { ...state, session: { ...state.session, settings }, error: null };
     }
   }

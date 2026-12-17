@@ -177,13 +177,17 @@ export function buildTakeoffTables(
   };
 }
 
+type TakeoffTables = ReturnType<typeof buildTakeoffTables>;
+
 export async function downloadTakeoff(
   format: TakeoffExportFormat,
   session: CurrentSession,
   selection: TakeoffSelection,
   pageLabels: readonly string[] | null = null,
+  preparedTables?: TakeoffTables,
 ): Promise<void> {
-  const { project, breakdowns } = buildTakeoffTables(session, selection, pageLabels);
+  const { project, breakdowns } =
+    preparedTables ?? buildTakeoffTables(session, selection, pageLabels);
   const filename = exportFileName(session.pdf.name, "takeoff", format);
   const contents =
     format === "csv"
@@ -212,8 +216,10 @@ export async function downloadCsvWithTakeoff(
   pageLabels: readonly string[] | null = null,
   settings?: CsvExportSettings,
   dataset: "measurements" | "classification-assignments" | "count-items" = "measurements",
+  preparedTables?: TakeoffTables,
 ): Promise<void> {
-  const { project, breakdowns } = buildTakeoffTables(session, selection, pageLabels);
+  const { project, breakdowns } =
+    preparedTables ?? buildTakeoffTables(session, selection, pageLabels);
   const primaryName =
     dataset === "measurements"
       ? "measurements"

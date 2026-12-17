@@ -731,6 +731,21 @@ describe("annotated PDF export", () => {
     ).rejects.toBe(error);
   });
 
+  it("downloads only the saved PDF view, not the surrounding buffer", async () => {
+    const source = await sourcePdf();
+    const range = new Uint8Array([0, 37, 80, 68, 70, 0]).subarray(1, 5);
+    vi.spyOn(PDFDocument.prototype, "save").mockResolvedValueOnce(range);
+    const createObjectURL = vi.fn<(blob: Blob) => string>(() => "blob:annotated-pdf");
+    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    vi.spyOn(window as Window, "setTimeout").mockImplementation(() => 1);
+
+    await downloadAnnotatedPdf(sessionFixture(), sourceDocument(source));
+
+    const blob = createObjectURL.mock.calls[0]![0];
+    await expect(blob.text()).resolves.toBe("%PDF");
+  });
+
   it("downloads the generated PDF with the annotated filename and PDF MIME type", async () => {
     const source = await sourcePdf();
     const createObjectURL = vi.fn((blob: Blob) => {

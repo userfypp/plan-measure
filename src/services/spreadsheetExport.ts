@@ -14,19 +14,9 @@ export type SpreadsheetExportFormat = "xlsx" | "ods";
 const MAX_ROWS = 1_048_576;
 const MAX_COLUMNS = 16_384;
 const MAX_CELL_LENGTH = 32_767;
-function hasInvalidXmlText(value: string): boolean {
-  for (const character of value) {
-    const codePoint = character.codePointAt(0)!;
-    if (
-      (codePoint < 0x20 && codePoint !== 0x09 && codePoint !== 0x0a && codePoint !== 0x0d) ||
-      (codePoint >= 0xd800 && codePoint <= 0xdfff) ||
-      codePoint === 0xfffe ||
-      codePoint === 0xffff
-    )
-      return true;
-  }
-  return false;
-}
+
+// XML 1.0 Char: match Unicode scalar values so astral text survives, lone surrogates do not.
+const INVALID_XML_TEXT = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u;
 
 function validateTable(table: ExportTable, sheetName: string): void {
   if (table.rows.length + 1 > MAX_ROWS || table.headers.length > MAX_COLUMNS) {
@@ -34,14 +24,16 @@ function validateTable(table: ExportTable, sheetName: string): void {
       "The data exceeds spreadsheet row or column limits. Export CSV or JSON instead.",
     );
   }
-  for (const [rowIndex, row] of [table.headers, ...table.rows].entries()) {
-    for (const [columnIndex, value] of row.entries()) {
+  for (let rowIndex = 0; rowIndex <= table.rows.length; rowIndex++) {
+    const row = rowIndex === 0 ? table.headers : table.rows[rowIndex - 1]!;
+    for (let columnIndex = 0; columnIndex < row.length; columnIndex++) {
+      const value = row[columnIndex];
       if (typeof value === "number" && !Number.isFinite(value)) {
         throw new Error("Spreadsheet quantities must be finite numbers.");
       }
       if (
         typeof value === "string" &&
-        (value.length > MAX_CELL_LENGTH || hasInvalidXmlText(value))
+        (value.length > MAX_CELL_LENGTH || INVALID_XML_TEXT.test(value))
       ) {
         const header = table.headers[columnIndex]!;
         const field =

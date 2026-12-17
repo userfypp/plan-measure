@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createEmptySession } from "../app/sessionState";
 import type { CurrentSession, Measurement } from "../types/domain";
 import { buildDataJson, downloadDataJson } from "./dataJson";
+import { buildTakeoffSummary } from "./takeoffSummary";
 
 function fixture(): CurrentSession {
   const session = createEmptySession({ name: "Plán.PDF", size: 123, lastModified: 42 }, 3);
@@ -1090,4 +1091,18 @@ describe("JSON documented example", () => {
       "areaMm2",
     ]);
   });
+});
+
+it("writes identical data JSON when reusing the displayed takeoff report", () => {
+  const session = fixture();
+  const labels = ["Page 1", "Page 2", "Page 3"];
+  const selection = {
+    breakdowns: ["page", "type"],
+    classificationDimensionIds: ["dimension"],
+    includeProjectTotals: false,
+  } as const;
+  const prepared = buildTakeoffSummary(session, selection, labels);
+  const bytes = buildDataJson(session, labels, selection, prepared);
+  expect(bytes).toBe(buildDataJson(session, labels, selection));
+  expect(JSON.parse(bytes).takeoff).not.toHaveProperty("projectTotals");
 });

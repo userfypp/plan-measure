@@ -1,6 +1,6 @@
 import type { CurrentSession } from "../types/domain";
 import {
-  createMeasurementTotals,
+  prepareMeasurementTotals,
   type MeasurementTotalGroup,
   type TakeoffSelection,
 } from "../features/measurements/measurementTotals";
@@ -28,7 +28,6 @@ export function buildTakeoffSummary(
     catalog: session.classificationCatalog,
     pageLabelOverrides: session.pageLabelOverrides,
     sourcePageLabels: pageLabels,
-    classificationDimensionId: null,
     measureClouds: session.settings.measureClouds,
     rates: session.classificationRates,
   };
@@ -38,7 +37,8 @@ export function buildTakeoffSummary(
       throw new Error("Choose available classification dimensions before exporting the summary.");
     }
   }
-  const overall = createMeasurementTotals({ ...options, grouping: "overall" });
+  const totals = prepareMeasurementTotals(options);
+  const overall = totals("overall");
   const projectTotals = overall.groups[0] ?? {
     key: "overall",
     label: "Project totals",
@@ -59,7 +59,7 @@ export function buildTakeoffSummary(
       breakdowns.push({
         type,
         dimension: null,
-        groups: createMeasurementTotals({ ...options, grouping: type }).groups,
+        groups: totals(type).groups,
       });
   }
   for (const dimension of session.classificationCatalog.dimensions) {
@@ -67,11 +67,7 @@ export function buildTakeoffSummary(
       breakdowns.push({
         type: "classification",
         dimension: { id: dimension.id, name: dimension.name, archived: dimension.archived },
-        groups: createMeasurementTotals({
-          ...options,
-          grouping: "classification",
-          classificationDimensionId: dimension.id,
-        }).groups,
+        groups: totals("classification", dimension.id).groups,
       });
   }
   return {

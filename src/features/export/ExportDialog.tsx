@@ -122,10 +122,13 @@ export function ExportDialog({
   const exportsTakeoff = includeTakeoff && (isWorkbook || format === "csv" || format === "json");
   const hasMeasurementColumns =
     !isSummary && (isWorkbook || (format === "csv" && dataset === "measurements"));
+  const summaryMode = !exportsTakeoff ? null : format === "json" ? "json" : "tabular";
+  // This is the same immutable session/selection shown in the warning footer.
+  // Keep the prepared data for the download rather than calculating it again on submit.
   const summary = useMemo(() => {
-    if (!exportsTakeoff) return null;
+    if (!summaryMode) return null;
     try {
-      if (format === "json") {
+      if (summaryMode === "json") {
         const report = buildTakeoffSummary(session, selection, pageLabels);
         const groups = [
           report.projectTotals,
@@ -147,17 +150,22 @@ export function ExportDialog({
               ].some((quantity) => quantity.kind === "unavailable"),
             ),
           },
+          report,
+          tabular: null,
           error: null,
         };
       }
-      return { tables: buildTakeoffTables(session, selection, pageLabels), error: null };
+      const tabular = buildTakeoffTables(session, selection, pageLabels);
+      return { tables: tabular, report: null, tabular, error: null };
     } catch (error) {
       return {
         tables: null,
+        report: null,
+        tabular: null,
         error: error instanceof Error ? error.message : "The summary cannot be exported.",
       };
     }
-  }, [exportsTakeoff, format, session, selection, pageLabels]);
+  }, [summaryMode, session, selection, pageLabels]);
   const summaryBlockedMessage = summaryBlocked
     ? "Finish or cancel the current edit before exporting the summary."
     : summary?.error;
@@ -202,13 +210,20 @@ export function ExportDialog({
         }
         await onExportAnnotatedPdf();
       } else if (format === "json") {
-        if (includeTakeoff) downloadDataJson(session, pageLabels, selection);
+        if (includeTakeoff)
+          downloadDataJson(session, pageLabels, selection, summary?.report ?? undefined);
         else downloadDataJson(session, pageLabels);
       } else if (isSummary && (format === "csv" || format === "xlsx" || format === "ods")) {
-        await downloadTakeoff(format, session, selection, pageLabels);
+        await downloadTakeoff(
+          format,
+          session,
+          selection,
+          pageLabels,
+          summary?.tabular ?? undefined,
+        );
       } else if (format === "xlsx" || format === "ods") {
         if (includeTakeoff) {
-          const tables = buildTakeoffTables(session, selection, pageLabels);
+          const tables = summary?.tabular ?? buildTakeoffTables(session, selection, pageLabels);
           await downloadSpreadsheet(format, session, pageLabels, draft, [
             ...(tables.project.rows.length ? [["Project totals", tables.project] as const] : []),
             ...tables.breakdowns,
@@ -224,6 +239,7 @@ export function ExportDialog({
           dataset === "classification-assignments" || dataset === "count-items"
             ? dataset
             : "measurements",
+          summary?.tabular ?? undefined,
         );
         if (dataset === "measurements")
           updateSettings({ csvExport: normalizeCsvExportSettings(session, draft) });
