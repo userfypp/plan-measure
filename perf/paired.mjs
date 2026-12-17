@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { compareBenchmarks, summarizeScenarios } from "./benchmark.mjs";
+import { closeCsvWorkload, compareBenchmarks, summarizeScenarios } from "./benchmark.mjs";
 import { fpsWarnings } from "./budgets.mjs";
 
 // Both archived macOS references measured this tree. Don't follow main or a
@@ -37,12 +37,14 @@ function validate(run, suite, shape, sha) {
     /^[a-f0-9]{64}$/,
     `${label}: missing build fingerprint`,
   );
-  if (suite.name === "editor")
+  if (suite.name === "editor") {
+    assert.equal(run.closeCsvWorkload, closeCsvWorkload, `${label}: wrong closeCSV workload`);
     assert.deepEqual(
       run.viewport,
       { width: 1440, height: 900, dpr: 2 },
       `${label}: wrong viewport`,
     );
+  }
   for (const field of ["node", "platform", "arch", "osRelease"])
     assert.ok(run.environment[field], `${label}: missing ${field}`);
   assert.ok(run.browser, `${label}: missing browser`);
@@ -115,7 +117,13 @@ function compareSuite(location, suite, candidateCommit, strict) {
   candidate.scenarios = summarizeScenarios(candidate.rawSamples, reference, { rawFps });
   const warnings = rawFps ? fpsWarnings(candidate) : [];
   const failures = compareBenchmarks(candidate, reference, { strict: strict && rawFps });
-  return { reference: reference.scenarios, candidate: candidate.scenarios, warnings, failures };
+  return {
+    ...(rawFps && { closeCsvWorkload }),
+    reference: reference.scenarios,
+    candidate: candidate.scenarios,
+    warnings,
+    failures,
+  };
 }
 
 function revision(repo) {

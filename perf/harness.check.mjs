@@ -153,6 +153,7 @@ import { createServer } from "node:http";
       const { scenarios } = JSON.parse(fs.readFileSync(new URL(archive, import.meta.url)));
       const output = {
         schema: 1, samples: 5,
+        closeCsvWorkload: variant === "legacy-close" ? undefined : "dismiss-open-export-v1",
         environment: {
           sourceCommit: execFileSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8" }).trim(),
           sourceDirty: false, node: "node", platform: "linux", arch: "x64", osRelease: "test",
@@ -187,6 +188,7 @@ import { createServer } from "node:http";
   assert.equal(slow.status, 1, slow.stderr);
   assert.match(slow.stdout, /editor: FAIL[\s\S]*elapsedMs: 150\.00 > 100\.00[\s\S]*pages: FAIL/);
   for (const [variant, message] of [
+    ["legacy-close", /wrong closeCSV workload/],
     ["browser", /mismatched browser/],
     ["fixture", /mismatched fixtures/],
     ["incomplete", /incomplete or duplicate samples/],

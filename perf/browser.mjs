@@ -269,3 +269,31 @@ export async function drag(page) {
   )
     throw Error("Drag did not change the vertex");
 }
+
+// A successful download already dismisses Export. Historically the next Escape did nothing;
+// now it clears the workspace selection. Reopen outside the clock so both arms *close* Export.
+export async function recordCsvDialogClose(page, record) {
+  const exportButton = page.getByRole("button", { name: "Export", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Export", exact: true });
+  const selected = page.getByRole("button", {
+    name: "Rename selected measurement Audit 0",
+    exact: true,
+  });
+  await dialog.waitFor({ state: "hidden" });
+  await selected.waitFor({ state: "visible" });
+  await exportButton.click();
+  await dialog.getByRole("button", { name: "Export CSV", exact: true }).waitFor();
+  await record(async () => {
+    if (!(await dialog.isVisible())) throw Error("closeCSV requires an open Export dialog");
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+  });
+  if (
+    !(await selected.isVisible()) ||
+    !(await exportButton.evaluate((button) => document.activeElement === button))
+  )
+    throw Error("Closing Export lost the selection or did not return focus");
+}
