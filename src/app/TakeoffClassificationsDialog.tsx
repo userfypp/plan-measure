@@ -22,7 +22,7 @@ import type {
   TemplateConflictPolicy,
 } from "../features/classification/classificationTemplates";
 import {
-  createMeasurementTotals,
+  prepareMeasurementTotals,
   type MeasurementTotalGroup,
   type MeasurementTotalsGrouping,
   type TotalQuantity,
@@ -209,13 +209,11 @@ export default function TakeoffClassificationsDialog({
     ? dimensionId
     : (catalog.dimensions[0]?.id ?? null);
 
-  const overall = useMemo(
+  const totals = useMemo(
     () =>
-      createMeasurementTotals({
+      prepareMeasurementTotals({
         pages,
         catalog,
-        grouping: "overall",
-        classificationDimensionId: null,
         pageLabelOverrides,
         sourcePageLabels,
         measureClouds,
@@ -223,30 +221,10 @@ export default function TakeoffClassificationsDialog({
       }),
     [catalog, measureClouds, pageLabelOverrides, pages, rates, sourcePageLabels],
   );
-
+  const overall = useMemo(() => totals("overall"), [totals]);
   const grouped = useMemo(
-    () =>
-      createMeasurementTotals({
-        pages,
-        catalog,
-        grouping: effectiveBreakdown,
-        classificationDimensionId:
-          effectiveBreakdown === "classification" ? activeBreakdownDimId : null,
-        pageLabelOverrides,
-        sourcePageLabels,
-        measureClouds,
-        rates,
-      }),
-    [
-      activeBreakdownDimId,
-      catalog,
-      effectiveBreakdown,
-      measureClouds,
-      pageLabelOverrides,
-      pages,
-      rates,
-      sourcePageLabels,
-    ],
+    () => totals(effectiveBreakdown, activeBreakdownDimId),
+    [activeBreakdownDimId, effectiveBreakdown, totals],
   );
 
   const overallGroup = overall.groups[0];

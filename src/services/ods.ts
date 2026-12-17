@@ -6,6 +6,7 @@ import { validateSheetNames } from "./spreadsheetSheetNames";
 const MIME_TYPE = "application/vnd.oasis.opendocument.spreadsheet";
 
 function xmlText(value: string): string {
+  if (!/[&<>"'\r]/.test(value)) return value;
   return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -15,8 +16,8 @@ function xmlText(value: string): string {
     .replaceAll("\r", "&#13;");
 }
 
-function xmlAttribute(value: string): string {
-  return xmlText(value).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
+function xmlAttribute(escaped: string): string {
+  return escaped.replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
 }
 
 function cellXml(value: ExportCell): string {
@@ -27,10 +28,11 @@ function cellXml(value: ExportCell): string {
   }
   // ODF has no OOXML _xHHHH_ escapes. Store the logical value explicitly and preserve
   // whitespace in the paragraph too, so consumers do not collapse notes or identifiers.
-  const paragraph = odfText(xmlText(value))
+  const escaped = xmlText(value);
+  const paragraph = odfText(escaped)
     .replaceAll("\t", "<text:tab/>")
     .replaceAll("\n", "<text:line-break/>");
-  return `<table:table-cell office:value-type="string" office:string-value="${xmlAttribute(value)}"><text:p>${paragraph}</text:p></table:table-cell>`;
+  return `<table:table-cell office:value-type="string" office:string-value="${xmlAttribute(escaped)}"><text:p>${paragraph}</text:p></table:table-cell>`;
 }
 
 /**
@@ -38,6 +40,7 @@ function cellXml(value: ExportCell): string {
  * need `text:s` (ODF 1.3 §6.1.2), so most text stays plain instead of one element per space.
  */
 function odfText(value: string): string {
+  if (!/^ | {2}| $/.test(value)) return value;
   return value.replace(/ +/g, (spaces, offset: number, whole: string) => {
     if (spaces.length === 1 && offset > 0 && offset + 1 < whole.length) return " ";
     return spaces.length === 1 ? "<text:s/>" : `<text:s text:c="${spaces.length}"/>`;
@@ -51,14 +54,24 @@ export function writeOds(
   validateSheetNames(tables.map(([name]) => name));
   const sheets = tables
     .map(([name, table]) => {
+      // Values such as the page, unit and classification recur in most rows. Reuse
+      // their XML without retaining every unique ID or a sheet full of long notes.
+      const cells = new Map<ExportCell, string>();
+      const encode = (value: ExportCell) => {
+        const previous = cells.get(value);
+        if (previous !== undefined) return previous;
+        const xml = cellXml(value);
+        if (cells.size < 1024 && xml.length <= 512) cells.set(value, xml);
+        return xml;
+      };
       const rows = [table.headers, ...table.rows]
-        .map((row) => `<table:table-row>${row.map(cellXml).join("")}</table:table-row>`)
+        .map((row) => `<table:table-row>${row.map(encode).join("")}</table:table-row>`)
         .join("");
       // ODF's number-columns-repeated is a positiveInteger, so an empty table has no column.
       const columns = table.headers.length
         ? `<table:table-column table:number-columns-repeated="${table.headers.length}"/>`
         : "";
-      return `<table:table table:name="${xmlAttribute(name)}">${columns}${rows}</table:table>`;
+      return `<table:table table:name="${xmlAttribute(xmlText(name))}">${columns}${rows}</table:table>`;
     })
     .join("");
   const content = `<?xml version="1.0" encoding="UTF-8"?>

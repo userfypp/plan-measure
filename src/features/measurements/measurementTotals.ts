@@ -16,11 +16,7 @@ import {
   measurementPathSpecs,
   MEASUREMENT_TYPES,
 } from "../../utils/geometry";
-import {
-  isValidPrice,
-  ratesAdjustmentMultiplier,
-  ratesByValueId,
-} from "../../utils/classificationRates";
+import { isValidPrice, ratesAdjustmentMultiplier } from "../../utils/classificationRates";
 import {
   fromCubicMillimetres,
   fromMillimetres,
@@ -86,15 +82,15 @@ interface CalculatedMeasurement {
 const absent = (): TotalQuantity => ({ kind: "absent" });
 
 function sumQuantity(values: readonly (number | null)[]): TotalQuantity {
-  const applicable = values.filter((value): value is number => value !== null);
-  if (applicable.length === 0) return absent();
   let total = 0;
-  for (const value of applicable) {
-    if (!Number.isFinite(value)) return { kind: "unavailable" };
+  let present = false;
+  for (const value of values) {
+    if (value === null) continue;
+    present = true;
     total += value;
     if (!Number.isFinite(total)) return { kind: "unavailable" };
   }
-  return { kind: "value", value: total };
+  return present ? { kind: "value", value: total } : absent();
 }
 
 /** Adds quantities; any unavailable makes the sum unavailable and all absent leaves it absent. */
@@ -107,29 +103,34 @@ function combineQuantities(quantities: readonly TotalQuantity[]): TotalQuantity 
   return sumQuantity(applicable);
 }
 
+interface RateIndex {
+  rates: readonly ClassificationValueRates[];
+  positions: ReadonlyMap<string, number>;
+}
+
 /**
- * The calculated measurements of a group per classification value with rates, in catalog order.
- * Each value's base is summed once, before any factor or price is applied.
+ * Accumulate only the rates present in this group. A breakdown can contain thousands
+ * of groups with one rate each. Scanning the whole catalog per group is quadratic.
+ * Sum in original rate order, not encounter order: floating-point addition is not associative.
  */
 function groupByRatedValue(
-  measurements: readonly Measurement[],
+  measurements: readonly LocatedMeasurement[],
   calculated: readonly CalculatedMeasurement[],
-  rates: readonly ClassificationValueRates[],
+  { rates, positions }: RateIndex,
 ): { rates: ClassificationValueRates; results: CalculatedMeasurement[] }[] {
-  const byValue = ratesByValueId(rates);
-  const resultsByValue = new Map<string, CalculatedMeasurement[]>();
-  measurements.forEach((measurement, index) => {
+  const byPosition = new Map<number, CalculatedMeasurement[]>();
+  measurements.forEach(({ measurement }, index) => {
     for (const valueId of measurement.classificationValueIds) {
-      if (!byValue.has(valueId)) continue;
-      const results = resultsByValue.get(valueId) ?? [];
-      results.push(calculated[index]!);
-      resultsByValue.set(valueId, results);
+      const position = positions.get(valueId);
+      if (position === undefined) continue;
+      const results = byPosition.get(position);
+      if (results) results.push(calculated[index]!);
+      else byPosition.set(position, [calculated[index]!]);
     }
   });
-  return rates.flatMap((entry) => {
-    const results = resultsByValue.get(entry.valueId);
-    return results ? [{ rates: entry, results }] : [];
-  });
+  return [...byPosition.keys()]
+    .sort((a, b) => a - b)
+    .map((position) => ({ rates: rates[position]!, results: byPosition.get(position)! }));
 }
 
 /** Converts mm, mm² or mm³ (or a count) into the unit a price is quoted in. */
@@ -287,18 +288,14 @@ function aggregateGroup(
   label: string,
   measurements: readonly LocatedMeasurement[],
   calculationsByMeasurement: ReadonlyMap<Measurement, CalculatedMeasurement>,
-  rates: readonly ClassificationValueRates[],
+  rateIndex: RateIndex,
   archived = false,
 ): MeasurementTotalGroup {
   const calculated = measurements.map(({ measurement }) =>
     calculationsByMeasurement.get(measurement)!,
   );
-  const rated = rates.length
-    ? groupByRatedValue(
-        measurements.map(({ measurement }) => measurement),
-        calculated,
-        rates,
-      )
+  const rated = rateIndex.rates.length
+    ? groupByRatedValue(measurements, calculated, rateIndex)
     : [];
   return {
     key,
@@ -322,130 +319,148 @@ export interface MeasurementTotalsResult {
   excludedCount: number;
 }
 
-export function createMeasurementTotals({
-  pages,
-  catalog,
-  grouping,
-  classificationDimensionId,
-  pageLabelOverrides,
-  sourcePageLabels,
-  measureClouds = false,
-  rates = [],
-}: {
+interface MeasurementTotalsOptions {
   pages: Readonly<Record<number, PageState>>;
   catalog: ClassificationCatalog;
-  grouping: MeasurementTotalsGrouping;
-  classificationDimensionId: string | null;
   pageLabelOverrides: Readonly<Record<number, string>>;
   sourcePageLabels: readonly string[] | null;
   /** Whether revision clouds contribute perimeter and area (a project setting). */
   measureClouds?: boolean;
   /** Derivation factors and unit prices per classification value, in catalog order. */
   rates?: readonly ClassificationValueRates[];
-}): MeasurementTotalsResult {
+}
+
+export function createMeasurementTotals(
+  options: MeasurementTotalsOptions & {
+    grouping: MeasurementTotalsGrouping;
+    classificationDimensionId: string | null;
+  },
+): MeasurementTotalsResult {
+  return prepareMeasurementTotals(options)(options.grouping, options.classificationDimensionId);
+}
+
+/** Prepare geometry and source metadata once per immutable project snapshot, not per breakdown. */
+export function prepareMeasurementTotals({
+  pages,
+  catalog,
+  pageLabelOverrides,
+  sourcePageLabels,
+  measureClouds = false,
+  rates = [],
+}: MeasurementTotalsOptions) {
+  // Session validation guarantees one rates entry per value ID.
+  const rateIndex: RateIndex = {
+    rates,
+    positions: new Map(rates.map(({ valueId }, index) => [valueId, index])),
+  };
   const orderedPages = Object.values(pages).sort(
     (left, right) => left.pageNumber - right.pageNumber,
   );
   const allMeasurements = orderedPages.flatMap((page) =>
     page.measurements.map((measurement) => ({ page, measurement })),
   );
-  const calculationsByMeasurement = new Map<Measurement, CalculatedMeasurement>(
-    allMeasurements.map(({ page, measurement }) => [
+  const calculationsByMeasurement = new Map<Measurement, CalculatedMeasurement>();
+  const sourcesByMeasurement = new Map<Measurement, TakeoffMeasurementSource>();
+  for (const entry of allMeasurements) {
+    const { page, measurement } = entry;
+    const calculation = calculateMeasurement(entry, measureClouds);
+    calculationsByMeasurement.set(measurement, calculation);
+    sourcesByMeasurement.set(measurement, {
+      pageNumber: page.pageNumber,
+      pageLabel:
+        effectivePageLabel(page.pageNumber, pageLabelOverrides, sourcePageLabels) ||
+        `Page ${page.pageNumber}`,
       measurement,
-      calculateMeasurement({ page, measurement }, measureClouds),
-    ]),
-  );
-  const sourcesByMeasurement = new Map(
-    allMeasurements.map(
-      ({ page, measurement }) =>
-        [
-          measurement,
-          {
-            pageNumber: page.pageNumber,
-            pageLabel:
-              effectivePageLabel(page.pageNumber, pageLabelOverrides, sourcePageLabels) ||
-              `Page ${page.pageNumber}`,
-            measurement,
-            exclusionReason: calculationsByMeasurement.get(measurement)!.exclusionReason,
-          },
-        ] as const,
-    ),
-  );
-  const groupInputs: Array<{
-    key: string;
-    label: string;
-    archived?: boolean;
-    measurements: LocatedMeasurement[];
-  }> = [];
-
-  if (grouping === "page") {
-    for (const page of orderedPages) {
-      if (!page.measurements.length) continue;
-      groupInputs.push({
-        key: `page:${page.pageNumber}`,
-        label:
-          effectivePageLabel(page.pageNumber, pageLabelOverrides, sourcePageLabels) ||
-          `Page ${page.pageNumber}`,
-        measurements: page.measurements.map((measurement) => ({ page, measurement })),
-      });
-    }
-  } else if (grouping === "type") {
-    const types: readonly MeasurementType[] = MEASUREMENT_TYPES;
-    for (const type of types) {
-      const measurements = allMeasurements.filter(({ measurement }) => measurement.type === type);
-      if (!measurements.length) continue;
-      groupInputs.push({
-        key: `type:${type}`,
-        label: measurementPathSpecs[type].label,
-        measurements,
-      });
-    }
-  } else if (grouping === "classification" && classificationDimensionId) {
-    const grouped = createMeasurementGroups(
-      allMeasurements.map(({ measurement }) => measurement),
-      catalog,
-      classificationDimensionId,
-    );
-    const locationsById = new Map(allMeasurements.map((entry) => [entry.measurement.id, entry]));
-    for (const group of grouped) {
-      groupInputs.push({
-        key: group.key,
-        label: group.label,
-        archived: group.archived,
-        measurements: group.measurementIds.flatMap((id) => {
-          const entry = locationsById.get(id);
-          return entry ? [entry] : [];
-        }),
-      });
-    }
-  } else if (grouping === "overall") {
-    groupInputs.push({ key: "overall", label: "All measurements", measurements: allMeasurements });
+      exclusionReason: calculation.exclusionReason,
+    });
   }
-
-  const groups = groupInputs.map((input) =>
-    aggregateGroup(
-      input.key,
-      input.label,
-      input.measurements,
-      calculationsByMeasurement,
-      rates,
-      input.archived,
-    ),
+  const excludedMeasurements = [...sourcesByMeasurement.values()].filter(
+    (source) => source.exclusionReason !== null,
   );
-  return {
-    groups,
-    sourcesByGroup: new Map(
-      groupInputs.map((input) => [
+  const excludedCount = [...calculationsByMeasurement.values()].filter(
+    (result) => result.excluded,
+  ).length;
+
+  return (
+    grouping: MeasurementTotalsGrouping,
+    classificationDimensionId: string | null = null,
+  ): MeasurementTotalsResult => {
+    const groupInputs: Array<{
+      key: string;
+      label: string;
+      archived?: boolean;
+      measurements: LocatedMeasurement[];
+    }> = [];
+
+    if (grouping === "page") {
+      for (const page of orderedPages) {
+        if (!page.measurements.length) continue;
+        groupInputs.push({
+          key: `page:${page.pageNumber}`,
+          label:
+            effectivePageLabel(page.pageNumber, pageLabelOverrides, sourcePageLabels) ||
+            `Page ${page.pageNumber}`,
+          measurements: page.measurements.map((measurement) => ({ page, measurement })),
+        });
+      }
+    } else if (grouping === "type") {
+      const types: readonly MeasurementType[] = MEASUREMENT_TYPES;
+      for (const type of types) {
+        const measurements = allMeasurements.filter(({ measurement }) => measurement.type === type);
+        if (!measurements.length) continue;
+        groupInputs.push({
+          key: `type:${type}`,
+          label: measurementPathSpecs[type].label,
+          measurements,
+        });
+      }
+    } else if (grouping === "classification" && classificationDimensionId) {
+      const grouped = createMeasurementGroups(
+        allMeasurements.map(({ measurement }) => measurement),
+        catalog,
+        classificationDimensionId,
+      );
+      const locationsById = new Map(allMeasurements.map((entry) => [entry.measurement.id, entry]));
+      for (const group of grouped) {
+        groupInputs.push({
+          key: group.key,
+          label: group.label,
+          archived: group.archived,
+          measurements: group.measurementIds.flatMap((id) => {
+            const entry = locationsById.get(id);
+            return entry ? [entry] : [];
+          }),
+        });
+      }
+    } else if (grouping === "overall") {
+      groupInputs.push({
+        key: "overall",
+        label: "All measurements",
+        measurements: allMeasurements,
+      });
+    }
+
+    const groups = groupInputs.map((input) =>
+      aggregateGroup(
         input.key,
-        input.measurements.map(({ measurement }) => sourcesByMeasurement.get(measurement)!),
-      ]),
-    ),
-    excludedMeasurements: [...sourcesByMeasurement.values()].filter(
-      (source) => source.exclusionReason !== null,
-    ),
-    measurementCount: allMeasurements.length,
-    // Count exclusions once across the project, even when grouping duplicates presentation.
-    excludedCount: [...calculationsByMeasurement.values()].filter((result) => result.excluded)
-      .length,
+        input.label,
+        input.measurements,
+        calculationsByMeasurement,
+        rateIndex,
+        input.archived,
+      ),
+    );
+    return {
+      groups,
+      sourcesByGroup: new Map(
+        groupInputs.map((input) => [
+          input.key,
+          input.measurements.map(({ measurement }) => sourcesByMeasurement.get(measurement)!),
+        ]),
+      ),
+      excludedMeasurements,
+      measurementCount: allMeasurements.length,
+      excludedCount,
+    };
   };
 }

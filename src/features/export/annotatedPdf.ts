@@ -575,7 +575,13 @@ export async function downloadAnnotatedPdf(
   sourceDocument: PDFDocumentProxy,
 ): Promise<void> {
   const bytes = await createAnnotatedPdf(session, sourceDocument);
-  const blob = new Blob([new Uint8Array(bytes)], { type: "application/pdf" });
+  // Blob snapshots its input. Give it a view over the exact saved range instead of
+  // allocating another full PDF first. Shared buffers still need an ordinary copy.
+  const body =
+    bytes.buffer instanceof ArrayBuffer
+      ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      : new Uint8Array(bytes);
+  const blob = new Blob([body], { type: "application/pdf" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;

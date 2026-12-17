@@ -68,6 +68,20 @@ describe("writeOds", () => {
     expect(zero!.getAttributeNS(OFFICE, "value")).toBe("0");
   });
 
+  it("preserves repeated text, number and blank cells even after many distinct values", () => {
+    const row = [" =A1 & \t<text>  \n", "0", 0, null];
+    const unique = Array.from({ length: 1_100 }, (_, i) => [`Name ${i}`]);
+    const doc = content(writeOds([["Large", sheet(["a", "b", "c", "d"], [row, ...unique, row])]]));
+    const cells = cellsOf(doc);
+    expect(cells).toHaveLength(4 + 8 + unique.length);
+    for (const [i, cell] of cells.slice(-4).entries())
+      expect(cell.isEqualNode(cells[4 + i]!)).toBe(true);
+    expect(cells.at(-4)!.getAttributeNS(OFFICE, "string-value")).toBe(row[0]);
+    expect(cells.at(-3)!.getAttributeNS(OFFICE, "value-type")).toBe("string");
+    expect(cells.at(-2)!.getAttributeNS(OFFICE, "value-type")).toBe("float");
+    expect(cells.at(-1)!.attributes).toHaveLength(0);
+  });
+
   it("writes every sheet in order with its name escaped", () => {
     const names = ["Q&A <\"x\"> 'y' z", "Second"];
     const tables = Array.from(

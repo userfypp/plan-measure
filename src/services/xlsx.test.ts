@@ -47,6 +47,22 @@ describe("writeXlsx", () => {
     expect(utils.sheet_to_json(workbook.Sheets.Empty!, { header: 1 })).toEqual([["x"]]);
   });
 
+  it("round-trips large shared strings and keeps smaller sheets intact", () => {
+    const rows = Array.from({ length: 10 }, (_, i) => [i, i + ": " + "x & ".repeat(7_500)]);
+    const workbook = read(
+      writeXlsx([
+        ["Large", sheet(["id", "note"], rows)],
+        ["Small", sheet(["amount"], [[0]])],
+      ]),
+      { type: "array" },
+    );
+    expect(utils.sheet_to_json(workbook.Sheets.Large!, { header: 1 })).toEqual([
+      ["id", "note"],
+      ...rows,
+    ]);
+    expect(utils.sheet_to_json(workbook.Sheets.Small!, { header: 1 })).toEqual([["amount"], [0]]);
+  });
+
   it("deduplicates shared strings and counts every string cell", () => {
     const sst = part(writeXlsx([["Data", table]]), "/xl/sharedStrings.xml").documentElement;
     expect(sst.getAttribute("count")).toBe("8");

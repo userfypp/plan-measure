@@ -1,4 +1,4 @@
-import { buildTakeoffSummary } from "./takeoffSummary";
+import { buildTakeoffSummary, type TakeoffSummary } from "./takeoffSummary";
 import type {
   MeasurementTotalGroup,
   TakeoffSelection,
@@ -78,6 +78,7 @@ export function buildDataJson(
   session: CurrentSession,
   pageLabels: readonly string[] | null = null,
   takeoffSelection?: TakeoffSelection,
+  preparedTakeoff?: TakeoffSummary,
 ): string {
   if (!Number.isSafeInteger(session.pageCount) || session.pageCount < 1) {
     throw new RangeError("JSON export requires a positive integer page count.");
@@ -267,7 +268,9 @@ export function buildDataJson(
     }
     return exported;
   });
-  const takeoff = takeoffSelection && buildTakeoffSummary(session, takeoffSelection, pageLabels);
+  const takeoff =
+    takeoffSelection &&
+    (preparedTakeoff ?? buildTakeoffSummary(session, takeoffSelection, pageLabels));
 
   return JSON.stringify(
     {
@@ -344,9 +347,10 @@ export function downloadDataJson(
   session: CurrentSession,
   pageLabels: readonly string[] | null = null,
   takeoffSelection?: TakeoffSelection,
+  preparedTakeoff?: TakeoffSummary,
 ): void {
   downloadExportFile(
-    buildDataJson(session, pageLabels, takeoffSelection),
+    buildDataJson(session, pageLabels, takeoffSelection, preparedTakeoff),
     exportFileName(session.pdf.name, "data", "json"),
     "application/json;charset=utf-8",
   );
