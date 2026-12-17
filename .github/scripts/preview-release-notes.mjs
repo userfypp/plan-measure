@@ -1,30 +1,19 @@
-import { readFile, appendFile } from "node:fs/promises";
+import { appendFile } from "node:fs/promises";
 import { releaseMetadata, collectSources } from "./publish-release.mjs";
 import { githubApi } from "./github-api.mjs";
 import { renderNotes } from "./format-release-notes.mjs";
+import { readReleaseFiles } from "./release-files.mjs";
 
 // CI runs offline by default. Local authenticated previews may opt in to PR links
 // and closing references; this entry point performs no GitHub writes.
 const args = process.argv.slice(2);
 if (args.some((arg) => arg !== "--with-pull-requests"))
   throw new Error("Only --with-pull-requests is supported.");
-const [manifest, pkg, lock, tauriConf] = await Promise.all(
-  [
-    ".release-please-manifest.json",
-    "package.json",
-    "package-lock.json",
-    "src-tauri/tauri.conf.json",
-  ].map(async (path) => JSON.parse(await readFile(path, "utf8"))),
-);
-const [changelog, cargoToml] = await Promise.all([
-  readFile("CHANGELOG.md", "utf8"),
-  readFile("src-tauri/Cargo.toml", "utf8"),
-]);
+const files = await readReleaseFiles();
 const repository = process.env.GITHUB_REPOSITORY ?? "planispan/planispan";
-const { entries } = releaseMetadata(
-  { manifest, pkg, lock, changelog, tauriConf, cargoToml },
-  { title: `chore(main): release ${manifest["."]}` },
-);
+const { entries } = releaseMetadata(files, {
+  title: `chore(main): release ${files.manifest["."]}`,
+});
 const sources = args.includes("--with-pull-requests")
   ? await collectSources(githubApi(), repository, entries)
   : new Map();

@@ -965,3 +965,15 @@ test("desktop manifest versions must agree with the release manifest", () => {
     /Cargo\.toml/,
   );
 });
+
+test("only a pre-desktop release may omit the desktop metadata", () => {
+  assert.equal(releaseMetadata(metadata, pr).version, "3.0.0");
+  for (const partial of [
+    { tauriConf: { version: "3.0.0" } },
+    { cargoToml: '[package]\nversion = "3.0.0"\n' },
+  ])
+    assert.throws(
+      () => releaseMetadata({ ...metadata, ...partial }, pr),
+      /Incomplete desktop release metadata/,
+    );
+});

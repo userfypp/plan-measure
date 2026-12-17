@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -9,6 +10,25 @@ import { PDFDocument, PDFName, decodePDFRawStream } from "pdf-lib";
 import { compareBenchmarks, summarizeScenarios } from "./benchmark.mjs";
 import { generateFixtures, writeScan } from "./fixtures.mjs";
 import { finishPageBrowserRun, pageBrowserFixture } from "./page-browser.mjs";
+import { startPreview } from "./preview.mjs";
+
+test("a different server on the preview port is never used as the build", async (t) => {
+  const requests = [];
+  const other = createServer((request, response) => {
+    requests.push(request.url);
+    response.end("older preview");
+  });
+  await new Promise((resolve, reject) => {
+    other.once("error", reject);
+    other.listen(0, "127.0.0.1", resolve);
+  });
+  t.after(() => other.close());
+  await assert.rejects(async () => {
+    const unexpected = await startPreview(other.address().port);
+    await unexpected.close();
+  }, /already in use|EADDRINUSE/);
+  assert.deepEqual(requests, []);
+});
 
 function temporary(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "planispan-harness-"));
@@ -117,6 +137,7 @@ test("paired CLI distinguishes a regression from a mismatched or incomplete capt
     `
     import assert from "node:assert/strict";
     import fs from "node:fs";
+import { createServer } from "node:http";
     import path from "node:path";
     import { execFileSync } from "node:child_process";
     assert.deepEqual(process.argv.slice(2), ["--capture"]);
@@ -342,6 +363,7 @@ test("size-diff builds a local base, detects untracked tooling and cleans up eve
   write(
     "build.mjs",
     `import fs from "node:fs";
+import { createServer } from "node:http";
     fs.mkdirSync("dist/assets", {recursive:true});
     fs.writeFileSync("dist/index.html", '<script type="module" src="/assets/index.js"></script>');
     fs.writeFileSync("dist/assets/index.js", "export const app=1");

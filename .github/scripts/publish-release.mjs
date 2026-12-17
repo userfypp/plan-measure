@@ -1,8 +1,9 @@
-import { appendFile, readFile } from "node:fs/promises";
+import { appendFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { githubApi, isMain, pages, workflowContext } from "./github-api.mjs";
 import { isVersion, parseChangelog, renderNotes } from "./format-release-notes.mjs";
+import { readReleaseFiles } from "./release-files.mjs";
 
 const RELEASE_BRANCH = "release-please--branches--main--components--planispan";
 const PENDING = "autorelease: pending";
@@ -55,6 +56,11 @@ export function releaseMetadata({ manifest, pkg, lock, changelog, tauriConf, car
     lock.packages?.[""]?.version !== version
   ) {
     throw new Error("Release manifest, package.json and package-lock.json versions must agree.");
+  }
+  if ((tauriConf === undefined) !== (cargoToml === undefined)) {
+    throw new Error(
+      "Incomplete desktop release metadata: expected both tauri.conf.json and Cargo.toml.",
+    );
   }
   if (tauriConf !== undefined && tauriConf.version !== version) {
     throw new Error("Release manifest and src-tauri/tauri.conf.json versions must agree.");
@@ -262,27 +268,7 @@ if (isMain(import.meta.url)) {
     if (execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim() !== context.sha) {
       throw new Error("Checkout does not match the validated commit.");
     }
-    const readMetadata = async () => {
-      const files = await Promise.all(
-        [
-          ".release-please-manifest.json",
-          "package.json",
-          "package-lock.json",
-          "CHANGELOG.md",
-          "src-tauri/tauri.conf.json",
-          "src-tauri/Cargo.toml",
-        ].map((path) => readFile(path, "utf8")),
-      );
-      return {
-        manifest: JSON.parse(files[0]),
-        pkg: JSON.parse(files[1]),
-        lock: JSON.parse(files[2]),
-        changelog: files[3],
-        tauriConf: JSON.parse(files[4]),
-        cargoToml: files[5],
-      };
-    };
-    const result = await publishRelease(githubApi(), context, readMetadata);
+    const result = await publishRelease(githubApi(), context, readReleaseFiles);
     const subject = execFileSync("git", ["log", "-1", "--format=%s"], { encoding: "utf8" }).trim();
     if (result.status === "skipped" && looksLikeReleaseCommit(subject))
       throw new Error(

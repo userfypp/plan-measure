@@ -22,7 +22,7 @@ Ordinary changes to `main` also deploy to Pages. Pushing a tag does not deploy t
 | Compatible features (`feat:`)                       | Minor   |
 | Breaking changes (`!`)                              | Major   |
 
-To choose the bump yourself, open **Actions → Release Please → Run workflow** on `main` and pick **patch**, **minor**, or **major**. The draft release PR is rebuilt with that version, and its `release: <bump>` label keeps the choice on later updates until the release ships. Pick **auto** to return to the table above; the default, **keep**, leaves the current choice. If no release PR exists yet (no releasable commits), nothing is saved and the run warns. Conflicting labels stop the run.
+To choose the bump yourself, open **Actions → Release Please → Run workflow** on `main` and pick **patch**, **minor**, or **major**. The draft release PR is rebuilt with that version, and its `release: <bump>` label keeps the choice on later updates until the release ships. Pick **auto** to return to the table above; the default, **keep**, leaves the current choice. If no release PR exists yet (no releasable commits), nothing is saved and the run warns. Conflicting labels stop **keep**. If a run stops while replacing a label, run it again with the intended explicit choice to finish the change.
 
 Use Conventional Commit PR titles. Maintenance types are hidden from notes, and `ci:` alone does not create a release. The newest notes also appear in the app's **What's new** (see the [user guide](user-guide.md#view-and-settings) and [Architecture](ARCHITECTURE.md#build-output)).
 

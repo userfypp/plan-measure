@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readReleaseFiles } from "./release-files.mjs";
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 // Never inherit Actions credentials, output files, or fetch from GitHub after a guard regresses.
@@ -162,4 +163,39 @@ test("the React stack distinguishes renderer patch drift from incompatible adapt
     assert.match(result.stderr, reason);
   }
   rejects("check-react-stack", {}, /at most one optional/, [lock, lock]);
+});
+
+test("release recovery reads the old Git tree and rejects partial desktop manifests", async (t) => {
+  const cwd = temporary(t);
+  // Never stage fixtures in an index inherited from a developer's Git hook.
+  const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot };
+  const git = (...args) => execFileSync("git", args, { cwd, env, encoding: "utf8" }).trim();
+  const snapshot = () => {
+    git("add", ".");
+    return git("write-tree");
+  };
+  git("init", "--quiet");
+  for (const path of [".release-please-manifest.json", "package.json", "package-lock.json"])
+    writeFileSync(join(cwd, path), "{}");
+  writeFileSync(join(cwd, "CHANGELOG.md"), "old");
+  const legacy = snapshot();
+  await assert.rejects(() => readReleaseFiles(undefined, cwd), /ENOENT/);
+
+  mkdirSync(join(cwd, "src-tauri"));
+  writeFileSync(join(cwd, "src-tauri/tauri.conf.json"), '{"version":"3.0.0"}');
+  const partial = snapshot();
+  writeFileSync(join(cwd, "src-tauri/Cargo.toml"), '[package]\nversion = "3.0.0"\n');
+  const complete = snapshot();
+  const original = await readReleaseFiles(undefined, cwd);
+  writeFileSync(join(cwd, "CHANGELOG.md"), "new");
+  writeFileSync(join(cwd, "src-tauri/tauri.conf.json"), '{"version":"4.0.0"}');
+
+  assert.deepEqual(await readReleaseFiles(complete, cwd), original);
+  assert.deepEqual(await readReleaseFiles(legacy, cwd), {
+    manifest: {},
+    pkg: {},
+    lock: {},
+    changelog: "old",
+  });
+  await assert.rejects(() => readReleaseFiles(partial, cwd), /Cargo\.toml/);
 });

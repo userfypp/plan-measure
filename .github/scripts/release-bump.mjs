@@ -102,15 +102,20 @@ export async function saveChoice(api, repository, choice) {
   if (!pr) return { saved: false, pr: null };
   const path = `/repos/${repository}/issues/${pr.number}/labels`;
   const wanted = BUMPS.includes(choice) ? bumpLabel(choice) : null;
-  if (wanted) await ensureLabel(api, repository, choice);
+  // Preserve the saved bump until GitHub confirms its replacement. If removal
+  // is interrupted, "keep" detects the conflict instead of reverting to auto.
+  if (wanted && !pr.labels.some((label) => label.name === wanted)) {
+    await ensureLabel(api, repository, choice);
+    const added = await api(path, { method: "POST", body: { labels: [wanted] } });
+    if (!Array.isArray(added) || !added.some((label) => label.name === wanted)) {
+      throw new Error("Release version label reconciliation failed.");
+    }
+  }
   const bumpLabels = new Set(BUMPS.map(bumpLabel));
   for (const label of pr.labels) {
     if (bumpLabels.has(label.name) && label.name !== wanted) {
       await api(`${path}/${encodeURIComponent(label.name)}`, { method: "DELETE", optional: true });
     }
-  }
-  if (wanted && !pr.labels.some((label) => label.name === wanted)) {
-    await api(path, { method: "POST", body: { labels: [wanted] } });
   }
   const finalLabels = [];
   for await (const label of pages(api, path)) finalLabels.push(label);
