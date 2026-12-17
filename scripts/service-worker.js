@@ -115,7 +115,7 @@ self.addEventListener("activate", (event) => {
 });
 
 async function navigate(request) {
-  const cached = () => caches.open(PRECACHE).then((cache) => cache.match(shellUrl));
+  const cached = () => caches.match(shellUrl, { cacheName: PRECACHE });
   let timer;
   try {
     const response = await Promise.race([
@@ -135,15 +135,19 @@ async function navigate(request) {
 }
 
 async function asset(request) {
-  const precached = await caches.open(PRECACHE).then((cache) => cache.match(request.url));
-  if (precached) return precached;
   const store = request.url.startsWith(pdfjsUrl)
     ? PDFJS
     : request.url.startsWith(assetsUrl)
       ? RUNTIME
       : null;
+  // listPrecacheFiles excludes PDF.js resources and clips. Avoid a guaranteed
+  // miss for those, and scope every lookup to this worker's own cache.
+  if (store !== PDFJS && !request.url.endsWith(".mp4")) {
+    const precached = await caches.match(request.url, { cacheName: PRECACHE });
+    if (precached) return precached;
+  }
   if (store) {
-    const stored = await caches.open(store).then((cache) => cache.match(request.url));
+    const stored = await caches.match(request.url, { cacheName: store });
     if (stored) return stored;
   }
   const response = await fetch(request);

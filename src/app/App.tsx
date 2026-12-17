@@ -63,8 +63,6 @@ import { readScaleDeleteConfirmationPreference } from "./scaleDeletePreference";
 import { readRecoveredPlanStartupWorkspacePreference } from "./recoveredPlanStartupPreference";
 import { readKeyboardAuthoringPreference } from "./keyboardAuthoringPreference";
 import { createScaleCheckStore } from "../features/calibration/scaleCheckState";
-import { SymbolCountBar } from "../features/symbolCount/symbolCountLazy";
-import { PlanCompareBar } from "../features/planCompare/planCompareLazy";
 import {
   calibrationReferenceEditPreview,
   getAddCountItemsDisabledReason,
@@ -103,6 +101,7 @@ const loadScaleCheck = retryableImport(() => import("../features/calibration/Sca
 const ScaleCheckPanel = recoverableLazy(
   () => loadScaleCheck().then((module) => ({ default: module.ScaleCheckPanel })),
   "scale check",
+  "direct",
 );
 
 const loadMeasurementPanel = retryableImport(
@@ -119,12 +118,14 @@ const loadScalesWorkspace = retryableImport(
 const ScalesWorkspace = recoverableLazy(
   () => loadScalesWorkspace().then((module) => ({ default: module.ScalesWorkspace })),
   "scales",
+  "direct",
 );
 
 const loadTakeoff = retryableImport(() => import("../features/measurements/TakeoffWorkspace"));
 const TakeoffWorkspace = recoverableLazy(
   () => loadTakeoff().then((module) => ({ default: module.TakeoffWorkspace })),
   "takeoff",
+  "direct",
 );
 
 const loadMeasurementDetails = retryableImport(
@@ -133,17 +134,20 @@ const loadMeasurementDetails = retryableImport(
 const MeasurementDetails = recoverableLazy(
   () => loadMeasurementDetails().then((module) => ({ default: module.MeasurementDetails })),
   "measurement details",
+  "direct",
 );
 
 const loadProjectLibrary = retryableImport(() => import("./ProjectLibraryDialog"));
 const ProjectLibraryDialog = recoverableLazy(
   () => loadProjectLibrary().then((module) => ({ default: module.ProjectLibraryDialog })),
   "project library",
+  "direct",
 );
 
 const TakeoffClassificationsDialog = recoverableLazy(
   retryableImport(() => import("./TakeoffClassificationsDialog")),
   "Takeoff & Classifications",
+  "direct",
 );
 
 const loadCalibrationDialog = retryableImport(
@@ -152,12 +156,14 @@ const loadCalibrationDialog = retryableImport(
 const CalibrationDialog = recoverableLazy(
   () => loadCalibrationDialog().then((module) => ({ default: module.CalibrationDialog })),
   "scale dialog",
+  "direct",
 );
 
 const loadViewerContextMenu = retryableImport(() => import("../features/viewer/ViewerContextMenu"));
 const ViewerContextMenuLayer = recoverableLazy(
   () => loadViewerContextMenu().then((module) => ({ default: module.ViewerContextMenuLayer })),
   "context menu",
+  "direct",
 );
 
 const editorPreloads = [
@@ -166,6 +172,24 @@ const editorPreloads = [
   MeasurementPanel.preload,
   ContextToolbar.preload,
 ];
+
+function prepareEditorAfterFirstPage(canPrepareDialog: () => boolean) {
+  if (import.meta.env.MODE === "test") return;
+  return preloadWhenIdle([
+    preloadPageBrowser,
+    MeasurementDetails.preload,
+    () => loadMeasurementPanel().then((module) => module.preloadMeasurementFilters()),
+    CalibrationDialog.preload,
+    async () => {
+      // Keep these larger dialogs behind the first raster and common controls,
+      // and yield to any new foreground raster.
+      if (canPrepareDialog()) await TakeoffClassificationsDialog.preload();
+    },
+    async () => {
+      if (canPrepareDialog()) await loadExportDialog();
+    },
+  ]);
+}
 
 const loadExportDialog = retryableImport(() => import("../features/export/ExportDialog"));
 
@@ -524,36 +548,18 @@ function PlanispanApp() {
   const { labels: sourcePageLabels, pending: sourcePageLabelsPending } =
     usePdfPageLabels(activePdf);
 
+  const planOpen = Boolean(activePdf);
   useEffect(() => {
     // The start screen also offers settings and the project library, so fetch them first; then
     // the viewer and PDF.js, so opening a plan neither downloads them nor shows a loading state.
-    if (import.meta.env.MODE === "test") return;
+    if (import.meta.env.MODE === "test" || loading || planOpen) return;
     return preloadWhenIdle([
       ProjectLibraryDialog.preload,
       preloadSettingsDialog,
       ...editorPreloads,
       preloadPdfRuntime,
     ]);
-  }, []);
-  const planOpen = Boolean(activePdf);
-  useEffect(() => {
-    // Fetch the small on-demand panels once a plan is open so their first open is instant.
-    if (!planOpen || import.meta.env.MODE === "test") return;
-    void ViewerContextMenuLayer.preload();
-    return preloadWhenIdle([
-      MeasurementDetails.preload,
-      () => loadMeasurementPanel().then((module) => module.preloadMeasurementFilters()),
-      preloadPageBrowser,
-      TakeoffWorkspace.preload,
-      ScalesWorkspace.preload,
-      CalibrationDialog.preload,
-      () => loadScalesWorkspace().then((module) => module.preloadCustomRatioDialog()),
-      loadExportDialog,
-      TakeoffClassificationsDialog.preload,
-      SymbolCountBar.preload,
-      PlanCompareBar.preload,
-    ]);
-  }, [planOpen]);
+  }, [loading, planOpen]);
 
   const {
     setKeyboardAuthoringEnabled,
@@ -614,13 +620,21 @@ function PlanispanApp() {
     ],
   );
 
-  const openSample = useCallback(() => {
-    // An explicit sample open can beat idle preloading. Start the editor with
-    // PDF.js so a fast download does not leave the plan waiting on Suspense.
-    for (const preload of [preloadPdfRuntime, ...editorPreloads])
-      void preload().catch(() => undefined);
-    void openSampleProject();
-  }, [openSampleProject]);
+  // Give PDF.js the network first on a cold open. Starting all the editor's
+  // imports at once competes with the runtime that kicks off the PDF worker.
+  // The editor can still load while that worker starts and parses the plan.
+  useEffect(() => {
+    if (!loading || activePdf) return;
+    let cancelled = false;
+    const preloadEditor = () => {
+      if (cancelled) return;
+      for (const preload of editorPreloads) void preload().catch(() => undefined);
+    };
+    void preloadPdfRuntime().then(preloadEditor, preloadEditor);
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, activePdf]);
 
   const sampleLinkHandledRef = useRef(false);
   useEffect(() => {
@@ -636,8 +650,15 @@ function PlanispanApp() {
       "",
       `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
     );
-    if (!session && !recoveryIssue) openSample();
-  }, [recoveryChecked, loading, projectOperationPending, session, recoveryIssue, openSample]);
+    if (!session && !recoveryIssue) void openSampleProject();
+  }, [
+    recoveryChecked,
+    loading,
+    projectOperationPending,
+    session,
+    recoveryIssue,
+    openSampleProject,
+  ]);
 
   useEffect(() => {
     reconcileSelection(
@@ -1674,6 +1695,7 @@ function PlanispanApp() {
                   onPageChange={handlePageChange}
                   onPageBoundsChange={handleViewerPageBoundsChange}
                   onViewZoomChange={handleViewerViewZoomChange}
+                  prepareEditorAfterFirstPage={loading ? undefined : prepareEditorAfterFirstPage}
                   activeMeasurementEditId={activeMeasurementEditId}
                   onMeasurementEditActiveChange={handleMeasurementEditActiveChange}
                   onChooseTool={chooseTool}
@@ -1735,7 +1757,7 @@ function PlanispanApp() {
             emptyState={
               <EmptyWorkspaceState
                 onOpenPdf={() => fileInputRef.current?.click()}
-                onOpenSample={openSample}
+                onOpenSample={openSampleProject}
                 disabled={!recoveryChecked || loading || projectOperationPending}
                 projects={recoveryChecked ? savedProjects : []}
                 onOpenProject={(projectId) => void openProject(projectId)}

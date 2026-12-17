@@ -33,6 +33,7 @@ const MeasurementFilterFields = recoverableLazy(
     })),
   ),
   "Filters",
+  "direct",
 );
 export const preloadMeasurementFilters = () =>
   MeasurementFilterFields.preload().catch(() => undefined);

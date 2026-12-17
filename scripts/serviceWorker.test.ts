@@ -159,3 +159,53 @@ describe("service worker installation", () => {
     expect(request).toHaveBeenCalledWith(asset, { cache: "reload" });
   });
 });
+
+describe("service worker fetch", () => {
+  it("uses only the appropriate versioned cache for offline resources", async () => {
+    const scope = "https://example.test/planispan/";
+    const files = listPrecacheFiles(build({ "assets/a.js": "abc", "index.html": "<html>" }));
+    const source = serviceWorkerSource(template, files, "pdfjs/1/");
+    const version = /VERSION = "(\w+)"/.exec(source)![1];
+    const precache = `planispan-precache-${version}`;
+    const runtime = `planispan-runtime-${version}`;
+    const stored = new Map([
+      ["assets/a.js", precache],
+      ["assets/guide.mp4", runtime],
+      ["pdfjs/1/wasm/a.wasm", "planispan-pdfjs"],
+    ]);
+    const reads: string[] = [];
+    const match = async (url: string, { cacheName }: { cacheName: string }) => {
+      reads.push(cacheName);
+      if (cacheName === stored.get(url.slice(scope.length))) return new Response(url);
+    };
+    type Fetch = (event: {
+      request: Request;
+      respondWith: (response: Promise<Response>) => void;
+    }) => void;
+    let handle!: Fetch;
+    runInNewContext(source, {
+      URL,
+      Request,
+      caches: {
+        match,
+        open: async (cacheName: string) => ({ match: (url: string) => match(url, { cacheName }) }),
+      },
+      self: {
+        location: new URL(scope),
+        registration: { scope },
+        addEventListener(name: string, listener: Fetch) {
+          if (name === "fetch") handle = listener;
+        },
+      },
+    });
+    for (const [path, cacheName] of stored) {
+      reads.length = 0;
+      const request = new Request(new URL(path, scope));
+      const response = await new Promise<Response>((resolve) =>
+        handle({ request, respondWith: resolve }),
+      );
+      expect(await response.text()).toBe(request.url);
+      expect(reads).toEqual([cacheName]);
+    }
+  });
+});

@@ -4,12 +4,17 @@ import { enqueueAutosave } from "../app/autosave";
 import { createUndoHistoryWriter } from "../app/undoHistoryPersistence";
 import { buildCsv, buildCsvInBatches } from "../services/csv";
 import {
+  listSavedProjects,
   loadSavedSession,
   replaceSavedSession,
   resetPersistenceForTests,
   saveSessionMetadata,
 } from "../services/persistence";
-import { prepareSessionSnapshot } from "../services/persistenceCodec";
+import {
+  deserializeSessionForRecovery,
+  prepareSessionSnapshot,
+} from "../services/persistenceCodec";
+import * as geometry from "../utils/geometry";
 import { loadUndoHistory } from "../services/undoHistoryStorage";
 import { performanceSession } from "./fixtures";
 
@@ -58,6 +63,40 @@ describe("serialization budgets", () => {
     const saved = (await loadSavedSession())!.session.pages[1]!.measurements;
     expect(saved).toHaveLength(5000);
     expect(saved[0]!.name).toBe("Editada");
+  });
+
+  it("decodes a healthy active session only once across recovery, listing, and autosave", async () => {
+    const snapshot = performanceSession();
+    const previous = JSON.stringify(snapshot);
+    const revision = await replaceSavedSession(snapshot, new Blob(["pdf"]), null, "saved");
+    const parse = vi.spyOn(JSON, "parse");
+    const decoded = await loadSavedSession();
+    const projects = await listSavedProjects();
+    const edited = { ...snapshot, pageLabelOverrides: { 1: "Edited" } };
+    await saveSessionMetadata(edited, revision);
+    expect(parse.mock.calls.filter(([text]) => text === previous)).toHaveLength(1);
+    parse.mockRestore();
+    expect(decoded?.session.pages[1]!.measurements).toHaveLength(5000);
+    expect(projects).toMatchObject([{ id: "saved", name: snapshot.pdf.name }]);
+    expect((await loadSavedSession())?.session.pageLabelOverrides).toEqual({ 1: "Edited" });
+  });
+
+  it("checks current measurement geometry during input and canonical validation, not a third repair scan", () => {
+    const snapshot = performanceSession();
+    const serialized = JSON.stringify(snapshot);
+    const validate = vi.spyOn(geometry, "hasValidMeasurementPoints");
+    expect(deserializeSessionForRecovery(serialized)).toStrictEqual({
+      session: snapshot,
+      repairNeeded: { classificationNames: false, incompatibleMeasurementIds: [] },
+    });
+    expect(validate).toHaveBeenCalledTimes(2 * snapshot.pages[1]!.measurements.length);
+    validate.mockRestore();
+
+    const bad = JSON.parse(serialized);
+    bad.pages[1].measurements[0].points[1] = bad.pages[1].measurements[0].points[0];
+    expect(() => deserializeSessionForRecovery(JSON.stringify(bad))).toThrow(
+      "saved state for page 1",
+    );
   });
 
   it("flushing the undo history of 5000 measurements never serializes it to text", async () => {

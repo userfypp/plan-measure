@@ -36,7 +36,7 @@ import { useWorkspaceState } from "./workspaceState";
 import type { AreaMeasurementType, ClassificationCatalog, Measurement } from "../types/domain";
 import type { BulkMeasurementCommand } from "./sessionState";
 import CountItemToolbar from "./CountItemToolbar";
-import { SymbolCountBar } from "../features/symbolCount/symbolCountLazy";
+import { prepareSymbolCount, SymbolCountBar } from "../features/symbolCount/symbolCountLazy";
 import { startSymbolCount, useSymbolCount } from "../features/symbolCount/symbolCountStore";
 import { PlanCompareBar } from "../features/planCompare/planCompareLazy";
 import { usePlanCompare } from "../features/planCompare/planCompareStore";
@@ -152,6 +152,7 @@ function ShortcutButton({
   actionId,
   disabledReason,
   onClick,
+  onPrepare,
 }: {
   label: string;
   icon: ReactNode;
@@ -161,6 +162,7 @@ function ShortcutButton({
   danger?: boolean;
   actionId: ActionId;
   onClick: () => void;
+  onPrepare?: () => void;
 }) {
   const shortcut = useShortcutLabel(actionId);
   const keyShortcuts = useShortcutAria(actionId);
@@ -181,6 +183,8 @@ function ShortcutButton({
       disabled={disabled}
       disabledReason={disabledReason}
       onClick={onClick}
+      onPointerEnter={onPrepare}
+      onFocus={onPrepare}
     />
   );
 }
@@ -580,6 +584,7 @@ export function ContextToolbar({
           label="Find similar"
           icon={<SearchIcon />}
           actionId="count.findSimilar"
+          onPrepare={prepareSymbolCount}
           onClick={startSymbolCount}
         />
         <IconButton

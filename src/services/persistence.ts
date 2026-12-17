@@ -47,6 +47,8 @@ interface PdfRecord {
   key: string;
   blob: Blob;
   revision?: string;
+  /** Identifies one write of a detached Blob, not a session edit or a file name. */
+  contentId?: string;
 }
 
 interface PlanispanDb extends DBSchema {
@@ -206,27 +208,33 @@ async function ensureActiveProject(
   state: PersistenceStateRecord,
   sessionRecord: SessionRecord | ProjectRecord | PersistenceStateRecord | undefined,
   pdfRecord: PdfRecord | undefined,
+  legacyActivePdf: PdfRecord | undefined,
 ): Promise<PersistenceStateRecord> {
   if (!sessionRecord || isPersistenceStateRecord(sessionRecord) || !pdfRecord) return state;
   const sessions = transaction.objectStore("sessions");
   const pdfs = transaction.objectStore("pdfs");
-  const sessionPdf = readRecoverableSessionPdfMetadata(sessionRecord.serialized);
-  if (sessionPdf && storedFileIdentityMatches(pdfRecord.blob, sessionPdf) === false) return state;
-  const legacyActivePdf = await pdfs.get(ACTIVE_KEY);
   const projectId = state.activeProjectId ?? crypto.randomUUID();
   const key = projectRecordKey(projectId);
-  let existingProject: ProjectRecord | null = null;
-  if (state.activeProjectId) {
-    const existing = await sessions.get(key);
-    if (isProjectRecord(existing)) {
-      existingProject = existing;
-      const existingPdf = await pdfs.get(key);
-      if (!existingPdf && sessionPdf) {
-        await pdfs.put({ key, blob: pdfRecord.blob });
-      }
-    }
+  const existing = state.activeProjectId ? await sessions.get(key) : undefined;
+  // The linked PDF was read in this transaction. If the project already owns it
+  // and there is no legacy copy, there is nothing to repair. Do not decode every
+  // measurement just to check the index on each autosave or library refresh.
+  if (
+    !legacyActivePdf &&
+    sessionRecord.pdfKey === key &&
+    state.activePdfKey === key &&
+    isProjectRecord(existing)
+  ) {
+    return state;
   }
-  if (!existingProject) {
+  const sessionPdf = readRecoverableSessionPdfMetadata(sessionRecord.serialized);
+  if (sessionPdf && storedFileIdentityMatches(pdfRecord.blob, sessionPdf) === false) return state;
+  if (isProjectRecord(existing)) {
+    const existingPdf = await pdfs.get(key);
+    if (!existingPdf && sessionPdf) {
+      await pdfs.put({ key, blob: pdfRecord.blob });
+    }
+  } else {
     await Promise.all([
       sessions.put({
         key,
@@ -279,6 +287,40 @@ function storedFileIdentityMatches(blob: Blob, sessionPdf: PdfMetadata): boolean
 }
 
 const copiedPdfBlobs = new WeakSet<Blob>();
+
+// A Blob's identity does not survive an IndexedDB round trip. Only copies prepared
+// from that exact stored Blob inherit its write ID. Never reuse by name, size or date.
+const savedPdfIds = new WeakMap<Blob, string>();
+
+function savedPdf(record: PdfRecord): Blob {
+  if (typeof record.contentId === "string" && record.contentId) {
+    // Only the writer of detached bytes assigns an ID. The stored Blob already
+    // provides the immutable backup; arrayBuffer() returns a separate copy.
+    savedPdfIds.set(record.blob, record.contentId);
+    copiedPdfBlobs.add(record.blob);
+  }
+  return record.blob;
+}
+
+export async function preparePdfSnapshot(
+  blob: Blob,
+  signal?: AbortSignal,
+  verify?: (bytes: Uint8Array<ArrayBuffer>) => Promise<void>,
+) {
+  signal?.throwIfAborted();
+  const bytes = new Uint8Array(await readBytes(blob));
+  signal?.throwIfAborted();
+  if (verify) {
+    await verify(bytes);
+    signal?.throwIfAborted();
+  }
+  // PDF.js transfers this buffer. Keep the existing immutable backup, or take an
+  // independent copy from the buffer before handing it to the worker.
+  if (copiedPdfBlobs.has(blob)) return { bytes, pdfBlob: blob };
+  const pdfBlob = new Blob([bytes], { type: blob.type });
+  copiedPdfBlobs.add(pdfBlob);
+  return { bytes, pdfBlob };
+}
 
 export async function copyPdfBlob(blob: Blob): Promise<Blob> {
   if (copiedPdfBlobs.has(blob)) return blob;
@@ -335,12 +377,12 @@ async function readOrCreatePersistenceState(
 ): Promise<PersistenceStateRecord> {
   const sessions = transaction.objectStore("sessions");
   const pdfs = transaction.objectStore("pdfs");
-  const existingState = await sessions.get(STATE_KEY);
-  const existing = isPersistenceStateRecord(existingState) ? existingState : undefined;
-  const [activeSession, legacyActivePdf] = await Promise.all([
+  const [existingState, activeSession, legacyActivePdf] = await Promise.all([
+    sessions.get(STATE_KEY),
     sessions.get(ACTIVE_KEY),
     pdfs.get(ACTIVE_KEY),
   ]);
+  const existing = isPersistenceStateRecord(existingState) ? existingState : undefined;
   const activeRecord =
     activeSession && !isPersistenceStateRecord(activeSession) ? activeSession : undefined;
   let activeRevision: string | null = null;
@@ -380,7 +422,7 @@ async function readOrCreatePersistenceState(
             ...(existing?.activePdfKey ? { activePdfKey: existing.activePdfKey } : {}),
           };
     if (nextState !== existing) await sessions.put(nextState);
-    return ensureActiveProject(transaction, nextState, activeRecord, activePdf);
+    return ensureActiveProject(transaction, nextState, activeRecord, activePdf, legacyActivePdf);
   }
   if (existing && existing.activeRevision !== null) {
     return existing;
@@ -485,10 +527,17 @@ export async function loadSavedSession(): Promise<SavedSession | null> {
     if (storedFileIdentityMatches(pdfRecord.blob, decoded.session.pdf) === false) {
       throw new Error("The saved PDF does not match its session metadata.");
     }
+    if (state.activeProjectId) {
+      rememberProjectSessionSummary(
+        state.activeProjectId,
+        sessionRecord.serialized,
+        decoded.session,
+      );
+    }
     return {
       projectId: state.activeProjectId ?? "",
       ...decoded,
-      pdfBlob: pdfRecord.blob,
+      pdfBlob: savedPdf(pdfRecord),
       revision: state.activeRevision,
     };
   } catch (error) {
@@ -522,8 +571,8 @@ function readProjectSessionSummary(record: ProjectRecord): ProjectSessionSummary
 }
 
 /**
- * Records the summary of a session this module just wrote. serializeSession validates it against
- * the same schema decoding checks, so the decoded name and page count are the session's own.
+ * Records a summary after a validated read or write. Reuse requires an exact match
+ * of the serialized text, even when another tab edits or replaces the project.
  */
 function rememberProjectSessionSummary(
   projectId: string,
@@ -604,23 +653,20 @@ export async function loadSavedProject(projectId: string): Promise<Omit<SavedSes
     if (storedFileIdentityMatches(pdf.blob, decoded.session.pdf) === false) {
       throw new Error("The saved PDF does not match its session metadata.");
     }
-    return { ...decoded, projectId, pdfBlob: pdf.blob };
+    return { ...decoded, projectId, pdfBlob: savedPdf(pdf) };
   } catch (error) {
     const message = error instanceof Error ? error.message : "The saved project is invalid.";
     throw new Error(message, { cause: error });
   }
 }
 
-export async function activateSavedProject(
+async function readActivationPdf(
+  database: IDBPDatabase<PlanispanDb>,
+  key: string,
   projectId: string,
-  expectedRevision: string | null,
-  currentSession?: CurrentSession,
-): Promise<SavedSession> {
-  const serializedCurrentSession = currentSession ? serializeSession(currentSession) : null;
-  const database = await getDatabase();
+): Promise<PdfRecord | undefined> {
   const source = database.transaction(["sessions", "pdfs"], "readonly");
   void source.done.catch(() => undefined);
-  const key = projectRecordKey(projectId);
   const [sourceStateRecord, projectPdf, legacyActivePdf] = await Promise.all([
     source.objectStore("sessions").get(STATE_KEY),
     source.objectStore("pdfs").get(key),
@@ -636,8 +682,34 @@ export async function activateSavedProject(
     if (!sourcePdf) sourcePdf = legacyActivePdf;
   }
   await source.done;
-  if (!sourcePdf) throw new Error("The selected project is no longer available.");
-  const activePdfBlob = await copyPdfBlob(sourcePdf.blob);
+  return sourcePdf;
+}
+
+export async function activateSavedProject(
+  projectId: string,
+  expectedRevision: string | null,
+  currentSession?: CurrentSession,
+  preparedPdf?: Blob,
+): Promise<SavedSession> {
+  const serializedCurrentSession = currentSession ? serializeSession(currentSession) : null;
+  const database = await getDatabase();
+  const key = projectRecordKey(projectId);
+  const preparedId = preparedPdf ? savedPdfIds.get(preparedPdf) : undefined;
+  let activePdfBlob: Blob;
+  let contentId: string | undefined;
+  if (preparedPdf && preparedId) {
+    activePdfBlob = preparedPdf;
+    contentId = preparedId;
+  } else {
+    // Older unmarked records and callers without a preview still take the
+    // conservative independent snapshot outside the committing transaction.
+    const sourcePdf = await readActivationPdf(database, key, projectId);
+    if (!sourcePdf || (preparedPdf && sourcePdf.contentId !== undefined)) {
+      throw new Error("The selected project is no longer available.");
+    }
+    activePdfBlob = await copyPdfBlob(sourcePdf.blob);
+    contentId = sourcePdf.contentId;
+  }
   const transaction = database.transaction(["sessions", "pdfs"], "readwrite");
   void transaction.done.catch(() => undefined);
   const state = await requireExpectedRevision(transaction, expectedRevision);
@@ -648,7 +720,9 @@ export async function activateSavedProject(
   ]);
   const pdf =
     projectPdfRecord ?? (state.activeProjectId === projectId ? previousActivePdf : undefined);
-  if (!isProjectRecord(project) || !pdf) {
+  // Only the committing transaction can certify that the preview still refers
+  // to the current PDF, even if a different tab has since closed the project.
+  if (!isProjectRecord(project) || !pdf || contentId !== pdf.contentId) {
     return abort(transaction, new Error("The selected project is no longer available."));
   }
   let decoded: ReturnType<typeof deserializeSessionForRecovery>;
@@ -715,9 +789,10 @@ export async function replaceSavedSession(
   expectedRevision: string | null,
   projectId: string = crypto.randomUUID(),
   currentSession?: CurrentSession,
+  prepared?: PreparedSessionSnapshot,
 ): Promise<string> {
   return writeReplacedSession(
-    serializeSession(session),
+    prepared ? readPreparedSessionSnapshot(session, prepared) : serializeSession(session),
     session,
     pdfBlob,
     expectedRevision,
@@ -822,7 +897,9 @@ async function putProjectSnapshot(
       savedAt,
       pdfKey: key,
     }),
-    transaction.objectStore("pdfs").put({ key, blob: pdfBlob }),
+    // Every replacement (including recovery) writes a fresh detached copy. Legacy
+    // adoption and repair writers omit the ID, invalidating any earlier preview.
+    transaction.objectStore("pdfs").put({ key, blob: pdfBlob, contentId: crypto.randomUUID() }),
   ]);
 }
 

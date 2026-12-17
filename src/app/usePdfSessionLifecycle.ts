@@ -20,7 +20,6 @@ import type { CurrentSession } from "../types/domain";
 import {
   activateSavedProject,
   beginSessionMetadataSaveOnPageExit,
-  copyPdfBlob,
   closeActiveSession,
   discardSavedProject,
   discardSavedSession,
@@ -29,6 +28,7 @@ import {
   loadSavedSession,
   PersistenceLoadError,
   PersistenceConflictError,
+  preparePdfSnapshot,
   replaceSavedSession,
   replaceSavedSessionForRecovery,
   saveSessionMetadata,
@@ -43,7 +43,7 @@ import {
   type PreparedSessionSnapshot,
   type SessionRepairNeeded,
 } from "../services/persistenceCodec";
-import type { LoadedPdf } from "../services/pdf";
+import type { LoadedPdf, PdfSource } from "../services/pdf";
 import { stopPlanCompare } from "../features/planCompare/planCompareStore";
 import { setSymbolCount } from "../features/symbolCount/symbolCountStore";
 import { PdfUserError, validatePdfFile } from "../services/pdfValidation";
@@ -51,7 +51,7 @@ import type { PlatformProjectFileHandle } from "../services/platformFile";
 import {
   createProjectFile,
   projectFileName,
-  readProjectFileForRecovery,
+  readProjectFileForOpen,
 } from "../services/projectFile";
 import type { RecoveredPlanStartupWorkspace } from "./recoveredPlanStartupPreference";
 import type { WorkspaceModule } from "./workspaceState";
@@ -76,7 +76,7 @@ class StorageUnreadableError extends Error {
 interface PendingPdf {
   pdfId: string;
   projectId: string;
-  file: Blob;
+  pdfBlob: Blob;
   loaded: LoadedPdf;
   session: CurrentSession;
   loadGeneration: number;
@@ -185,6 +185,10 @@ export function usePdfSessionLifecycle({
   const [autosaveCycle, setAutosaveCycle] = useState(0);
   const autosaveStatusRef = useRef(autosaveStatus);
   const currentSessionRef = useRef(session);
+  const initialSnapshotRef = useRef<{
+    session: CurrentSession;
+    prepared: PreparedSessionSnapshot;
+  } | null>(null);
   // Created on the first confirmed save, so the history code stays out of the startup bundle.
   const undoHistoryWriterRef = useRef<UndoHistoryWriter | null>(null);
   const [projectOperationPending, setProjectOperationPending] = useState(false);
@@ -479,9 +483,14 @@ export function usePdfSessionLifecycle({
   useEffect(() => {
     const canAutosave = autosaveStatus === "available" || autosaveStatus === "repair-required";
     let preparedSnapshot: PreparedSessionSnapshot | undefined;
+    const initial = initialSnapshotRef.current;
+    initialSnapshotRef.current = null;
     if (canAutosave && session !== null) {
       try {
-        preparedSnapshot = prepareSessionSnapshot(session);
+        // The replacement transaction already prepared the very same immutable
+        // snapshot. An edit (even before this effect) always prepares its own.
+        preparedSnapshot =
+          initial?.session === session ? initial.prepared : prepareSessionSnapshot(session);
       } catch {
         // Historical repair states must remain in memory without scheduling a save.
       }
@@ -716,9 +725,9 @@ export function usePdfSessionLifecycle({
         }
 
         let saved = false;
-        let preparedPdfBlob: Blob = candidate.file;
+        const preparedPdfBlob = candidate.pdfBlob;
+        let initialSnapshot: PreparedSessionSnapshot | undefined;
         try {
-          preparedPdfBlob = await copyPdfBlob(candidate.file);
           previousSession = currentSessionRef.current;
           if (!canLeaveCurrentProject()) {
             updateAutosaveStatus(previousAutosaveStatus);
@@ -733,6 +742,9 @@ export function usePdfSessionLifecycle({
           }
           const persistablePrevious =
             previousSession && isSessionPersistable(previousSession) ? previousSession : undefined;
+          if (candidate.recoverySerializedSession === undefined) {
+            initialSnapshot = prepareSessionSnapshot(candidate.session);
+          }
           const revision = candidate.recoverySerializedSession
             ? await replaceSavedSessionForRecovery(
                 candidate.recoverySerializedSession,
@@ -747,6 +759,7 @@ export function usePdfSessionLifecycle({
                 expectedRevision,
                 candidate.projectId,
                 persistablePrevious,
+                initialSnapshot,
               );
           persistenceRevisionRef.current = revision;
           persistedSessionRef.current = candidate.session;
@@ -798,6 +811,10 @@ export function usePdfSessionLifecycle({
         setActiveProjectId(candidate.projectId);
         setLinkedFile(candidate.linkedFileHandle ?? null);
         setPdfBlob(preparedPdfBlob);
+        initialSnapshotRef.current =
+          saved && initialSnapshot
+            ? { session: candidate.session, prepared: initialSnapshot }
+            : null;
         currentSessionRef.current = candidate.session;
         loadSession(candidate.session);
         if (pdfLoadLifecycleRef.current.isCurrent(candidate.loadGeneration)) setError(null);
@@ -831,11 +848,15 @@ export function usePdfSessionLifecycle({
     });
   }
 
-  async function loadPdfRuntime(blob: Blob, name: string, generation: number) {
+  function loadPdfRuntime(
+    { openPdf }: Awaited<ReturnType<typeof importPdfRuntime>>,
+    source: PdfSource,
+    name: string,
+    generation: number,
+  ) {
     const lifecycle = pdfLoadLifecycleRef.current;
-    const { openPdf } = await importPdfRuntime();
     if (!lifecycle.isCurrent(generation)) throw new DOMException("Superseded", "AbortError");
-    return openPdf(blob, name, lifecycle.signal);
+    return openPdf(source, name, lifecycle.signal);
   }
 
   async function chooseFile(file: File) {
@@ -847,7 +868,11 @@ export function usePdfSessionLifecycle({
     let handedOff = false;
     try {
       validatePdfFile(file);
-      loaded = await loadPdfRuntime(file, file.name, loadGeneration);
+      const [{ bytes, pdfBlob }, runtime] = await Promise.all([
+        preparePdfSnapshot(file, pdfLoadLifecycleRef.current.signal),
+        importPdfRuntime(),
+      ]);
+      loaded = await loadPdfRuntime(runtime, bytes, file.name, loadGeneration);
       if (disposedRef.current || !pdfLoadLifecycleRef.current.isCurrent(loadGeneration)) {
         await destroyPdf(loaded);
         return;
@@ -860,7 +885,7 @@ export function usePdfSessionLifecycle({
       const candidate = {
         pdfId: crypto.randomUUID(),
         projectId: crypto.randomUUID(),
-        file,
+        pdfBlob,
         loaded,
         session: newSession,
         loadGeneration,
@@ -904,8 +929,16 @@ export function usePdfSessionLifecycle({
     try {
       const projectFile = await file;
       if (disposedRef.current || !pdfLoadLifecycleRef.current.isCurrent(loadGeneration)) return;
-      const imported = await readProjectFileForRecovery(projectFile);
-      loaded = await loadPdfRuntime(imported.pdfBlob, imported.session.pdf.name, loadGeneration);
+      const [imported, runtime] = await Promise.all([
+        readProjectFileForOpen(projectFile, pdfLoadLifecycleRef.current.signal),
+        importPdfRuntime(),
+      ]);
+      loaded = await loadPdfRuntime(
+        runtime,
+        imported.bytes,
+        imported.session.pdf.name,
+        loadGeneration,
+      );
       if (disposedRef.current || !pdfLoadLifecycleRef.current.isCurrent(loadGeneration)) {
         await destroyPdf(loaded);
         return;
@@ -916,7 +949,7 @@ export function usePdfSessionLifecycle({
       const candidate: PendingPdf = {
         pdfId: crypto.randomUUID(),
         projectId: crypto.randomUUID(),
-        file: imported.pdfBlob,
+        pdfBlob: imported.pdfBlob,
         loaded,
         session: imported.session,
         loadGeneration,
@@ -1046,8 +1079,12 @@ export function usePdfSessionLifecycle({
           : null;
       let savedProject = recoveryCandidate ?? (await loadSavedProject(projectId));
       if (!savedProject) throw new Error("The selected project is no longer available.");
-      const preparedPdfBlob = await copyPdfBlob(savedProject.pdfBlob);
-      loaded = await loadPdfRuntime(preparedPdfBlob, savedProject.session.pdf.name, loadGeneration);
+      const [{ bytes, pdfBlob: preparedPdfBlob }, runtime] = await Promise.all([
+        preparePdfSnapshot(savedProject.pdfBlob, pdfLoadLifecycleRef.current.signal),
+        importPdfRuntime(),
+      ]);
+      if (disposedRef.current || !pdfLoadLifecycleRef.current.isCurrent(loadGeneration)) return;
+      loaded = await loadPdfRuntime(runtime, bytes, savedProject.session.pdf.name, loadGeneration);
       if (disposedRef.current || !pdfLoadLifecycleRef.current.isCurrent(loadGeneration)) {
         await destroyPdf(loaded);
         loaded = null;
@@ -1102,6 +1139,7 @@ export function usePdfSessionLifecycle({
             projectId,
             expectedRevision,
             currentSession && isSessionPersistable(currentSession) ? currentSession : undefined,
+            preparedPdfBlob,
           );
           // Another tab can open, edit and close this project while the PDF loads,
           // returning the active revision to null. Use the snapshot read in the

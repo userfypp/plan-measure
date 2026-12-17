@@ -39,6 +39,7 @@ const CustomRatioDialog = recoverableLazy(
     import("./CustomRatioDialog").then((module) => ({ default: module.CustomRatioDialog })),
   ),
   "Custom ratio",
+  "direct",
 );
 export const preloadCustomRatioDialog = CustomRatioDialog.preload;
 
@@ -596,6 +597,7 @@ export function ScalesWorkspace({
               title: actionsDisabled ? spatialDisabledReason : undefined,
               onClick: (event) => {
                 if (actionsDisabled) event.preventDefault();
+                else void preloadCustomRatioDialog().catch(() => undefined);
               },
             }}
             className={styles.addScaleMenu}

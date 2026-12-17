@@ -7,11 +7,8 @@ import {
   type AnchoredMenuItem,
 } from "../components/ui";
 import { useRovingFocusGroup } from "../components/ui/rovingFocus";
-import type { ClassificationDimension, MeasurementDecimalPlaces } from "../types/domain";
 import { useShortcutAria, useShortcutLabel } from "../utils/shortcuts/store";
-import type { RecoveredPlanStartupWorkspace } from "./recoveredPlanStartupPreference";
-import { SettingsButton } from "./SettingsButton";
-import type { ProjectViewSettings } from "./SettingsDialog";
+import { SettingsButton, type SettingsButtonProps } from "./SettingsButton";
 import { recoverableLazy } from "./recoverableLazy";
 import { retryableImport } from "./retryableImport";
 import styles from "./AppBar.module.css";
@@ -19,7 +16,10 @@ import styles from "./AppBar.module.css";
 const Help = recoverableLazy(
   retryableImport(() => import("./HelpGuideDialog")),
   "Help",
+  "direct",
 );
+
+const prepareHelp = () => Help.preload().catch(() => undefined);
 
 const FEEDBACK_ITEMS: readonly AnchoredMenuItem[] = [
   {
@@ -45,22 +45,15 @@ const FEEDBACK_ITEMS: readonly AnchoredMenuItem[] = [
   },
 ];
 
-interface AppBarProps {
+export interface AppBarProps extends Omit<
+  SettingsButtonProps,
+  "trigger" | "triggerClassName" | "triggerQuiet"
+> {
   documentName: string | null;
   canExport: boolean;
   savedProjectCount?: number;
   canUndo?: boolean;
   canRedo?: boolean;
-  measurementDecimalPlaces?: MeasurementDecimalPlaces | null;
-  viewSettings?: ProjectViewSettings | null;
-  classificationDimensions?: readonly ClassificationDimension[];
-  projectHasPrices?: boolean;
-  keyboardAuthoringEnabled?: boolean;
-  confirmMeasurementDeletion?: boolean;
-  confirmValueDeletion?: boolean;
-  confirmDimensionDeletion?: boolean;
-  confirmScaleDeletion?: boolean;
-  recoveredPlanStartupWorkspace?: RecoveredPlanStartupWorkspace;
   onExport: () => void;
   onPrepareExport?: () => void;
   onOpenProjects?: () => void;
@@ -68,14 +61,6 @@ interface AppBarProps {
   onCloseProject?: () => void;
   onUndo?: () => void;
   onRedo?: () => void;
-  onMeasurementDecimalPlacesChange?: (decimalPlaces: MeasurementDecimalPlaces) => void;
-  onViewSettingsChange?: (settings: Partial<ProjectViewSettings>) => void;
-  onKeyboardAuthoringEnabledChange?: (enabled: boolean) => void;
-  onConfirmMeasurementDeletionChange?: (enabled: boolean) => void;
-  onConfirmValueDeletionChange?: (enabled: boolean) => void;
-  onConfirmDimensionDeletionChange?: (enabled: boolean) => void;
-  onConfirmScaleDeletionChange?: (enabled: boolean) => void;
-  onRecoveredPlanStartupWorkspaceChange?: (workspace: RecoveredPlanStartupWorkspace) => void;
 }
 
 function SettingsIcon() {
@@ -149,16 +134,6 @@ export function AppBar({
   savedProjectCount = 0,
   canUndo = false,
   canRedo = false,
-  measurementDecimalPlaces = null,
-  viewSettings = null,
-  classificationDimensions,
-  projectHasPrices,
-  keyboardAuthoringEnabled = false,
-  confirmMeasurementDeletion = true,
-  confirmValueDeletion = true,
-  confirmDimensionDeletion = true,
-  confirmScaleDeletion = true,
-  recoveredPlanStartupWorkspace = "scales",
   onExport,
   onPrepareExport,
   onOpenProjects,
@@ -166,14 +141,7 @@ export function AppBar({
   onCloseProject,
   onUndo,
   onRedo,
-  onMeasurementDecimalPlacesChange,
-  onViewSettingsChange,
-  onKeyboardAuthoringEnabledChange,
-  onConfirmMeasurementDeletionChange,
-  onConfirmValueDeletionChange,
-  onConfirmDimensionDeletionChange,
-  onConfirmScaleDeletionChange,
-  onRecoveredPlanStartupWorkspaceChange,
+  ...settingsProps
 }: AppBarProps) {
   const [help, setHelp] = useState(false);
   const actionsRef = useRef<HTMLDivElement>(null);
@@ -294,30 +262,15 @@ export function AppBar({
                 <path d="M8.25 8.25a1.8 1.8 0 1 1 2.8 1.5Q10 10.4 10 11.25M10 13.4v.08" />
               </svg>
             }
+            onPointerEnter={prepareHelp}
+            onFocus={prepareHelp}
             onClick={() => setHelp(true)}
           />
           <SettingsButton
             trigger={<SettingsIcon />}
             triggerClassName={styles.iconAction}
             triggerQuiet
-            measurementDecimalPlaces={measurementDecimalPlaces}
-            viewSettings={viewSettings}
-            classificationDimensions={classificationDimensions}
-            projectHasPrices={projectHasPrices}
-            keyboardAuthoringEnabled={keyboardAuthoringEnabled}
-            confirmMeasurementDeletion={confirmMeasurementDeletion}
-            confirmValueDeletion={confirmValueDeletion}
-            confirmDimensionDeletion={confirmDimensionDeletion}
-            confirmScaleDeletion={confirmScaleDeletion}
-            recoveredPlanStartupWorkspace={recoveredPlanStartupWorkspace}
-            onMeasurementDecimalPlacesChange={onMeasurementDecimalPlacesChange}
-            onViewSettingsChange={onViewSettingsChange}
-            onKeyboardAuthoringEnabledChange={onKeyboardAuthoringEnabledChange}
-            onConfirmMeasurementDeletionChange={onConfirmMeasurementDeletionChange}
-            onConfirmValueDeletionChange={onConfirmValueDeletionChange}
-            onConfirmDimensionDeletionChange={onConfirmDimensionDeletionChange}
-            onConfirmScaleDeletionChange={onConfirmScaleDeletionChange}
-            onRecoveredPlanStartupWorkspaceChange={onRecoveredPlanStartupWorkspaceChange}
+            {...settingsProps}
           />
         </div>
       </div>

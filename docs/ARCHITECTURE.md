@@ -41,7 +41,7 @@ Tests live next to the code (`*.test.ts(x)`).
 
 ## Lazy loading
 
-Heavy, on-demand UI loads with `import()` through `app/recoverableLazy` + `app/retryableImport`: the viewer, Takeoff, classifications, scale check, export, page browser, and the Settings, project library and scale dialogs (`SettingsButton` is the eager trigger of `SettingsDialog`) and the start screen's "What's new" button, which renders once its chunk is preloaded on idle (`app/WhatsNew.tsx`). Keep new dialogs and workspaces out of the static startup graph; `npm run perf:size` enforces the budget (see `docs/PERFORMANCE.md`).
+Heavy, on-demand UI loads with `import()` through `app/recoverableLazy` + `app/retryableImport`: the viewer, Takeoff, classifications, scale check, export, page browser, and the Settings, project library and scale dialogs (`SettingsButton` is the eager trigger of `SettingsDialog`) and the start screen's "What's new" button, which prepares its chunk on trigger intent (`app/WhatsNew.tsx`). Dialogs with no visible loading UI can use the direct reveal option to show content as soon as its module resolves; views with a skeleton keep the Suspense path. Keep new dialogs and workspaces out of the static startup graph; `npm run perf:size` enforces the budget (see `docs/PERFORMANCE.md`).
 
 ## Build output
 

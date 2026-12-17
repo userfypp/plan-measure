@@ -1,6 +1,7 @@
 import {
   Component,
   lazy,
+  useEffect,
   useState,
   type ComponentType,
   type ComponentProps,
@@ -38,17 +39,50 @@ class ModuleErrorBoundary extends Component<
 export function recoverableLazy<C extends ComponentType<any>>(
   load: () => Promise<{ default: C }>,
   name: string,
+  reveal: "suspense" | "direct" | (() => ReactNode) = "suspense",
 ) {
   let loaded: C | null = null;
+  let pending: ReturnType<typeof load> | undefined;
   const remember = () =>
-    load().then((module) => {
-      loaded = module.default;
-      return module;
-    });
-  const Module = lazy(remember) as unknown as ComponentType<ComponentProps<C>>;
+    (pending ??= load()
+      .then((module) => {
+        loaded = module.default;
+        return module;
+      })
+      .finally(() => {
+        pending = undefined;
+      }));
+  type Entry = ComponentType<ComponentProps<C>>;
+  const Module = (
+    reveal !== "suspense"
+      ? function LoadOnMount(props: ComponentProps<C>) {
+          const [Resolved, setResolved] = useState<Entry | null>(() => loaded);
+          useEffect(() => {
+            if (Resolved) return;
+            let current = true;
+            void remember().then(
+              ({ default: Component }) => {
+                if (current) setResolved(() => Component);
+              },
+              (error: unknown) => {
+                if (current)
+                  setResolved(() => () => {
+                    throw error;
+                  });
+              },
+            );
+            return () => {
+              current = false;
+            };
+          }, [Resolved]);
+          if (Resolved) return <Resolved {...props} />;
+          return typeof reveal === "function" ? reveal() : null;
+        }
+      : lazy(remember)
+  ) as Entry;
   function RecoverableLazyModule(props: ComponentProps<C>) {
-    // React 19 holds a Suspense reveal for ~300 ms after its fallback commits, so a module
-    // that is already downloaded renders directly. The type is fixed per mount to keep state.
+    // Keep component identity stable across preloading and mounted renders. A direct
+    // reveal can keep its own loading UI without waiting for a Suspense reveal.
     const [Resolved] = useState<ComponentType<ComponentProps<C>>>(() => loaded ?? Module);
     return (
       <ModuleErrorBoundary name={name}>

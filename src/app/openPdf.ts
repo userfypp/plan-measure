@@ -1,10 +1,10 @@
-import { loadPdf } from "../services/pdf";
+import { loadPdf, type PdfSource } from "../services/pdf";
 import { createPasswordPrompt, registerPasswordPrompt } from "./pdfPasswordPromptActions";
 
 // A plan has already loaded this chunk by the time its editor mounts.
 export { watchProjectTab } from "./projectTab";
 
-export async function openPdf(blob: Blob, name: string, signal: AbortSignal) {
+export async function openPdf(source: PdfSource, name: string, signal: AbortSignal) {
   const controller = new AbortController();
   const abort = () => controller.abort();
   if (signal.aborted) controller.abort();
@@ -14,7 +14,7 @@ export async function openPdf(blob: Blob, name: string, signal: AbortSignal) {
   try {
     if (controller.signal.aborted) throw new DOMException("Opening cancelled.", "AbortError");
     return await loadPdf(
-      blob,
+      source,
       async (incorrect) => {
         if (controller.signal.aborted) return null;
         if (!prompt) {

@@ -167,6 +167,21 @@ describe("PDF loading failures", () => {
     },
   );
 
+  it("passes saved bytes to the PDF worker without rereading them, including after a password retry", async () => {
+    const tasks: PDFDocumentLoadingTask[] = [];
+    mocked.getDocument.mockImplementation(realTaskSpy(tasks));
+    const bytes = Uint8Array.from(atob(PASSWORD_PROTECTED_PDF_BASE64), (c) => c.charCodeAt(0));
+    const ask = vi.fn(async (incorrect: boolean) => (incorrect ? "secret" : "wrong"));
+    const loaded = await loadPdf(bytes, ask);
+    try {
+      expect(mocked.getDocument.mock.calls[0]![0].data).toBe(bytes);
+      expect(loaded.document.numPages).toBe(1);
+      expect(ask.mock.calls).toEqual([[false], [true]]);
+    } finally {
+      await loaded.loadingTask.destroy();
+    }
+  });
+
   it("destroys the encrypted document on cancellation without logging an error", async () => {
     const tasks: PDFDocumentLoadingTask[] = [];
     mocked.getDocument.mockImplementation(realTaskSpy(tasks));

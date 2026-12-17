@@ -113,6 +113,37 @@ try {
     },
   );
 
+  await check("A first PDF open fetches the editor while the worker is still loading", async () => {
+    const direct = await browser.newPage({ serviceWorkers: "block" });
+    const worker = Promise.withResolvers();
+    try {
+      direct.on("pageerror", (error) => problems.push(`Direct PDF: ${error.message}`));
+      await direct.addInitScript(() => {
+        window.requestIdleCallback = () => 0;
+      });
+      // Withhold idle work and the worker script. A sequential open would
+      // now be stuck waiting for the worker before requesting the viewer.
+      const viewer = /\/assets\/PdfViewer-[\w-]+\.js$/;
+      await direct.route("**/pdf.worker.min-*.mjs", async (route) => {
+        await worker.promise;
+        await route.continue();
+      });
+      await direct.goto(url);
+      const open = direct.getByRole("button", { name: "Open PDF", exact: true });
+      const [chooser] = await Promise.all([direct.waitForEvent("filechooser"), open.click()]);
+      await Promise.all([
+        direct.waitForRequest(viewer),
+        direct.waitForRequest("**/pdf.worker.min-*.mjs"),
+        chooser.setFiles(path.join(repo, "assets/orchard-house-sample.pdf")),
+      ]);
+      worker.resolve();
+      await direct.locator('canvas[aria-label^="PDF page"]').first().waitFor();
+    } finally {
+      worker.resolve();
+      await direct.close();
+    }
+  });
+
   await check("Sample project", async () => {
     await page.goto(`${url}?sample=1`);
     const canvas = page.locator('canvas[aria-label^="PDF page"]').first();
