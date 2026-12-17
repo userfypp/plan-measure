@@ -1002,10 +1002,10 @@ export function usePdfSessionLifecycle({
       const current = currentSessionRef.current;
       if ((!projectId || projectId === activeProjectIdRef.current) && current && pdfBlob) {
         if (direct) {
-          const file = await buildProjectBlob(current, pdfBlob);
           const { saveDirectProjectFile } = await loadPlatformFile();
+          // Build (and hash) the project only after the picker opens, while the click is still active.
           const handle = await saveDirectProjectFile(
-            file,
+            () => buildProjectBlob(current, pdfBlob),
             projectFileName(current.pdf.name),
             linkedFileHandleRef.current,
           );

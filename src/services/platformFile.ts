@@ -195,9 +195,13 @@ async function ensureWritePermission(handle: PlatformProjectFileHandle): Promise
   }
 }
 
-/** Writes a project blob directly to an existing handle or prompts for a destination file. */
+/**
+ * Writes a project blob directly to an existing handle or prompts for a destination file.
+ * A function is called only after the destination is chosen, so slow preparation (such as
+ * hashing) does not run before the native picker opens while the user gesture is still active.
+ */
 export async function saveDirectProjectFile(
-  blob: Blob,
+  blob: Blob | (() => Promise<Blob>),
   suggestedName: string,
   existingHandle: PlatformProjectFileHandle | null = null,
 ): Promise<PlatformProjectFileHandle | null> {
@@ -226,9 +230,10 @@ export async function saveDirectProjectFile(
     }
   }
   await ensureWritePermission(target);
+  const data = typeof blob === "function" ? await blob() : blob;
   const writable = await target.createWritable();
   try {
-    await writable.write(blob);
+    await writable.write(data);
     await writable.close();
   } catch (error) {
     await writable.abort?.().catch(() => undefined);

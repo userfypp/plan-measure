@@ -116,6 +116,24 @@ describe("platformFile adapter", () => {
     expect(await saveDirectProjectFile(blob, "plan.planispan", null)).toBeNull();
   });
 
+  it("opens the save picker before preparing the project blob", async () => {
+    const picked = makeHandle("picked.planispan");
+    const order: string[] = [];
+    win.showSaveFilePicker = vi.fn(async () => {
+      order.push("picker");
+      return picked;
+    });
+    const data = new Blob(["content"]);
+    const prepare = vi.fn(async () => {
+      order.push("prepare");
+      return data;
+    });
+
+    await saveDirectProjectFile(prepare, "plan.planispan", null);
+    expect(order).toEqual(["picker", "prepare"]);
+    expect(picked.write).toHaveBeenCalledWith(data);
+  });
+
   it("rejects saving when write permission is denied", async () => {
     const denied = makeHandle("locked.planmeasure", undefined, "denied");
     await expect(
