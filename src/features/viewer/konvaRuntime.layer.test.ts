@@ -4,6 +4,8 @@ import { Util } from "konva/lib/Util";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushBatchDraw } from "./konvaRuntime";
 
+import { trackIsolatedDragScene } from "./isolatedDragScene";
+
 // jsdom has no 2D context. These tests count draws and never paint, so every context method is a
 // no-op.
 beforeEach(() => {
@@ -130,6 +132,57 @@ describe("layer batch draw", () => {
     expect(Util.requestAnimFrame).toHaveBeenCalledWith(expect.any(Function), window);
     stage.destroy();
     container.remove();
+  });
+});
+
+describe("drag release hit refresh", () => {
+  function hiddenSource() {
+    const { layer, scene, hit } = countedLayer();
+    const source = new Konva.Group({ visible: false });
+    const node = new Konva.Group();
+    source.add(node);
+    layer.add(source);
+    // Konva marks the real node stopped before the synchronous draw.
+    const dragging = vi.spyOn(node, "isDragging").mockReturnValue(true);
+    const untrack = trackIsolatedDragScene(node, source);
+    layer.draw();
+    scene.mockClear();
+    hit.mockClear();
+    dragging.mockReturnValue(false);
+    return { layer, scene, hit, source, untrack };
+  }
+
+  it("refreshes only hits for a stopped drag with a clean hidden original, then restores full redraw", () => {
+    const { layer, scene, hit, source, untrack } = hiddenSource();
+    layer.draw();
+    expect(scene).not.toHaveBeenCalled();
+    expect(hit).toHaveBeenCalledOnce();
+    untrack();
+    source.visible(true);
+    layer.draw();
+    expect(scene).toHaveBeenCalledOnce();
+    expect(hit).toHaveBeenCalledTimes(2);
+  });
+
+  it("redraws a resized canvas even if no scene request was queued", () => {
+    const { layer, scene, untrack } = hiddenSource();
+    layer.getCanvas().setSize(20, 20);
+    layer.draw();
+    expect(scene).toHaveBeenCalledOnce();
+    untrack();
+  });
+
+  it("does not suppress pending scene changes or beforeDraw/draw listeners", () => {
+    const { layer, scene, hit, untrack } = hiddenSource();
+    layer.batchDraw();
+    layer.draw();
+    expect(scene).toHaveBeenCalledOnce();
+    expect(hit).toHaveBeenCalledOnce();
+    layer.on("draw", vi.fn());
+    layer.draw();
+    expect(scene).toHaveBeenCalledTimes(2);
+    expect(hit).toHaveBeenCalledTimes(2);
+    untrack();
   });
 });
 

@@ -41,6 +41,7 @@ vi.mock("konva/lib/Group", () => ({
 }));
 vi.mock("konva/lib/shapes/Text", () => ({
   Text: class {
+    destroy() {}
     constructor(readonly props: { text?: string; fontSize?: number; padding?: number }) {}
     width() {
       const { text = "", fontSize = 12, padding = 0 } = this.props;

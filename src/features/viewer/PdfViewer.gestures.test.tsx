@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import {
   canvas,
+  controlledRenderTask,
+  drawImage,
   createPdfDocument,
   createPdfPage,
   konvaCapture,
@@ -58,7 +60,7 @@ async function start(count = 200) {
   return { step, wheel, frames, pdf, group: pageGroupNode() };
 }
 
-afterEach(() => resetAppPreferences());
+afterEach(() => act(() => resetAppPreferences()));
 
 it("clamps extreme wheel input to 10% and the configured maximum", async () => {
   setAppPreference("maxZoom", 4);
@@ -205,3 +207,138 @@ it.each(["blur", "hidden"])(
     expect(annotations().isPanning).toBe(false);
   },
 );
+
+it.each([false, true])(
+  "preempts an obsolete PDF.js frame and still sharpens after cancelling deltas (%s)",
+  async (netZero) => {
+    const { step, wheel, frames, pdf } = await start(0);
+    const stale = controlledRenderTask(false);
+    pdf.render.mockReturnValueOnce(stale.task);
+    await step();
+    const priorWidth = canvas().style.width;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(90);
+    });
+    expect(pdf.render).toHaveBeenCalledTimes(2);
+    expect(drawImage).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      wheel(-100);
+      // PDF.js can already be in this frame's queue, before Konva applies the new zoom.
+      expect(stale.cancel).toHaveBeenCalledOnce();
+      if (netZero) wheel(100);
+      frames.flush();
+    });
+    expect(canvas().style.width === priorWidth).toBe(netZero);
+    await act(async () => stale.resolve());
+    expect(drawImage).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(89);
+    });
+    expect(pdf.render).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(pdf.render).toHaveBeenCalledTimes(3);
+    expect(drawImage).toHaveBeenCalledTimes(2);
+    expect(drawImage.mock.calls[1]![0]).toBe(pdf.render.mock.calls[2]![0].canvas);
+  },
+);
+
+it("does not start a sharp render while the next wheel step is queued", async () => {
+  setAppPreference("renderDelayMs", 50);
+  const { step, wheel, frames, pdf } = await start(0);
+  await step();
+  await act(async () => {
+    vi.advanceTimersByTime(49);
+    wheel(-100);
+    await vi.advanceTimersByTimeAsync(501);
+  });
+  expect(pdf.render).toHaveBeenCalledTimes(1);
+  await act(async () => frames.flush());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(50);
+  });
+  expect(pdf.render).toHaveBeenCalledTimes(2);
+});
+
+it("invalidates the prior PDF timer in the wheel frame, before React effect cleanup", async () => {
+  setAppPreference("renderDelayMs", 50);
+  const { step, wheel, frames, pdf } = await start(0);
+  await step();
+  await act(async () => {
+    vi.advanceTimersByTime(49);
+    wheel(-100);
+    frames.flush();
+    // The target has changed, but React has not yet cleaned up the old effect.
+    vi.advanceTimersByTime(1);
+    expect(pdf.render).toHaveBeenCalledTimes(1);
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(50);
+  });
+  expect(pdf.render).toHaveBeenCalledTimes(2);
+  expect(drawImage).toHaveBeenCalledTimes(2);
+  expect(drawImage.mock.calls[1]![0]).toBe(pdf.render.mock.calls[1]![0].canvas);
+});
+
+it("does not interrupt the sharp render when already at the wheel zoom limit", async () => {
+  setAppPreference("maxZoom", 4);
+  const { step, wheel, frames, pdf } = await start(0);
+  const current = controlledRenderTask();
+  pdf.render.mockReturnValueOnce(current.task);
+  await step(-10000);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(90);
+  });
+  expect(pdf.render).toHaveBeenCalledTimes(2);
+  await act(async () => {
+    wheel(-100);
+    frames.flush();
+  });
+  expect(current.cancel).not.toHaveBeenCalled();
+  await act(async () => current.resolve());
+  expect(drawImage.mock.calls[1]![0]).toBe(pdf.render.mock.calls[1]![0].canvas);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(150);
+  });
+  expect(pdf.render).toHaveBeenCalledTimes(2);
+});
+
+it("cancels a superseded detail frame and redraws only the final detail", async () => {
+  const { step, wheel, frames, pdf } = await start(0);
+  const stale = controlledRenderTask(false);
+  const current = controlledRenderTask();
+  pdf.render.mockReturnValueOnce(current.task).mockReturnValueOnce(stale.task);
+  await step(-2150);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(90);
+  });
+  await act(async () => vi.dynamicImportSettled());
+  expect(pdf.render.mock.calls[2]![0].transform).toBeDefined();
+  await act(async () => current.resolve());
+  await act(async () => {
+    wheel(-100);
+    expect(stale.cancel).toHaveBeenCalledOnce();
+    frames.flush();
+  });
+  await act(async () => stale.resolve());
+  expect(drawImage).toHaveBeenCalledTimes(2);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(90);
+  });
+  await act(async () => vi.dynamicImportSettled());
+  expect(pdf.render.mock.calls[3]![0].transform).toBeDefined();
+  expect(drawImage).toHaveBeenCalledTimes(3);
+  expect(drawImage.mock.calls[2]![0]).toBe(pdf.render.mock.calls[3]![0].canvas);
+});
+
+it("commits one updated stage per wheel step, without repainting to retain the transform", async () => {
+  const { step } = await start(0);
+  const initial = transform();
+  const renders = konvaCapture.stages.length;
+  await step();
+  expect(transform().zoom).toBeCloseTo(initial.zoom * Math.exp(0.2));
+  expect(parseFloat(canvas().style.width)).toBeCloseTo(transform().zoom * 600);
+  expect(konvaCapture.stages.length - renders).toBe(1);
+});

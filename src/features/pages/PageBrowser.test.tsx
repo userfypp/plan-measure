@@ -187,6 +187,38 @@ describe("page browser", () => {
     expect(input("Search labels")).toBe(document.activeElement);
     expect(container.querySelector(`[title="${labels[399]}"]`)).not.toBeNull();
   });
+  it("keeps a distant thumbnail under the pointer when the list receives focus", async () => {
+    await mount();
+    // The pressed row is only partly visible; revealing either option
+    // before mouseup can move it away from the original click.
+    const top = 498 * PAGE_ROW_HEIGHT - 50;
+    await act(async () => {
+      list().scrollTop = top;
+      list().dispatchEvent(new Event("scroll"));
+    });
+    const row = container.querySelector<HTMLElement>('[data-page-number="500"]')!;
+    expect(document.activeElement).toBe(input("Search labels"));
+    // The browser moves focus between mousedown and click, not after click.
+    await act(async () => {
+      row.firstElementChild!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    });
+    await act(async () => list().focus());
+    expect(list().scrollTop).toBe(top);
+    expect(row.isConnected).toBe(true);
+    expect(navigate).not.toHaveBeenCalled();
+    await act(async () => row.click());
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(500);
+    expect(list().getAttribute("aria-activedescendant")).toBe(row.id);
+    // Focusing the list again by keyboard still reveals its active option.
+    await act(async () => {
+      input("Search labels").focus();
+      list().scrollTop = 0;
+      list().dispatchEvent(new Event("scroll"));
+    });
+    await act(async () => list().focus());
+    expect(list().scrollTop).toBe(498 * PAGE_ROW_HEIGHT);
+    expect(list().getAttribute("aria-activedescendant")).toBe(row.id);
+  });
   it("requests only the new window on fast scroll and stops all requests on unmount", async () => {
     await mount();
     await act(async () => {

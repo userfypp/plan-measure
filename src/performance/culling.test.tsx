@@ -16,6 +16,7 @@ vi.mock("react-konva", () => ({
 }));
 vi.mock("konva/lib/shapes/Text", () => ({
   Text: class {
+    destroy() {}
     width() {
       return 10;
     }

@@ -212,8 +212,24 @@ export class ThumbnailQueue {
     this.active.task?.cancel();
   }
   private schedule = () => {
-    if (mainPdfBusy(this.document)) this.cancel();
-    if (this.disposed || this.timer !== null) return;
+    if (this.disposed) return;
+    if (mainPdfBusy(this.document)) {
+      this.cancel();
+      return;
+    }
+    if (this.timer !== null) return;
+    // Zoom moves foreground priority on every frame. Do not start a timer
+    // just to discover that the current window already has every preview.
+    if (
+      !this.reportedDeferred &&
+      !this.wanted.some(
+        (number) =>
+          !this.completedWindow.has(number) &&
+          !this.failed.has(number) &&
+          !this.cache.has(String(number)),
+      )
+    )
+      return;
     this.timer = setTimeout(() => {
       this.timer = null;
       void this.pump();

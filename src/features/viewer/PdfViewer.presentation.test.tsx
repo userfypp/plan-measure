@@ -148,3 +148,36 @@ it("moves the grid beyond its original line cap on a very large page", async () 
   expect(context.moveTo.mock.calls.at(-1)).toEqual([0, 31350]);
   expect(context.strokeShape).toHaveBeenCalledExactlyOnceWith(grid);
 });
+
+it("retains the last zoom and annotation page together until the next raster is ready", async () => {
+  const next = controlledRenderTask();
+  const pdf = createPdfDocument({
+    1: createPdfPage().page,
+    2: createPdfPage(() => next.task).page,
+  }).document;
+  const first = createPageState(1);
+  let zoomIn: () => void = () => {
+    throw new Error("Missing zoom action");
+  };
+  await mountViewer(pdf, {
+    strict: true,
+    page: first,
+    registerNavigation: (commands) => {
+      zoomIn = commands.onZoomIn;
+    },
+  });
+  const fit = canvas(1).style.width;
+  await act(async () => zoomIn());
+  const width = canvas(1).style.width;
+  expect(width).not.toBe(fit);
+  const transform = konvaCapture.annotationLayers.at(-1)?.transform;
+  expect(transform).toBeDefined();
+  konvaCapture.annotationLayers.length = 0;
+  await mountViewer(pdf, { strict: true, page: createPageState(2) });
+  expect(canvas(1).style.width).toBe(width);
+  const retained = konvaCapture.annotationLayers.filter((layer) => layer.page === first);
+  expect(retained.length).toBeGreaterThan(0);
+  for (const layer of retained) expect(layer.transform).toEqual(transform);
+  await act(async () => next.resolve());
+  expect(canvas(2).style.width).toBe(fit);
+});

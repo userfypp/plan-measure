@@ -238,6 +238,47 @@ describe("findSymbolMatches", () => {
     ).toEqual({ matches: [], failure: "empty" });
   });
 
+  it("keeps exact scores and cutoff ties while sliding odd sparse boxes up to page edges", () => {
+    const width = 131,
+      height = 89;
+    const data = new Uint8Array(width * height).fill(255);
+    const box = { x: 0, y: 0, width: 31, height: 21 };
+    // An asymmetric pattern at both corners and an odd offset, with varying contrast.
+    const corners = [
+      [0, 0, 0],
+      [53, 37, 75],
+      [100, 68, 85],
+    ] as const;
+    for (const [x, y, tint] of corners) {
+      for (let u = 0; u < box.width; u++) data[y * width + x + u] = u % 2 ? tint : 0;
+      for (let v = 0; v < box.height; v++) data[(v + y) * width + x] = v % 2 ? tint : 0;
+      for (let v = 4; v < 11; v++) data[(v + y) * width + x + v] = 100;
+    }
+
+    // Direct full-window correlation, including the paper and every row and column.
+    const ink = (x: number, y: number) =>
+      Array.from(
+        { length: box.width * box.height },
+        (_, i) => 255 - data[(y + Math.floor(i / box.width)) * width + x + (i % box.width)]!,
+      );
+    const template = ink(0, 0);
+    const total = (a: number[]) => a.reduce((s, n) => s + n, 0);
+    const centeredProduct = (a: number[], b: number[]) =>
+      total(a.map((n, i) => n * b[i]!)) - (total(a) * total(b)) / a.length;
+    const expected = corners.map(([x, y]) => {
+      const window = ink(x, y);
+      const score =
+        centeredProduct(window, template) /
+        Math.sqrt(centeredProduct(template, template) * centeredProduct(window, window));
+      return { ...box, x: x + box.width / 2, y: y + box.height / 2, score };
+    });
+    const search = (minScore: number) =>
+      findSymbolMatches({ width, height, data }, box, { orientations: false, minScore }).matches;
+    const cutoff = expected[2]!.score;
+    expect(search(cutoff)).toEqual(expected);
+    expect(search(cutoff + Number.EPSILON)).toEqual(expected.slice(0, 2));
+  });
+
   it("matches on a large sheet through the reduced levels", () => {
     const sheet = new Sheet(1400, 1000);
     for (let y = 40; y < 1000; y += 120) sheet.line(0, y, 1399, y);

@@ -257,6 +257,36 @@ describe("demand-driven thumbnails", () => {
       expect(viewport.width > viewport.height).toBe(rotation % 180 === 0);
     },
   );
+  it("does not schedule thumbnail work on zoom once the visible window is complete", async () => {
+    const pdf = pdfDouble({ automatic: true });
+    const main = {};
+    const background = raster(900, 600);
+    const notify = vi.fn();
+    const thumbnails = new ThumbnailQueue(pdf.document, notify, DEFERRED_PREVIEW_FILE_BYTES);
+    queues.push(thumbnails);
+    setMainPdfRasterSource(pdf.document, (number) => (number === 1 ? background : undefined));
+    thumbnails.setWindow([1]);
+    await tick();
+    const schedule = vi.spyOn(globalThis, "setTimeout");
+    const count = notify.mock.calls.length;
+    for (let frame = 0; frame < 16; frame++) {
+      setMainPdfBusy(pdf.document, main, true);
+      setMainPdfBusy(pdf.document, main, false);
+      await tick();
+    }
+    expect(schedule).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledTimes(count);
+    expect(pdf.getPage).not.toHaveBeenCalled();
+
+    // A changed window can still report deferred work and start real requests.
+    thumbnails.setWindow([1, 2]);
+    await tick();
+    expect(thumbnails.deferred).toBe(true);
+    thumbnails.loadDeferred();
+    await tick();
+    expect(pdf.getPage.mock.calls).toEqual([[2]]);
+    expect(thumbnails.deferred).toBe(false);
+  });
   it("copies a completed main background without decoding the page again", async () => {
     vi.stubGlobal("devicePixelRatio", 2);
     const pdf = pdfDouble({ automatic: true });

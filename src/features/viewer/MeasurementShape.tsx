@@ -19,6 +19,7 @@ import type { Circle as KonvaCircleNode } from "konva/lib/shapes/Circle";
 import type { Label as KonvaLabelNode } from "konva/lib/shapes/Label";
 import { Text as KonvaTextNode } from "konva/lib/shapes/Text";
 import type { Line as KonvaLineNode } from "konva/lib/shapes/Line";
+import { trackIsolatedDragScene } from "./isolatedDragScene";
 import { Circle, Group, Label, Line, Tag, Text } from "react-konva";
 import type { KonvaEventObject } from "konva/lib/Node";
 import { useMeasurementCommands } from "../../app/sessionState";
@@ -255,6 +256,7 @@ export const MeasurementShape = memo(function MeasurementShape({
   const pinnedDragNodeRef = useRef<{
     node: KonvaNode;
     bound: KonvaNodeConfig["dragBoundFunc"];
+    untrackScene: () => void;
   } | null>(null);
   const vertexDragStateRef = useRef(createMeasurementVertexDragState());
   const vertexDragPreparationRef = useRef<MeasurementVertexDragPreparation | null>(null);
@@ -530,7 +532,11 @@ export const MeasurementShape = memo(function MeasurementShape({
     source.visible(false);
 
     const position = node.getAbsolutePosition();
-    pinnedDragNodeRef.current = { node, bound: node.dragBoundFunc() };
+    pinnedDragNodeRef.current = {
+      node,
+      bound: node.dragBoundFunc(),
+      untrackScene: trackIsolatedDragScene(node, source),
+    };
     node.dragBoundFunc(() => position);
     return true;
   }
@@ -538,7 +544,10 @@ export const MeasurementShape = memo(function MeasurementShape({
   const releaseDragPreview = useCallback(() => {
     const pinned = pinnedDragNodeRef.current;
     pinnedDragNodeRef.current = null;
-    if (pinned) pinned.node.setAttr("dragBoundFunc", pinned.bound);
+    if (pinned) {
+      pinned.untrackScene();
+      pinned.node.setAttr("dragBoundFunc", pinned.bound);
+    }
     const preview = dragPreviewRef.current;
     dragPreviewRef.current = null;
     if (!preview) return;

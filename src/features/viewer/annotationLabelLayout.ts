@@ -97,6 +97,8 @@ export function measureLabelText(
     width: maxWidthScreenPx === undefined ? width : Math.min(width, maxWidthScreenPx / zoom),
     height: textNode.height(),
   };
+  // Detached Text nodes still register a hit color. Cache only the dimensions, not the shape.
+  textNode.destroy();
   if (bucket.size < 4096) bucket.set(text, dimensions);
   return dimensions;
 }

@@ -68,6 +68,8 @@ const COARSE_KEEP = 1500;
 const COARSE_SLACK = 0.25;
 const LEVEL_SLACK = 0.12;
 const REFINE_RADIUS = 2;
+/** Keep per-template sparse refinement scratch bounded even on full-sheet selections. */
+const MAX_SPARSE_REFINE_PIXELS = 128 * 128;
 
 export function findSymbolMatches(
   image: GrayImage,
@@ -308,6 +310,24 @@ interface Candidate {
   score: number;
 }
 
+/** Row offsets use the stride of the image, not the stride of the template. */
+function sparseTemplate(template: Plane, width: number, terms: number) {
+  const { width: tw, height: th } = template;
+  const sparseOffsets = new Int32Array(terms);
+  const sparseValues = new Uint8Array(terms);
+  let term = 0;
+  for (let y = 0; y < th; y += 1) {
+    for (let x = 0; x < tw; x += 1) {
+      const value = template.data[y * tw + x]!;
+      if (value === 0) continue;
+      sparseOffsets[term] = y * width + x;
+      sparseValues[term] = value;
+      term += 1;
+    }
+  }
+  return { sparseOffsets, sparseValues };
+}
+
 function coarseCandidates(
   image: Plane,
   sums: IntegralSums,
@@ -319,25 +339,10 @@ function coarseCandidates(
   const th = template.height;
   if (tw > width || th > height) return [];
   const count = tw * th;
-  const offsets: number[] = [];
-  const values: number[] = [];
-  let templateSum = 0;
-  let templateSquares = 0;
-  for (let y = 0; y < th; y += 1) {
-    for (let x = 0; x < tw; x += 1) {
-      const value = template.data[y * tw + x]!;
-      if (value === 0) continue;
-      offsets.push(y * width + x);
-      values.push(value);
-      templateSum += value;
-      templateSquares += value * value;
-    }
-  }
-  const templateVariance = templateSquares - (templateSum * templateSum) / count;
-  if (templateVariance <= 0) return [];
-  const sparseOffsets = Int32Array.from(offsets);
-  const sparseValues = Float32Array.from(values);
-  const terms = sparseOffsets.length;
+  const stats = templateStats(template);
+  if (!stats) return [];
+  const { sum: templateSum, variance: templateVariance, terms } = stats;
+  const { sparseOffsets, sparseValues } = sparseTemplate(template, width, terms);
   // A window with far less or far more ink than the symbol cannot reach the score floor.
   const leastInk = templateSum * 0.4;
   const mostInk = templateSum * 2.5;
@@ -409,6 +414,16 @@ function refine(
 ): Candidate[] {
   const stats = templateStats(template);
   if (!stats) return [];
+  // Zero can win a tie outside the image when the public score floor is nonpositive.
+  // Keep the direct scorer for that case and for large or dense templates.
+  if (
+    minScore > 0 &&
+    candidates.length &&
+    template.data.length <= MAX_SPARSE_REFINE_PIXELS &&
+    stats.terms * 2 <= template.data.length
+  ) {
+    return refineSparse(image, template, candidates, minScore, stats);
+  }
   const refined: Candidate[] = [];
   for (const candidate of candidates) {
     let best: Candidate | null = null;
@@ -425,7 +440,69 @@ function refine(
   return refined;
 }
 
+/**
+ * At a fixed y the five neighbouring windows differ only in their first and last
+ * columns. Slide the two window sums and visit only ink when computing the dot
+ * product. Pixel products and sums are exact integers, without rounding.
+ */
+function refineSparse(
+  image: Plane,
+  template: Plane,
+  candidates: Candidate[],
+  minScore: number,
+  stats: TemplateStats,
+): Candidate[] {
+  const refined: Candidate[] = [];
+  const { width: tw, height: th } = template;
+  const count = tw * th;
+  const { sparseOffsets, sparseValues } = sparseTemplate(template, image.width, stats.terms);
+  const { data, width } = image;
+  for (const candidate of candidates) {
+    let best: Candidate | null = null;
+    const left = Math.max(0, candidate.x * 2 - REFINE_RADIUS);
+    const right = Math.min(width - tw, candidate.x * 2 + REFINE_RADIUS);
+    const top = Math.max(0, candidate.y * 2 - REFINE_RADIUS);
+    const bottom = Math.min(image.height - th, candidate.y * 2 + REFINE_RADIUS);
+    for (let y = top; y <= bottom; y += 1) {
+      let sum = 0;
+      let squares = 0;
+      for (let x = left; x <= right; x += 1) {
+        const origin = y * width + x;
+        if (x === left) {
+          for (let row = 0; row < th; row += 1) {
+            const start = origin + row * width;
+            for (let col = 0; col < tw; col += 1) {
+              const value = data[start + col]!;
+              sum += value;
+              squares += value * value;
+            }
+          }
+        } else {
+          for (let row = 0; row < th; row += 1) {
+            const start = origin + row * width;
+            const entered = data[start + tw - 1]!;
+            const leftBehind = data[start - 1]!;
+            sum += entered - leftBehind;
+            squares += entered * entered - leftBehind * leftBehind;
+          }
+        }
+        const variance = squares - (sum * sum) / count;
+        if (variance <= 1e-6) continue;
+        let cross = 0;
+        for (let i = 0; i < sparseOffsets.length; i += 1) {
+          cross += data[origin + sparseOffsets[i]!]! * sparseValues[i]!;
+        }
+        const score = (cross - (sum * stats.sum) / count) / Math.sqrt(variance * stats.variance);
+        if (score >= minScore && (!best || score > best.score)) best = { x, y, score };
+      }
+    }
+    if (best) refined.push(best);
+  }
+  return refined;
+}
+
 interface TemplateStats {
+  terms: number;
   sum: number;
   variance: number;
 }
@@ -433,13 +510,15 @@ interface TemplateStats {
 function templateStats(template: Plane): TemplateStats | null {
   let sum = 0;
   let squares = 0;
+  let terms = 0;
   for (let index = 0; index < template.data.length; index += 1) {
     const value = template.data[index]!;
+    if (value !== 0) terms += 1;
     sum += value;
     squares += value * value;
   }
   const variance = squares - (sum * sum) / template.data.length;
-  return variance > 0 ? { sum, variance } : null;
+  return variance > 0 ? { terms, sum, variance } : null;
 }
 
 function scoreAt(

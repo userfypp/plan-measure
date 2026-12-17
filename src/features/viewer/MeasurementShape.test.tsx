@@ -87,6 +87,7 @@ vi.mock("react-konva", () => ({
           },
         }),
         getAbsolutePosition: () => ({ x: 0, y: 0 }),
+        getLayer: () => null,
         dragBoundFunc: () => boundFn,
       };
     } else if (ref) {
@@ -130,6 +131,7 @@ vi.mock("konva/lib/Group", () => ({
 vi.mock("konva/lib/shapes/Text", () => ({
   Text: class MockKonvaText {
     constructor(readonly props: { text?: string; fontSize?: number; padding?: number }) {}
+    destroy() {}
     width() {
       return (
         (this.props.text?.length ?? 0) * (this.props.fontSize ?? 12) * 0.6 +
@@ -157,6 +159,7 @@ function konvaMouseEvent(
     y: () => 0,
     position: vi.fn(),
     getAbsolutePosition: () => ({ x: 0, y: 0 }),
+    getLayer: () => null,
     dragBoundFunc: vi.fn(() => vi.fn()),
     setAttr: vi.fn(),
     isDragging: vi.fn(() => false),
@@ -286,6 +289,7 @@ describe("MeasurementShape drag previews and touch interactions", () => {
       y: () => 0,
       position: vi.fn(),
       getAbsolutePosition: () => ({ x: 0, y: 0 }),
+      getLayer: () => null,
       dragBoundFunc: () => vi.fn(),
       setAttr: vi.fn(),
     };
@@ -455,6 +459,7 @@ describe("MeasurementShape drag previews and touch interactions", () => {
       y: () => 0,
       position: vi.fn(),
       getAbsolutePosition: () => ({ x: 0, y: 0 }),
+      getLayer: () => null,
       dragBoundFunc: vi.fn(() => vi.fn()),
       setAttr: vi.fn(),
       isDragging: vi.fn(() => false),
@@ -510,6 +515,7 @@ describe("MeasurementShape drag previews and touch interactions", () => {
       y: () => 0,
       position: vi.fn(),
       getAbsolutePosition: () => ({ x: 0, y: 0 }),
+      getLayer: () => null,
       dragBoundFunc: vi.fn(() => vi.fn()),
       setAttr: vi.fn(),
       isDragging: vi.fn(() => false),
