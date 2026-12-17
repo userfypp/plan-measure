@@ -12,6 +12,8 @@ import { resetAppPreferences, setAppPreference } from "../utils/appPreferences";
 import { PdfLoadLifecycle } from "./pdfLoadLifecycle";
 import type { ReplacePdfPayload } from "./overlayState";
 import * as pdfService from "../services/pdf";
+import * as platformFile from "../services/platformFile";
+import type { PlatformProjectFileHandle } from "../services/platformFile";
 import * as persistenceService from "../services/persistence";
 import * as storagePersistence from "../services/storagePersistence";
 import * as persistenceCodec from "../services/persistenceCodec";
@@ -1432,6 +1434,126 @@ describe("workspace initialization", () => {
       if (originalRevoke) Object.defineProperty(URL, "revokeObjectURL", originalRevoke);
       else Reflect.deleteProperty(URL, "revokeObjectURL");
     }
+  });
+
+  it("keeps a pending direct save linked only to the project that started it", async () => {
+    await renderLifecycleHarness();
+    const handleA = { name: "A.planispan" } as unknown as PlatformProjectFileHandle;
+    const handleB = { name: "B.planispan" } as unknown as PlatformProjectFileHandle;
+    const fileA = await createProjectFile(
+      createEmptySession({ name: "A.pdf", size: 1, lastModified: 1 }, 1),
+      new Blob(["a"], { type: "application/pdf" }),
+    );
+    const fileB = await createProjectFile(
+      createEmptySession({ name: "B.pdf", size: 1, lastModified: 1 }, 1),
+      new Blob(["b"], { type: "application/pdf" }),
+    );
+    await act(async () => {
+      await lifecycle!.importProject(fileA, handleA);
+    });
+    expect(lifecycle!.linkedFileName).toBe("A.planispan");
+
+    let finishSave!: (handle: PlatformProjectFileHandle | null) => void;
+    const save = vi
+      .spyOn(platformFile, "saveDirectProjectFile")
+      .mockImplementationOnce(
+        () => new Promise<PlatformProjectFileHandle | null>((resolve) => (finishSave = resolve)),
+      );
+    let exporting!: Promise<void>;
+    act(() => {
+      exporting = lifecycle!.exportProject(undefined, true);
+    });
+    await flushUntil(() => save.mock.calls.length > 0);
+    expect(save.mock.calls[0]?.[2]).toBe(handleA);
+
+    let importing!: Promise<void>;
+    act(() => {
+      importing = lifecycle!.importProject(fileB, handleB);
+    });
+    // Let an unblocked import run to completion before the save finishes; a queued import stays blocked.
+    for (let i = 0; i < 40; i += 1) {
+      await act(async () => {
+        await flushTimers(0);
+      });
+    }
+    await act(async () => {
+      finishSave(handleA);
+      await exporting;
+      await importing;
+    });
+    expect(save.mock.calls[0]?.[2]).toBe(handleA);
+    expect(lifecycle!.linkedFileName).toBe("B.planispan");
+  });
+
+  it("saves the project that was current at click time when a switch was already queued", async () => {
+    await renderLifecycleHarness();
+    const handleA = { name: "A.planispan" } as unknown as PlatformProjectFileHandle;
+    const handleB = { name: "B.planispan" } as unknown as PlatformProjectFileHandle;
+    const fileA = await createProjectFile(
+      createEmptySession({ name: "A.pdf", size: 1, lastModified: 1 }, 1),
+      new Blob(["a"], { type: "application/pdf" }),
+    );
+    const fileB = await createProjectFile(
+      createEmptySession({ name: "B.pdf", size: 1, lastModified: 1 }, 1),
+      new Blob(["b"], { type: "application/pdf" }),
+    );
+    await act(async () => {
+      await lifecycle!.importProject(fileA, handleA);
+    });
+
+    // The first save stays open and blocks the queue, so the switch to B and the second save both wait.
+    let finishFirstSave!: (handle: PlatformProjectFileHandle | null) => void;
+    let savedFile: Blob | null = null;
+    const save = vi
+      .spyOn(platformFile, "saveDirectProjectFile")
+      .mockImplementationOnce(
+        () =>
+          new Promise<PlatformProjectFileHandle | null>((resolve) => (finishFirstSave = resolve)),
+      )
+      .mockImplementationOnce(async (blob, _name, handle) => {
+        savedFile = typeof blob === "function" ? await blob() : blob;
+        return handle ?? null;
+      });
+    let firstSave!: Promise<void>;
+    act(() => {
+      firstSave = lifecycle!.exportProject(undefined, true);
+    });
+    await flushUntil(() => save.mock.calls.length > 0);
+
+    let switching!: Promise<void>;
+    act(() => {
+      switching = lifecycle!.importProject(fileB, handleB);
+    });
+    // Let the switch finish loading and join the queue behind the first save.
+    for (let i = 0; i < 40; i += 1) {
+      await act(async () => {
+        await flushTimers(0);
+      });
+    }
+    // Click Save while the switch to B is queued but has not run yet.
+    let secondSave!: Promise<void>;
+    act(() => {
+      secondSave = lifecycle!.exportProject(undefined, true);
+    });
+    for (let i = 0; i < 40; i += 1) {
+      await act(async () => {
+        await flushTimers(0);
+      });
+    }
+    expect(save.mock.calls.length).toBe(1);
+
+    await act(async () => {
+      finishFirstSave(handleA);
+      await firstSave;
+      await switching;
+      await secondSave;
+    });
+
+    expect(save.mock.calls[1]?.[1]).toBe("A.planispan");
+    expect(save.mock.calls[1]?.[2]).toBe(handleA);
+    expect(savedFile).not.toBeNull();
+    expect((await readProjectFile(savedFile!)).session.pdf.name).toBe("A.pdf");
+    expect(lifecycle!.linkedFileName).toBe("B.planispan");
   });
 
   it("keeps a newer PDF replacement prompt open when an earlier save finishes", async () => {

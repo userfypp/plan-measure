@@ -976,12 +976,16 @@ export function usePdfSessionLifecycle({
     }
   }, []);
 
-  async function buildProjectBlob(sessionToExport: CurrentSession, projectPdf: Blob) {
+  function assertProjectPersistable(sessionToExport: CurrentSession) {
     if (!isSessionPersistable(sessionToExport)) {
       throw new Error(
         "Repair this project's measurements or classification names before exporting it.",
       );
     }
+  }
+
+  async function buildProjectBlob(sessionToExport: CurrentSession, projectPdf: Blob) {
+    assertProjectPersistable(sessionToExport);
     return createProjectFile(sessionToExport, projectPdf);
   }
 
@@ -1002,14 +1006,25 @@ export function usePdfSessionLifecycle({
       const current = currentSessionRef.current;
       if ((!projectId || projectId === activeProjectIdRef.current) && current && pdfBlob) {
         if (direct) {
-          const file = await buildProjectBlob(current, pdfBlob);
-          const { saveDirectProjectFile } = await loadPlatformFile();
-          const handle = await saveDirectProjectFile(
-            file,
-            projectFileName(current.pdf.name),
-            linkedFileHandleRef.current,
-          );
-          if (handle) setLinkedFile(handle);
+          // Capture the project, session, PDF and linked file together, before any await, so a
+          // project switch that is already queued cannot change what this save writes.
+          const savingProjectId = activeProjectIdRef.current;
+          const savingSession = currentSessionRef.current;
+          const savingBlob = pdfBlob;
+          const linkedHandle = linkedFileHandleRef.current;
+          // Run through the project operation queue so no project switch or other open/import starts while this write is open.
+          await enqueueActiveProjectOperation(async () => {
+            if (!savingSession || !savingBlob) throw new Error("No project is open to export.");
+            assertProjectPersistable(savingSession);
+            const { saveDirectProjectFile } = await loadPlatformFile();
+            // The picker runs before the file is built, so it keeps the user gesture and a cancel builds nothing.
+            const handle = await saveDirectProjectFile(
+              () => buildProjectBlob(savingSession, savingBlob),
+              projectFileName(savingSession.pdf.name),
+              linkedHandle,
+            );
+            if (handle && activeProjectIdRef.current === savingProjectId) setLinkedFile(handle);
+          });
         } else {
           await downloadProject(current, pdfBlob);
         }
