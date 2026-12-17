@@ -713,6 +713,52 @@ describe("workspace initialization", () => {
     await activateSavedProject("project-a", revision);
   }
 
+  it("keeps another tab's edits if it opens and closes the library project while its PDF loads", async () => {
+    await seedTwoProjects();
+    const saved = (await loadSavedSession())!;
+    await persistenceService.closeActiveSession(saved.revision, saved.session);
+    await renderLifecycleHarness();
+    const latest = { ...saved.session, pageLabelOverrides: { 1: "Another tab's edit" } };
+    const load = pdfService.loadPdf;
+    vi.spyOn(pdfService, "loadPdf").mockImplementationOnce(async (...args) => {
+      // Both tabs see no active revision before and after this intervening edit.
+      const other = await activateSavedProject(saved.projectId, null);
+      await persistenceService.closeActiveSession(other.revision, latest);
+      return load(...args);
+    });
+
+    await act(async () => lifecycle!.openProject(saved.projectId));
+    await flushTimers(1000);
+    expect((await loadSavedProject(saved.projectId)).session).toEqual(latest);
+    expect((await loadSavedSession())!.session).toEqual(latest);
+    expect(harnessSession).toEqual(latest);
+    expect(lifecycle!.autosaveUnavailable).toBe(false);
+  });
+
+  it("keeps the current edit when another tab deletes the requested project during PDF loading", async () => {
+    await seedTwoProjects();
+    await renderLifecycleHarness();
+    await act(async () => lifecycle!.continueRecovery());
+    const saved = (await loadSavedSession())!;
+    const edit = { ...harnessSession!, pageLabelOverrides: { 1: "Unsaved edit" } };
+    act(() => setHarnessSession!(edit));
+    const load = pdfService.loadPdf;
+    vi.spyOn(pdfService, "loadPdf").mockImplementationOnce(async (...args) => {
+      await persistenceService.discardSavedProject("project-b", saved.revision);
+      return load(...args);
+    });
+
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await act(async () => lifecycle!.openProject("project-b"));
+    expect(log).toHaveBeenCalledWith("Saved PDF recovery failed.", expect.any(Error));
+    expect(latestLifecycleError).toContain("could not be opened");
+    expect(harnessSession).toEqual(edit);
+    await flushTimers(1000);
+    expect((await loadSavedSession())!.session).toEqual(edit);
+    expect((await listSavedProjects()).map((project) => project.id)).toEqual(["project-a"]);
+    expect(lifecycle!.autosaveUnavailable).toBe(false);
+  });
+
   function simulateBusyProject(id: string) {
     const request = vi.fn(
       async (name: string, options: LockOptions, callback: LockGrantedCallback<unknown>) => {

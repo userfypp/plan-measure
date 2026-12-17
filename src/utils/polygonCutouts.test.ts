@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createEmptySession, sessionReducer } from "../app/sessionState";
+import { createMeasurementTotals } from "../features/measurements/measurementTotals";
 import { extractSnapTargets, resolveSnapCandidate } from "../features/viewer/snapping";
 import { buildDataJson } from "../services/dataJson";
+import { deserializeSession, serializeSession } from "../services/persistenceCodec";
 import type {
   AreaCutout,
   AreaMeasurementType,
@@ -204,6 +206,86 @@ describe("area cutouts (polygon, rectangle, ellipse)", () => {
         },
       ]),
     ).toBe(true);
+  });
+
+  // Both shapes share a centre, but each corner of the 30×30 square is only
+  // 15√2 from it. A radius-50 circle contains the whole square, not vice versa.
+  const enclosingCircle: AreaCutout = { type: "ellipse", points: outerSquare };
+
+  it.each(["rectangle", "polygon"] as const)(
+    "rejects an ellipse surrounding its %s even though their boundaries never meet",
+    (type) => {
+      expect(isValidAreaCutout(type, centeredHoleBox, enclosingCircle)).toBe(false);
+      expect(isValidAreaCutout(type, outerSquare, ellipseCutout)).toBe(true);
+    },
+  );
+
+  it("rejects an enclosing cutout on edit and lets an old project remove it without pricing it", () => {
+    const base = createEmptySession({ name: "plan.pdf", size: 10, lastModified: 1 }, 1);
+    const page = base.pages[1]!;
+    page.calibrations = [uniformCalibration];
+    page.activeCalibrationId = uniformCalibration.id;
+    base.classificationCatalog.dimensions = [
+      {
+        id: "finish",
+        name: "Finish",
+        archived: false,
+        values: [{ id: "trim", name: "Trim", archived: false }],
+      },
+    ];
+    base.classificationRates = [
+      {
+        valueId: "trim",
+        derivation: null,
+        price: { basis: "perimeter", amount: 5, unit: "m" },
+      },
+    ];
+    const slab: AreaPathMeasurement = {
+      id: "slab",
+      type: "rectangle",
+      name: "Slab",
+      points: centeredHoleBox,
+      calibrationId: uniformCalibration.id,
+      classificationValueIds: ["trim"],
+      visible: true,
+    };
+    page.measurements = [slab];
+    const command = { type: "SET_POLYGON_CUTOUTS", pageNumber: 1, id: slab.id } as const;
+    const rejected = sessionReducer(
+      { session: base, error: null },
+      { ...command, cutouts: [enclosingCircle] },
+    );
+    expect(rejected.error).toMatch(/Cutouts must stay inside/);
+    expect(rejected.session).toBe(base);
+
+    page.measurements = [{ ...slab, cutouts: [enclosingCircle] }];
+    const session = deserializeSession(serializeSession(base));
+    expect(session.pages[1]!.measurements).toEqual(page.measurements);
+    const takeoff = (pages: typeof session.pages) =>
+      createMeasurementTotals({
+        pages,
+        catalog: session.classificationCatalog,
+        rates: session.classificationRates,
+        grouping: "overall",
+        classificationDimensionId: null,
+        pageLabelOverrides: {},
+        sourcePageLabels: null,
+      });
+    const totals = takeoff(session.pages);
+    expect(totals.excludedMeasurements[0]?.exclusionReason).toBe("invalid-geometry");
+    expect(totals.groups[0]?.area).toEqual({ kind: "absent" });
+    expect(totals.groups[0]?.perimeter).toEqual({ kind: "absent" });
+    expect(totals.groups[0]?.cost).toEqual({ kind: "absent" });
+    expect(() => buildDataJson(session)).toThrow(/invalid geometry/);
+
+    const repaired = sessionReducer({ session, error: null }, { ...command, cutouts: [] });
+    expect(repaired.error).toBeNull();
+    expect(repaired.session!.pages[1]!.measurements).toEqual([slab]);
+    expect(takeoff(repaired.session!.pages).groups[0]).toMatchObject({
+      area: { kind: "value", value: 90_000 },
+      perimeter: { kind: "value", value: 1_200 },
+      cost: { kind: "value", value: 6 }, // 1.2 m of trim at 5 per m
+    });
   });
 
   it("subtracts cutout areas and adds cutout perimeters for polygon, rectangle, and ellipse", () => {

@@ -62,10 +62,14 @@ async function parseProjectFile(file: Blob): Promise<ParsedProjectFile> {
     const header = new Uint8Array(await file.slice(0, HEADER_SIZE).arrayBuffer());
     if (decoder.decode(header.subarray(0, MAGIC.length)) !== MAGIC) throw new Error();
     const sessionSize = new DataView(header.buffer).getUint32(MAGIC.length, true);
+    // The header already determines the PDF size. Reject oversized files before
+    // decoding up to 100 MiB of session metadata.
+    const pdfSize = file.size - HEADER_SIZE - sessionSize;
     if (
       sessionSize === 0 ||
       sessionSize > MAX_SESSION_SIZE_BYTES ||
-      sessionSize > file.size - HEADER_SIZE
+      pdfSize < 0 ||
+      pdfSize > MAX_PDF_SIZE_BYTES
     ) {
       throw new Error();
     }
@@ -107,6 +111,8 @@ export async function readProjectFileForRecovery(file: Blob): Promise<RecoveredP
   const parsed = await parseProjectFile(file);
   // Files exported before the checksum existed still open.
   if (parsed.pdfSha256 !== null) {
+    // An impossible digest cannot match. Avoid reading the entire PDF just to reject it.
+    if (!/^[0-9a-f]{64}$/.test(parsed.pdfSha256)) throw new Error(PROJECT_FILE_CHECKSUM_MESSAGE);
     const digest = await sha256Blob(parsed.pdfBlob);
     if (digest !== parsed.pdfSha256) throw new Error(PROJECT_FILE_CHECKSUM_MESSAGE);
   }

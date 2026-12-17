@@ -39,8 +39,7 @@ export function listPrecacheFiles(directory: string): PrecacheFile[] {
 }
 
 /**
- * Fills the constants of the worker template. The version hashes the paths and contents of the
- * precache list, so any change to the build gives a new cache and lets the old ones be deleted.
+ * The installing worker must not write to the active cache, even if only its code changed.
  */
 export function serviceWorkerSource(
   template: string,
@@ -48,16 +47,25 @@ export function serviceWorkerSource(
   pdfjsPrefix: string,
 ): string {
   const version = createHash("sha256")
+    .update(template)
+    .update("\0")
+    .update(pdfjsPrefix)
+    .update("\0")
     .update(files.map(({ path, hash }) => `${path}:${hash}`).join("\n"))
     .digest("hex")
     .slice(0, 16);
-  const urls = JSON.stringify(
-    files.map(({ path }) => path),
+  const manifest = JSON.stringify(
+    Object.fromEntries(
+      files.map(({ path, hash }) => [
+        path,
+        path.startsWith("assets/") ? `sha256-${Buffer.from(hash, "hex").toString("base64")}` : null,
+      ]),
+    ),
     null,
     2,
   );
   return template
     .replace("__VERSION__", () => version)
-    .replace("/*PRECACHE_URLS*/ []", () => urls)
+    .replace("/*PRECACHE_FILES*/ {}", () => manifest)
     .replace("__PDFJS_PREFIX__", () => pdfjsPrefix);
 }

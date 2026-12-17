@@ -80,8 +80,16 @@ try {
 
   const worker = await (await fetch(`${url}sw.js`)).text();
   const version = /const VERSION = "(\w+)"/.exec(worker)?.[1];
-  const precache = JSON.parse(/const PRECACHE_URLS = (\[[\s\S]*?\]);/.exec(worker)?.[1] ?? "null");
-  assert(version && Array.isArray(precache) && precache.length > 0, "sw.js has no version or list");
+  const precacheFiles = JSON.parse(
+    /const PRECACHE_FILES = (\{[\s\S]*?\});/.exec(worker)?.[1] ?? "null",
+  );
+  const precache = Object.keys(precacheFiles ?? {});
+  assert(version && precache.length > 0, "sw.js has no version or list");
+  for (const file of precache) {
+    if (file.startsWith("assets/")) {
+      assert(precacheFiles[file]?.startsWith("sha256-"), `Missing integrity for ${file}`);
+    }
+  }
   assert(precache.includes("index.html"), "index.html is not precached");
   assert(
     !precache.some((file) => file.startsWith("pdfjs/")),

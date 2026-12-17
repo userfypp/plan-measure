@@ -8,7 +8,7 @@
 //   (CMaps, WASM, fonts, ICC) in a cache that outlives builds and keeps only the current version.
 // - No automatic takeover. Only a sole app window can explicitly request activation.
 const VERSION = "__VERSION__";
-const PRECACHE_URLS = /*PRECACHE_URLS*/ [];
+const PRECACHE_FILES = /*PRECACHE_FILES*/ {};
 const PDFJS_PREFIX = "__PDFJS_PREFIX__";
 
 const PREFIX = "planispan-";
@@ -24,21 +24,52 @@ const assetsUrl = new URL("assets/", scope).href;
 /** Full guide clips currently downloading, shared by the ranges that request them at once. */
 const inFlightVideos = new Map();
 
+// Integrity covers bytes, not headers. Cache.put rejects partial responses and
+// Vary: *, and the browser will not load modules or styles with the wrong MIME.
+function canPrecache(path, response) {
+  if (
+    response.status !== 200 ||
+    response.headers
+      .get("Vary")
+      ?.split(",")
+      .some((v) => v.trim() === "*")
+  )
+    return false;
+  const type = response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
+  if (path.endsWith(".css")) return type === "text/css";
+  if (/\.m?js$/.test(path)) return /^(application|text)\/(x-)?(java|ecma)script$/.test(type);
+  return true;
+}
+
+// A first install races the page's own downloads. Reuse HTTP-cached build assets
+// only with a matching digest. A stale entry gets one fresh, equally checked try.
+async function precacheResponse(path, integrity) {
+  const url = new URL(path, scope);
+  if (!integrity || !("integrity" in Request.prototype)) return fetch(url, { cache: "reload" });
+  try {
+    const response = await fetch(url, { cache: "force-cache", integrity, priority: "low" });
+    if (canPrecache(path, response)) return response;
+  } catch {
+    // An integrity mismatch rejects fetch; a cached HTTP error can resolve instead.
+  }
+  return fetch(url, { cache: "reload", integrity, priority: "low" });
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(PRECACHE);
-      // "reload" skips the HTTP cache, so a half-stale deployment cannot end up in the precache.
       const responses = await Promise.all(
-        PRECACHE_URLS.map(async (path) => {
-          const response = await fetch(new Request(new URL(path, scope), { cache: "reload" }));
-          if (!response.ok) throw new Error(`Precache failed for ${path}: ${response.status}`);
+        Object.entries(PRECACHE_FILES).map(async ([path, integrity]) => {
+          const response = await precacheResponse(path, integrity);
+          if (!canPrecache(path, response))
+            throw new Error(`Precache failed for ${path}: ${response.status}`);
           return [path, response];
         }),
       );
       for (const [path, response] of responses) {
-        await cache.put(new URL(path, scope), response.clone());
-        if (path === "index.html") await cache.put(scope, response);
+        if (path === "index.html") await cache.put(scope, response.clone());
+        await cache.put(new URL(path, scope), response);
       }
     })(),
   );

@@ -182,6 +182,7 @@ export function usePdfSessionLifecycle({
   const [confirmDiscardRecovery, setConfirmDiscardRecovery] = useState(false);
   const [loading, setLoading] = useState(false);
   const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus>("inactive");
+  const [autosaveCycle, setAutosaveCycle] = useState(0);
   const autosaveStatusRef = useRef(autosaveStatus);
   const currentSessionRef = useRef(session);
   // Created on the first confirmed save, so the history code stays out of the startup bundle.
@@ -289,6 +290,9 @@ export function usePdfSessionLifecycle({
   function updateAutosaveStatus(status: AutosaveStatus) {
     autosaveStatusRef.current = status;
     setAutosaveStatus(status);
+    // React can batch a pause and resume into the same status if a switch fails.
+    // Re-arm the current snapshot's timer and exit handler for the new generation.
+    setAutosaveCycle(persistenceGenerationRef.current);
   }
 
   useLayoutEffect(() => {
@@ -628,6 +632,7 @@ export function usePdfSessionLifecycle({
     };
   }, [
     activePdf,
+    autosaveCycle,
     autosaveStatus,
     pdfBlob,
     reportAutosaveFailure,
@@ -1039,7 +1044,7 @@ export function usePdfSessionLifecycle({
         recovery.revision === persistenceRevisionRef.current
           ? recovery
           : null;
-      const savedProject = recoveryCandidate ?? (await loadSavedProject(projectId));
+      let savedProject = recoveryCandidate ?? (await loadSavedProject(projectId));
       if (!savedProject) throw new Error("The selected project is no longer available.");
       const preparedPdfBlob = await copyPdfBlob(savedProject.pdfBlob);
       loaded = await loadPdfRuntime(preparedPdfBlob, savedProject.session.pdf.name, loadGeneration);
@@ -1098,6 +1103,10 @@ export function usePdfSessionLifecycle({
             expectedRevision,
             currentSession && isSessionPersistable(currentSession) ? currentSession : undefined,
           );
+          // Another tab can open, edit and close this project while the PDF loads,
+          // returning the active revision to null. Use the snapshot read in the
+          // activation transaction so autosave cannot write the stale preview over it.
+          savedProject = activated;
           activatedRevision = activated.revision;
           persistenceRevisionRef.current = activated.revision;
           requestPersistentStorageAfterSave(

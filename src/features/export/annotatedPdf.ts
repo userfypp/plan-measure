@@ -500,7 +500,6 @@ function drawMeasurementLabel(
     x: baseline.x,
     y: baseline.y,
     size: LABEL_FONT_SIZE_PDF_PT * unitScale,
-    font,
     rotate: rotation,
     color: pdfLib.rgb(textColor.red, textColor.green, textColor.blue),
     opacity: textColor.alpha,
@@ -535,7 +534,13 @@ export async function createAnnotatedPdf(
 
   for (let pageNumber = 1; pageNumber <= session.pageCount; pageNumber += 1) {
     const pageState = session.pages[pageNumber];
-    if (!pageState || !session.settings.showMeasurements) continue;
+    if (
+      !session.settings.showMeasurements ||
+      !pageState?.measurements.some((measurement) =>
+        shouldRenderMeasurement(measurement, session.settings.showMeasurements),
+      )
+    )
+      continue;
 
     const sourcePage = await sourceDocument.getPage(pageNumber);
     const rotation = normalizeRotation(sourcePage.rotate);
@@ -551,6 +556,9 @@ export async function createAnnotatedPdf(
     for (const plan of plans) {
       drawMeasurementGeometry(outputPage, viewport, plan.measurement, pdfLib);
     }
+    // Passing a font to each drawText makes pdf-lib scan and grow the resource dictionary
+    // for every label. Set it once on pages that actually have labels.
+    if (plans.some((plan) => plan.label || plan.itemLabels.length)) outputPage.setFont(font);
     for (const plan of plans) {
       if (plan.label) drawMeasurementLabel(outputPage, viewport, font, plan.label, pdfLib);
       for (const itemLabel of plan.itemLabels) {

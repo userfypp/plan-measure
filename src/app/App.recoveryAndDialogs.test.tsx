@@ -74,6 +74,12 @@ describe("App deferred export", () => {
         expect(buttonByLabel("Open Lobby on page 2").textContent).toContain(
           "Measurement points are invalid.",
         );
+        // Takeoff moves focus on the next frame, after the export dialog restores it.
+        // Finish and verify that handoff before collapsing the list and opening Export again.
+        await act(async () => {
+          await new Promise((resolve) => window.requestAnimationFrame(resolve));
+        });
+        expect(document.activeElement).toBe(buttonByLabel("Open Lobby on page 2"));
         if (attempt === 0) act(() => inspect.click());
       }
       act(() => buttonByLabel("Open Lobby on page 2").click());
