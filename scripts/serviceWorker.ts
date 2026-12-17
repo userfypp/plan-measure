@@ -13,7 +13,10 @@ export interface PrecacheFile {
  * and the manifest. Guide videos and posters and versioned pdf.js resources are optional, so the
  * worker caches them at run time; source maps and the worker itself are never precached.
  */
-export function listPrecacheFiles(directory: string): PrecacheFile[] {
+export function listPrecacheFiles(
+  directory: string,
+  guidePosters: ReadonlySet<string> = new Set(),
+): PrecacheFile[] {
   const files: PrecacheFile[] = [];
   const visit = (relative: string) => {
     for (const entry of readdirSync(join(directory, relative), { withFileTypes: true })) {
@@ -25,7 +28,7 @@ export function listPrecacheFiles(directory: string): PrecacheFile[] {
         path !== "planispan-social.png" &&
         !path.endsWith(".map") &&
         !path.endsWith(".mp4") &&
-        !(path.startsWith("assets/guide/") && path.endsWith(".jpg"))
+        !guidePosters.has(path)
       ) {
         const hash = createHash("sha256")
           .update(readFileSync(join(directory, path)))

@@ -30,13 +30,17 @@ describe("listPrecacheFiles", () => {
       "manifest.webmanifest": "{}",
       "assets/index-abc.js": "js",
       "assets/scale-light-abc.mp4": "video",
-      "assets/guide/scale-light.jpg": "poster",
+      "assets/scale-light-hash.jpg": "poster",
+      "assets/required-hash.jpg": "shell image",
       "assets/guide/measure-dark.mp4": "video",
       "assets/index-abc.js.map": "map",
       "pdfjs/1.0.0/wasm/a.wasm": "wasm",
     });
-    expect(listPrecacheFiles(folder).map(({ path }) => path)).toEqual([
+    expect(
+      listPrecacheFiles(folder, new Set(["assets/scale-light-hash.jpg"])).map(({ path }) => path),
+    ).toEqual([
       "assets/index-abc.js",
+      "assets/required-hash.jpg",
       "index.html",
       "manifest.webmanifest",
     ]);
