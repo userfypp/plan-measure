@@ -19,6 +19,11 @@ export class PdfLoadLifecycle {
     return this.generation;
   }
 
+  /** Changes each time a different PDF or project is started, so a stale operation can detect that. */
+  get currentGeneration(): number {
+    return this.generation;
+  }
+
   isCurrent(generation: number): boolean {
     return generation === this.generation;
   }
