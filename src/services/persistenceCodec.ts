@@ -511,10 +511,20 @@ export function deserializeSessionForRecovery(serialized: string): DecodedSessio
       value.classificationCatalog,
     );
     assertValidSessionV20(value, classificationRepairRequired);
-    return finalizeDecodedSession(
-      canonicalizeSessionV20(value as unknown as SessionV20),
+    const session = canonicalizeSessionV20(value as unknown as SessionV20);
+    assertValidSessionV20(
+      session as unknown as Record<string, unknown>,
       classificationRepairRequired,
     );
+    // Both the V20 input and its canonical form must have valid measurement
+    // geometry. Only migrated older schemas can need separate geometry repair.
+    return {
+      session,
+      repairNeeded: {
+        classificationNames: classificationRepairRequired,
+        incompatibleMeasurementIds: [],
+      },
+    };
   }
   throw new Error("The saved session uses an unsupported schema.");
 }

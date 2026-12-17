@@ -9,6 +9,7 @@ import {
   Select,
 } from "../components/ui";
 import { requestSettingsDialog } from "./settingsDialogRequest";
+import { preloadSettingsDialog } from "./SettingsButton";
 import { useTheme } from "./themeState";
 import styles from "./HelpGuideDialog.module.css";
 
@@ -400,6 +401,8 @@ export default function HelpGuideDialog({ onClose }: { onClose: () => void }) {
           <Button
             size="compact"
             variant="ghost"
+            onPointerEnter={preloadSettingsDialog}
+            onFocus={preloadSettingsDialog}
             onClick={() => {
               onClose();
               requestSettingsDialog("shortcuts");

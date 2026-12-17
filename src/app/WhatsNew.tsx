@@ -1,7 +1,6 @@
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import latestRelease from "virtual:latest-release";
 import { Badge, Button } from "../components/ui";
-import { preloadWhenIdle } from "./idlePreload";
 import { recoverableLazy } from "./recoverableLazy";
 import { retryableImport } from "./retryableImport";
 import { readSeenRelease, writeSeenRelease } from "./whatsNewSeen";
@@ -10,12 +9,12 @@ import styles from "./EmptyWorkspaceState.module.css";
 const LazyWhatsNewDialog = recoverableLazy(
   retryableImport(() => import("./WhatsNewDialog")),
   "What's new",
+  "direct",
 );
 
-/**
- * The start screen's "What's new" button renders immediately using only the newest release version;
- * the changelog dialog itself stays in a lazy chunk preloaded while idle.
- */
+const prepareWhatsNew = () => LazyWhatsNewDialog.preload().catch(() => undefined);
+
+/** The changelog stays lazy and can begin loading when the trigger is approached. */
 export default function WhatsNew() {
   const [unseen, setUnseen] = useState(
     () => latestRelease !== null && readSeenRelease() !== latestRelease,
@@ -24,11 +23,6 @@ export default function WhatsNew() {
   const [hasOpened, setHasOpened] = useState(false);
   // Fixed while the dialog is open, so its badge does not vanish the moment it is read.
   const [highlightLatest, setHighlightLatest] = useState(false);
-
-  useEffect(() => {
-    if (latestRelease === null) return;
-    return preloadWhenIdle([() => LazyWhatsNewDialog.preload()]);
-  }, []);
 
   if (latestRelease === null) return null;
   const currentRelease = latestRelease;
@@ -40,8 +34,8 @@ export default function WhatsNew() {
         size="compact"
         className={styles.whatsNewTrigger}
         aria-haspopup="dialog"
-        onPointerEnter={() => LazyWhatsNewDialog.preload()}
-        onFocus={() => LazyWhatsNewDialog.preload()}
+        onPointerEnter={prepareWhatsNew}
+        onFocus={prepareWhatsNew}
         onClick={() => {
           setHighlightLatest(unseen);
           setHasOpened(true);

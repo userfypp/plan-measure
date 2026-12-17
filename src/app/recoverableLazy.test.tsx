@@ -4,6 +4,14 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { recoverableLazy } from "./recoverableLazy";
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((fulfill) => {
+    resolve = fulfill;
+  });
+  return { promise, resolve };
+}
+
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
@@ -131,4 +139,87 @@ it("propagates preload rejection and still renders the error alert if mounted af
   const alert = container.querySelector('[role="alert"]');
   expect(alert?.textContent).toContain("Could not open viewer");
   expect(alert?.textContent).toContain("Reload the page to try again.");
+});
+
+it("commits an on-demand dialog directly, sharing an in-flight intent preload", async () => {
+  const request = deferred<{ default: typeof Content }>();
+  const load = vi.fn(() => request.promise);
+  function Content({ text }: { text: string }) {
+    const [count, setCount] = useState(0);
+    return (
+      <button onClick={() => setCount(count + 1)}>
+        {text}: {count}
+      </button>
+    );
+  }
+  const Dialog = recoverableLazy(load, "dialog", "direct");
+  const intent = Dialog.preload();
+  function render(text: string) {
+    root.render(
+      <Suspense fallback={<p>Loading</p>}>
+        <Dialog text={text} />
+      </Suspense>,
+    );
+  }
+  act(() => render("First"));
+  // Null content does not suspend the surrounding tree or commit a fallback.
+  expect(container.textContent).toBe("");
+  expect(load).toHaveBeenCalledOnce();
+  act(() => render("Current"));
+  await act(async () => {
+    request.resolve({ default: Content });
+    await intent;
+  });
+  const button = container.querySelector("button")!;
+  expect(button.textContent).toBe("Current: 0");
+  act(() => button.click());
+  act(() => render("Later"));
+  expect(container.querySelector("button")).toBe(button);
+  expect(button.textContent).toBe("Later: 1");
+});
+
+it("does not reopen a closed dialog when a prepared module resolves", async () => {
+  const request = deferred<{ default: () => React.JSX.Element }>();
+  const Dialog = recoverableLazy(() => request.promise, "dialog", "direct");
+  act(() => root.render(<Dialog />));
+  act(() => root.render(<p>Closed</p>));
+  await act(async () => request.resolve({ default: () => <div role="dialog">Ready</div> }));
+  expect(container.querySelector('[role="dialog"]')).toBeNull();
+  expect(container.textContent).toBe("Closed");
+  act(() => root.render(<Dialog />));
+  expect(container.querySelector('[role="dialog"]')?.textContent).toBe("Ready");
+});
+
+it("retains the page and reports the normal error when a direct import fails", async () => {
+  const Dialog = recoverableLazy(
+    () => Promise.reject(new Error("network error")),
+    "dialog",
+    "direct",
+  );
+  act(() => root.render(<input aria-label="Draft" defaultValue="Keep" />));
+  const input = container.querySelector("input");
+  await act(async () =>
+    root.render(
+      <>
+        <input aria-label="Draft" defaultValue="Keep" />
+        <Dialog />
+      </>,
+    ),
+  );
+  expect(container.querySelector("input")).toBe(input);
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("Could not open dialog");
+});
+
+it("keeps the existing loading UI visible until a direct module is ready", async () => {
+  const request = deferred<{ default: () => React.JSX.Element }>();
+  const Pages = recoverableLazy(
+    () => request.promise,
+    "pages",
+    () => <p role="status">Loading pages</p>,
+  );
+  act(() => root.render(<Pages />));
+  expect(container.querySelector('[role="status"]')?.textContent).toBe("Loading pages");
+  await act(async () => request.resolve({ default: () => <button>Page 1</button> }));
+  expect(container.querySelector('[role="status"]')).toBeNull();
+  expect(container.querySelector("button")?.textContent).toBe("Page 1");
 });

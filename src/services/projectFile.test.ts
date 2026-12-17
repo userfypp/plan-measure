@@ -8,6 +8,7 @@ import {
   projectFileName,
   readProjectFile,
   readProjectFileForRecovery,
+  readProjectFileForOpen,
 } from "./projectFile";
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -167,6 +168,46 @@ describe("malformed project files", () => {
     expect(await result.pdfBlob.text()).toBe(PDF);
   });
 
+  it.each([true, false])(
+    "reads the embedded PDF once for opening (checksum: %s)",
+    async (checksummed) => {
+      const session = measuredSession();
+      const prefix = metadataFor({ session: serializeSession(session) });
+      const file = checksummed
+        ? await createProjectFile(session, new Blob([PDF]))
+        : projectBytes(prefix);
+      const read = vi.spyOn(Blob.prototype, "arrayBuffer");
+      try {
+        const prepared = await readProjectFileForOpen(file, new AbortController().signal);
+        expect(read.mock.contexts.map((blob) => (blob as Blob).size).slice(2)).toEqual([
+          PDF.length,
+        ]);
+        const transferred = structuredClone(prepared.bytes.buffer, {
+          transfer: [prepared.bytes.buffer],
+        });
+        expect(prepared.bytes.byteLength).toBe(0);
+        expect(new TextDecoder().decode(transferred)).toBe(PDF);
+        expect(await prepared.pdfBlob.text()).toBe(PDF);
+        expect(prepared.session).toEqual(session);
+      } finally {
+        read.mockRestore();
+      }
+    },
+  );
+
+  it("does not read the backup's PDF after an aborted open", async () => {
+    const file = await createProjectFile(measuredSession(), new Blob([PDF]));
+    const read = vi.spyOn(Blob.prototype, "arrayBuffer");
+    try {
+      await expect(readProjectFileForOpen(file, AbortSignal.abort())).rejects.toMatchObject({
+        name: "AbortError",
+      });
+      expect(read).toHaveBeenCalledTimes(2);
+    } finally {
+      read.mockRestore();
+    }
+  });
+
   it("stores the SHA-256 of the PDF next to the session", async () => {
     const file = await createProjectFile(measuredSession(), new Blob([PDF]));
     const size = new DataView(await file.slice(MAGIC.length, HEADER_SIZE).arrayBuffer());
@@ -182,7 +223,11 @@ describe("malformed project files", () => {
     const bytes = new Uint8Array(await file.arrayBuffer());
     bytes[bytes.length - 1] = 0x39;
 
-    await expect(readProjectFile(new Blob([bytes]))).rejects.toThrow(PROJECT_FILE_CHECKSUM_MESSAGE);
+    const altered = new Blob([bytes]);
+    await expect(readProjectFile(altered)).rejects.toThrow(PROJECT_FILE_CHECKSUM_MESSAGE);
+    await expect(readProjectFileForOpen(altered, new AbortController().signal)).rejects.toThrow(
+      PROJECT_FILE_CHECKSUM_MESSAGE,
+    );
   });
 
   it.each([

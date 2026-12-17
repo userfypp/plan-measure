@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { sha256Blob } from "./sha256";
+import { sha256Blob, sha256Bytes } from "./sha256";
 
 const nativeDigest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
@@ -48,6 +48,42 @@ describe("sha256Blob", () => {
       expect(await sha256Blob(new Blob(["abc"]))).toBe(
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
       );
+    } finally {
+      Object.defineProperty(crypto, "subtle", { configurable: true, value: subtle });
+    }
+  });
+});
+
+describe("sha256Bytes", () => {
+  it.each([true, false])(
+    "hashes the existing buffer without Blob reads (WebCrypto: %s)",
+    async (native) => {
+      const subtle = crypto.subtle;
+      if (!native)
+        Object.defineProperty(crypto, "subtle", { configurable: true, value: undefined });
+      const read = vi.spyOn(Blob.prototype, "arrayBuffer");
+      try {
+        const bytes = Uint8Array.from({ length: 2 * 1024 * 1024 + 17 }, (_v, i) => (13 + i) % 256);
+        expect(await sha256Bytes(bytes)).toBe(nativeDigest(bytes));
+        expect(read).not.toHaveBeenCalled();
+      } finally {
+        read.mockRestore();
+        Object.defineProperty(crypto, "subtle", { configurable: true, value: subtle });
+      }
+    },
+  );
+
+  it("can cancel an incremental fallback without reading the whole buffer", async () => {
+    const subtle = crypto.subtle;
+    Object.defineProperty(crypto, "subtle", { configurable: true, value: undefined });
+    try {
+      const controller = new AbortController();
+      const bytes = new Uint8Array(4 * 1024 * 1024 + 1);
+      const aborted = expect(sha256Bytes(bytes, controller.signal)).rejects.toMatchObject({
+        name: "AbortError",
+      });
+      controller.abort();
+      await aborted;
     } finally {
       Object.defineProperty(crypto, "subtle", { configurable: true, value: subtle });
     }

@@ -13,6 +13,7 @@ import {
   loadSavedSession,
   PersistenceConflictError,
   PersistenceLoadError,
+  preparePdfSnapshot,
   replaceSavedSession,
   replaceSavedSessionForRecovery,
   resetPersistenceForTests,
@@ -437,6 +438,66 @@ describe("loading, activating and discarding what cannot be used", () => {
     await expect(run(seeded)).rejects.toThrow(unavailableMessage);
 
     expect(await storedRecords()).toStrictEqual(before);
+  });
+
+  it("uses the marked stored Blob unchanged and checks its ID in the committing transaction", async () => {
+    const { revision, original } = await seed();
+    const preview = await loadSavedProject("first");
+    const prepared = await preparePdfSnapshot(preview.pdfBlob);
+    expect(prepared.pdfBlob).toBe(preview.pdfBlob);
+    const transferred = structuredClone(prepared.bytes.buffer, {
+      transfer: [prepared.bytes.buffer],
+    });
+    expect(new Uint8Array(transferred)).toEqual(pdfBytes(1));
+    expect(await bytesOf(prepared.pdfBlob)).toEqual(pdfBytes(1));
+
+    const tx = vi.spyOn(IDBDatabase.prototype, "transaction");
+    const read = vi.spyOn(Blob.prototype, "arrayBuffer");
+    const activated = await activateSavedProject("first", revision, original, prepared.pdfBlob);
+    expect(read).not.toHaveBeenCalled();
+    expect(tx.mock.calls.map((params) => params[1])).toEqual(["readwrite"]);
+    expect(activated.pdfBlob).toBe(preview.pdfBlob);
+    expect(activated.session.pdf.name).toBe("first.pdf");
+  });
+
+  it("still takes an independent copy of an older PDF without a content ID", async () => {
+    const { revision, original } = await seed();
+    await editStore("pdfs", (store) => store.put({ key: "project:first", blob: pdfBlob(1) }));
+    const preview = await loadSavedProject("first");
+    const prepared = await preparePdfSnapshot(preview.pdfBlob);
+    expect(prepared.pdfBlob).not.toBe(preview.pdfBlob);
+    const read = vi.spyOn(Blob.prototype, "arrayBuffer");
+    const active = await activateSavedProject("first", revision, original, prepared.pdfBlob);
+    expect(read).toHaveBeenCalledOnce();
+    read.mockRestore();
+    expect(active.pdfBlob).not.toBe(prepared.pdfBlob);
+    expect(await bytesOf(active.pdfBlob)).toEqual(pdfBytes(1));
+  });
+
+  it("cannot reuse a prepared copy from another project, even of identical size", async () => {
+    const { revision, original } = await seed();
+    const before = await storedRecords();
+    const prepared = await preparePdfSnapshot((await loadSavedProject("second")).pdfBlob);
+    await expect(
+      activateSavedProject("first", revision, original, prepared.pdfBlob),
+    ).rejects.toThrow(unavailableMessage);
+    expect(await storedRecords()).toStrictEqual(before);
+  });
+
+  it("rechecks the PDF write ID after copying and before committing", async () => {
+    const { revision, original } = await seed();
+    const before = await storedRecords();
+    const read = Blob.prototype.arrayBuffer;
+    vi.spyOn(Blob.prototype, "arrayBuffer").mockImplementationOnce(async function (this: Blob) {
+      // An older build replaced the PDF after the source transaction completed.
+      await editStore("pdfs", (pdfs) => pdfs.put({ key: "project:first", blob: pdfBlob(3) }));
+      return read.call(this);
+    });
+    await expect(activateSavedProject("first", revision, original)).rejects.toThrow(
+      unavailableMessage,
+    );
+    expect((await storedRecords()).sessions).toStrictEqual(before.sessions);
+    expect(await bytesOf((await loadSavedProject("first")).pdfBlob)).toEqual(pdfBytes(3));
   });
 
   it("stops activating a project whose PDF disappears while it is copied", async () => {

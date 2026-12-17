@@ -629,7 +629,14 @@ export function ViewerDock({
             <Button
               variant="secondary"
               size="compact"
-              onClick={() => compareInputRef.current?.click()}
+              onClick={() => {
+                // Prepare the controls while the picker is open, but do not
+                // await code before invoking a user-activation-gated chooser.
+                compareInputRef.current?.click();
+                void import("../planCompare/planCompareLazy")
+                  .then(({ PlanCompareBar }) => PlanCompareBar.preload())
+                  .catch(() => undefined);
+              }}
             >
               Compare with another PDF…
             </Button>

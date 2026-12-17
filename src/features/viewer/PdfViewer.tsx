@@ -105,6 +105,7 @@ import { getSelectedCountItem, setSelectedCountItem } from "../measurements/coun
 import type { DebugStats } from "./DebugOverlay";
 import { DebugOverlay } from "./debugOverlayLazy";
 import {
+  mainPdfBusy,
   setMainPdfBusy,
   setMainPdfPage,
   setMainPdfRasterSource,
@@ -213,6 +214,7 @@ interface PdfViewerProps {
   onPageChange: (pageNumber: number) => void;
   onPageBoundsChange: (pageNumber: number, bounds: LogicalPageBounds | null) => void;
   onViewZoomChange: (pageNumber: number, zoom: number | null) => void;
+  prepareEditorAfterFirstPage?: (canPrepareDialog: () => boolean) => (() => void) | undefined;
   activeMeasurementEditId: string | null;
   onMeasurementEditActiveChange: (measurementId: string, active: boolean) => void;
   onChooseTool: (tool: Tool) => void;
@@ -263,6 +265,7 @@ export function PdfViewer({
   onPageChange,
   onPageBoundsChange,
   onViewZoomChange,
+  prepareEditorAfterFirstPage,
   activeMeasurementEditId,
   onMeasurementEditActiveChange,
   onChooseTool,
@@ -2501,6 +2504,10 @@ export function PdfViewer({
   ]);
 
   const hasCanvasPage = canvasPageData !== null;
+  const hasPresentedDocument = displayedRaster?.page.document === document;
+  useEffect(() => {
+    if (hasPresentedDocument) return prepareEditorAfterFirstPage?.(() => !mainPdfBusy(document));
+  }, [document, hasPresentedDocument, prepareEditorAfterFirstPage]);
   useLayoutEffect(() => {
     // Fade a document's first raster and its annotations in together instead of popping them in.
     if (!hasCanvasPage) return;

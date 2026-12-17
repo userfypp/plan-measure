@@ -1,3 +1,5 @@
+import { sha256Blob, sha256Bytes } from "./sha256";
+import { preparePdfSnapshot } from "./persistence";
 import type { CurrentSession } from "../types/domain";
 import { PROJECT_FILE_EXTENSION } from "./projectFileExtensions";
 import { MAX_PDF_SIZE_BYTES } from "./pdfValidation";
@@ -13,11 +15,6 @@ const HEADER_SIZE = MAGIC.length + 4;
 const MAX_SESSION_SIZE_BYTES = 100 * 1024 * 1024;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
-
-/** Loads the hashing code only when a project file is exported or imported. */
-async function sha256Blob(blob: Blob): Promise<string> {
-  return (await import("./sha256")).sha256Blob(blob);
-}
 
 export const PROJECT_FILE_INVALID_MESSAGE = "This project file is invalid or unsupported.";
 export const PROJECT_FILE_CHECKSUM_MESSAGE =
@@ -107,21 +104,38 @@ async function parseProjectFile(file: Blob): Promise<ParsedProjectFile> {
   }
 }
 
-export async function readProjectFileForRecovery(file: Blob): Promise<RecoveredProjectFile> {
-  const parsed = await parseProjectFile(file);
-  // Files exported before the checksum existed still open.
-  if (parsed.pdfSha256 !== null) {
-    // An impossible digest cannot match. Avoid reading the entire PDF just to reject it.
-    if (!/^[0-9a-f]{64}$/.test(parsed.pdfSha256)) throw new Error(PROJECT_FILE_CHECKSUM_MESSAGE);
-    const digest = await sha256Blob(parsed.pdfBlob);
-    if (digest !== parsed.pdfSha256) throw new Error(PROJECT_FILE_CHECKSUM_MESSAGE);
+function validatePdfChecksum(checksum: string | null): void {
+  // An impossible digest cannot match. Avoid reading the entire PDF just to reject it.
+  if (checksum !== null && !/^[0-9a-f]{64}$/.test(checksum)) {
+    throw new Error(PROJECT_FILE_CHECKSUM_MESSAGE);
   }
-  return {
-    session: parsed.session,
-    pdfBlob: parsed.pdfBlob,
-    repairNeeded: parsed.repairNeeded,
-    serializedSession: parsed.serializedSession,
-  };
+}
+
+export async function readProjectFileForRecovery(file: Blob): Promise<RecoveredProjectFile> {
+  const { pdfSha256, ...project } = await parseProjectFile(file);
+  validatePdfChecksum(pdfSha256);
+  if (pdfSha256 !== null && (await sha256Blob(project.pdfBlob)) !== pdfSha256) {
+    throw new Error(PROJECT_FILE_CHECKSUM_MESSAGE);
+  }
+  return project;
+}
+
+/** One owned snapshot for verification, viewing and persistence. */
+export async function readProjectFileForOpen(file: Blob, signal: AbortSignal) {
+  const { pdfSha256, ...project } = await parseProjectFile(file);
+  validatePdfChecksum(pdfSha256);
+  const prepared = await preparePdfSnapshot(
+    project.pdfBlob,
+    signal,
+    pdfSha256 === null
+      ? undefined
+      : async (bytes) => {
+          if ((await sha256Bytes(bytes, signal)) !== pdfSha256) {
+            throw new Error(PROJECT_FILE_CHECKSUM_MESSAGE);
+          }
+        },
+  );
+  return { ...project, ...prepared };
 }
 
 export async function readProjectFile(

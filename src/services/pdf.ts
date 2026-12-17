@@ -48,14 +48,17 @@ export async function readPdfPageLabels(document: PDFDocumentProxy): Promise<str
   }
 }
 
+/** PDF.js takes ownership of a supplied byte buffer; do not retain views into it. */
+export type PdfSource = Blob | Uint8Array<ArrayBuffer>;
+
 export async function loadPdf(
-  blob: Blob,
+  source: PdfSource,
   ask?: (incorrect: boolean) => Promise<string | null>,
   signal?: AbortSignal,
 ): Promise<LoadedPdf> {
   const cancelled = () => new DOMException("Opening cancelled.", "AbortError");
   if (signal?.aborted) throw cancelled();
-  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const bytes = ArrayBuffer.isView(source) ? source : new Uint8Array(await source.arrayBuffer());
   if (signal?.aborted) throw cancelled();
   const loadingTask = getDocument({ data: bytes, ...pdfResourceOptions(__PDFJS_ASSETS__) });
   const passwordRequested = new Promise<never>((_resolve, reject) => {

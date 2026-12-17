@@ -9,7 +9,7 @@ import { subscribeSettingsDialogRequests } from "./settingsDialogRequest";
 const loadSettingsDialog = retryableImport(() =>
   import("./SettingsDialog").then((module) => ({ default: module.SettingsDialog })),
 );
-const LazySettingsDialog = recoverableLazy(loadSettingsDialog, "Settings");
+const LazySettingsDialog = recoverableLazy(loadSettingsDialog, "Settings", "direct");
 export const preloadSettingsDialog = () => LazySettingsDialog.preload().catch(() => undefined);
 
 export interface SettingsButtonProps extends Omit<

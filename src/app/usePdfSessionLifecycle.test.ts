@@ -713,6 +713,135 @@ describe("workspace initialization", () => {
     await activateSavedProject("project-a", revision);
   }
 
+  it.each(["raw PDF", "backup"] as const)(
+    "reuses one embedded PDF read for viewing and the saved %s",
+    async (source) => {
+      const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0xff, 0x00, 0xfe, 0x80]);
+      const plain = new File([bytes], "New.pdf", { type: "application/pdf", lastModified: 1 });
+      const backup = await createProjectFile(
+        createEmptySession({ name: plain.name, size: plain.size, lastModified: 1 }, 1),
+        plain,
+      );
+      await renderLifecycleHarness();
+      const read = vi.spyOn(Blob.prototype, "arrayBuffer");
+      const load = pdfService.loadPdf;
+      const viewer = vi
+        .spyOn(pdfService, "loadPdf")
+        .mockImplementationOnce(async (input, ...args) => {
+          if (!ArrayBuffer.isView(input)) throw new Error("Expected prepared PDF bytes");
+          const transferred = originalStructuredClone(input.buffer, { transfer: [input.buffer] });
+          expect(new Uint8Array(transferred)).toEqual(bytes);
+          return load(input, ...args);
+        });
+
+      await act(async () => {
+        await (source === "raw PDF"
+          ? lifecycle!.chooseFile(plain)
+          : lifecycle!.importProject(backup));
+      });
+      expect(viewer).toHaveBeenCalledOnce();
+      expect(harnessSession?.pdf.name).toBe("New.pdf");
+      expect(read.mock.contexts.filter((blob) => (blob as Blob).size === plain.size)).toHaveLength(
+        1,
+      );
+      read.mockRestore();
+      const persisted = (await loadSavedSession())!;
+      expect(new Uint8Array(await persisted.pdfBlob.arrayBuffer())).toEqual(bytes);
+    },
+  );
+
+  it("uses the same validated serialization for initial import and its first autosave", async () => {
+    const session = createEmptySession({ name: "Approved.pdf", size: 3, lastModified: 1 }, 1);
+    const file = await createProjectFile(session, new Blob(["pdf"], { type: "application/pdf" }));
+    const serialized = vi.spyOn(JSON, "stringify");
+    await renderLifecycleHarness();
+    await act(async () => lifecycle!.importProject(file));
+    expect(harnessSession).toEqual(session);
+    await flushTimers(1000);
+    expect(serialized.mock.calls.filter(([value]) => value === harnessSession)).toHaveLength(1);
+    serialized.mockRestore();
+    expect((await loadSavedSession())?.session).toEqual(session);
+    expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saved");
+  });
+
+  it("reads a recovery PDF once and keeps its backup after the viewer takes the buffer", async () => {
+    await seedTwoProjects();
+    await renderLifecycleHarness();
+    const read = vi.spyOn(Blob.prototype, "arrayBuffer");
+    const load = pdfService.loadPdf;
+    let transferred: ArrayBuffer | undefined;
+    vi.spyOn(pdfService, "loadPdf").mockImplementationOnce(async (input, ...args) => {
+      if (!ArrayBuffer.isView(input)) throw new Error("Expected the already-read PDF bytes");
+      transferred = originalStructuredClone(input.buffer, { transfer: [input.buffer] });
+      return load(input, ...args);
+    });
+    await act(async () => lifecycle!.continueRecovery());
+    expect(read).toHaveBeenCalledOnce();
+    read.mockRestore();
+    expect(harnessSession?.pdf.name).toBe("A-101.pdf");
+    expect(new TextDecoder().decode(transferred)).toBe("pdf-a");
+    const download = vi.fn<(blob: Blob) => string>().mockReturnValue("blob:backup");
+    vi.stubGlobal(
+      "URL",
+      Object.assign(class extends URL {}, {
+        createObjectURL: download,
+        revokeObjectURL: vi.fn(),
+      }),
+    );
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    await act(async () => lifecycle!.exportProject());
+    expect(download).toHaveBeenCalledOnce();
+    const backup = await readProjectFile(download.mock.calls[0]![0]);
+    expect(await backup.pdfBlob.text()).toBe("pdf-a");
+    expect(await (await loadSavedSession())!.pdfBlob.text()).toBe("pdf-a");
+  });
+
+  it("does not read the project's unchanged PDF again during activation", async () => {
+    await seedTwoProjects();
+    await renderLifecycleHarness();
+    await act(async () => lifecycle!.continueRecovery());
+    const read = vi.spyOn(Blob.prototype, "arrayBuffer");
+    await act(async () => lifecycle!.openProject("project-b"));
+    expect(harnessSession?.pdf.name).toBe("B-202.pdf");
+    expect(read).toHaveBeenCalledOnce();
+    read.mockRestore();
+    expect(await (await loadSavedSession())!.pdfBlob.text()).toBe("pdf-b");
+  });
+
+  it.each(["replace", "recover"] as const)(
+    "refuses a different PDF with identical metadata written under the same ID while loading (%s)",
+    async (operation) => {
+      await seedTwoProjects();
+      const saved = (await loadSavedSession())!;
+      await persistenceService.closeActiveSession(saved.revision, saved.session);
+      await renderLifecycleHarness();
+      const load = pdfService.loadPdf;
+      vi.spyOn(pdfService, "loadPdf").mockImplementationOnce(async (...args) => {
+        const replacement = new Blob(["pdf-c"], { type: "application/pdf" });
+        const revision =
+          operation === "replace"
+            ? await replaceSavedSession(saved.session, replacement, null, saved.projectId)
+            : await persistenceService.replaceSavedSessionForRecovery(
+                persistenceCodec.serializeSession(saved.session),
+                replacement,
+                null,
+                saved.projectId,
+              );
+        await persistenceService.closeActiveSession(revision, saved.session);
+        return load(...args);
+      });
+
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await act(async () => lifecycle!.openProject(saved.projectId));
+      await flushTimers(1000);
+      expect(latestLifecycleError).toContain("could not be opened");
+      expect(harnessSession).toBeNull();
+      expect(lifecycle!.activePdf).toBeNull();
+      expect(await loadSavedSession()).toBeNull();
+      expect(await (await loadSavedProject(saved.projectId)).pdfBlob.text()).toBe("pdf-c");
+    },
+  );
+
   it("keeps another tab's edits if it opens and closes the library project while its PDF loads", async () => {
     await seedTwoProjects();
     const saved = (await loadSavedSession())!;
@@ -2398,11 +2527,11 @@ it.each(["pdf", "project"] as const)(
     const starting = new Promise<void>((resolve) => {
       started = resolve;
     });
-    const copy = persistenceService.copyPdfBlob;
-    vi.spyOn(persistenceService, "copyPdfBlob").mockImplementationOnce(async (...args) => {
+    const read = Blob.prototype.arrayBuffer;
+    vi.spyOn(Blob.prototype, "arrayBuffer").mockImplementationOnce(async function (this: Blob) {
       started();
       await gate;
-      return copy(...args);
+      return read.call(this);
     });
     let opening!: Promise<void>;
     await act(async () => {
@@ -3009,7 +3138,7 @@ describe("lifecycle error recovery, cancellation, repair guards and StrictMode",
     await seedRecoverySession();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const copySpy = vi
-      .spyOn(persistenceService, "copyPdfBlob")
+      .spyOn(persistenceService, "preparePdfSnapshot")
       .mockRejectedValueOnce(new DOMException("Read error", "UnknownError"));
 
     await renderLifecycleHarness();
@@ -3270,7 +3399,7 @@ describe("lifecycle error recovery, cancellation, repair guards and StrictMode",
     expect(harnessSession?.pdf.name).toBe("Sample.pdf");
   });
 
-  it("handles page-count mismatch, copyPdfBlob failure, wrong IDs, list failure, and StrictMode", async () => {
+  it("handles page-count mismatch, PDF snapshot failure, wrong IDs, list failure, and StrictMode", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     await renderLifecycleHarness();
 
@@ -3296,7 +3425,7 @@ describe("lifecycle error recovery, cancellation, repair guards and StrictMode",
     expect(latestLifecycleError).toBe("The project PDF does not match its saved page count.");
     expect(destroyMismatch).toHaveBeenCalledOnce();
 
-    // 2. Open valid project, then verify wrong replacement pdfId and copyPdfBlob failure.
+    // 2. Open valid project, then verify wrong replacement pdfId and PDF snapshot failure.
     await act(async () => {
       await lifecycle!.chooseFile(new File(["base"], "Base.pdf", { type: "application/pdf" }));
     });
@@ -3312,13 +3441,13 @@ describe("lifecycle error recovery, cancellation, repair guards and StrictMode",
     });
     expect(harnessSession?.pdf.name).toBe("Base.pdf");
 
-    vi.spyOn(persistenceService, "copyPdfBlob").mockRejectedValueOnce(new Error("Copy failed"));
+    vi.spyOn(persistenceService, "preparePdfSnapshot").mockRejectedValueOnce(
+      new Error("Copy failed"),
+    );
     await act(async () => {
       await lifecycle!.chooseFile(new File(["next"], "Next.pdf", { type: "application/pdf" }));
     });
-    expect(latestLifecycleError).toBe(
-      "The new PDF could not be saved. The current project remains open.",
-    );
+    expect(latestLifecycleError).toBe("The PDF could not be opened. Try another file.");
     expect(harnessSession?.pdf.name).toBe("Base.pdf");
 
     // 3. Export a non-open saved project, unknown projectId in discardProject, and refreshSavedProjects failure.

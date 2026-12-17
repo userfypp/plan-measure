@@ -1,5 +1,4 @@
 import {
-  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -35,6 +34,7 @@ const loadPageBrowser = retryableImport(() => import("../features/pages/PageBrow
 const PageBrowserHost = recoverableLazy(
   () => loadPageBrowser().then((module) => ({ default: module.PageBrowserHost })),
   "pages",
+  () => <PageBrowserSkeleton />,
 );
 export const preloadPageBrowser = PageBrowserHost.preload;
 
@@ -249,14 +249,12 @@ export function ViewerShell({
             )}
             {viewerTransientOverlay}
             {pagesOpen && pdfDocument && (
-              <Suspense fallback={<PageBrowserSkeleton />}>
-                <PageBrowserHost
-                  document={pdfDocument}
-                  sourceLabels={sourcePageLabels}
-                  onNavigate={navigatePage}
-                  onClose={closePages}
-                />
-              </Suspense>
+              <PageBrowserHost
+                document={pdfDocument}
+                sourceLabels={sourcePageLabels}
+                onNavigate={navigatePage}
+                onClose={closePages}
+              />
             )}
             {authoringCapability.measured && !authoringCapability.available && (
               <div className={styles.authoringNotice} role="status">

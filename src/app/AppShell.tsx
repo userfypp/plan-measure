@@ -7,50 +7,17 @@ import {
   type ReactNode,
 } from "react";
 import type { AppErrorNotification } from "./state";
-import type { ClassificationDimension, MeasurementDecimalPlaces } from "../types/domain";
-import type { ProjectViewSettings } from "./SettingsDialog";
-import { AppBar } from "./AppBar";
+import { AppBar, type AppBarProps } from "./AppBar";
 import { Button } from "../components/ui";
-import type { RecoveredPlanStartupWorkspace } from "./recoveredPlanStartupPreference";
 import { useManagedTabNavigation } from "../components/ui/tabNavigation";
 import styles from "./AppShell.module.css";
 
 type StatusTone = "error" | "warning" | "info";
 
-interface AppShellProps {
+interface AppShellProps extends AppBarProps {
   interactionBlocked?: boolean;
   saveStatus?: ReactNode;
   children: ReactNode;
-  documentName: string | null;
-  canExport: boolean;
-  savedProjectCount?: number;
-  canUndo?: boolean;
-  canRedo?: boolean;
-  measurementDecimalPlaces?: MeasurementDecimalPlaces | null;
-  viewSettings?: ProjectViewSettings | null;
-  classificationDimensions?: readonly ClassificationDimension[];
-  projectHasPrices?: boolean;
-  keyboardAuthoringEnabled?: boolean;
-  confirmMeasurementDeletion?: boolean;
-  confirmValueDeletion?: boolean;
-  confirmDimensionDeletion?: boolean;
-  confirmScaleDeletion?: boolean;
-  recoveredPlanStartupWorkspace?: RecoveredPlanStartupWorkspace;
-  onExport: () => void;
-  onPrepareExport?: () => void;
-  onOpenProjects?: () => void;
-  onPrepareProjects?: () => void;
-  onCloseProject?: () => void;
-  onUndo?: () => void;
-  onRedo?: () => void;
-  onMeasurementDecimalPlacesChange?: (decimalPlaces: MeasurementDecimalPlaces) => void;
-  onViewSettingsChange?: (settings: Partial<ProjectViewSettings>) => void;
-  onKeyboardAuthoringEnabledChange?: (enabled: boolean) => void;
-  onConfirmMeasurementDeletionChange?: (enabled: boolean) => void;
-  onConfirmValueDeletionChange?: (enabled: boolean) => void;
-  onConfirmDimensionDeletionChange?: (enabled: boolean) => void;
-  onConfirmScaleDeletionChange?: (enabled: boolean) => void;
-  onRecoveredPlanStartupWorkspaceChange?: (workspace: RecoveredPlanStartupWorkspace) => void;
   statusMessage?: string | null;
   statusTone?: StatusTone;
   statusAutoDismiss?: boolean;
@@ -68,36 +35,6 @@ export function AppShell({
   interactionBlocked = false,
   saveStatus,
   children,
-  documentName,
-  canExport,
-  savedProjectCount = 0,
-  canUndo = false,
-  canRedo = false,
-  measurementDecimalPlaces = null,
-  viewSettings = null,
-  classificationDimensions,
-  projectHasPrices,
-  keyboardAuthoringEnabled = false,
-  confirmMeasurementDeletion = true,
-  confirmValueDeletion = true,
-  confirmDimensionDeletion = true,
-  confirmScaleDeletion = true,
-  recoveredPlanStartupWorkspace = "scales",
-  onExport,
-  onPrepareExport,
-  onOpenProjects,
-  onPrepareProjects,
-  onCloseProject,
-  onUndo,
-  onRedo,
-  onMeasurementDecimalPlacesChange,
-  onViewSettingsChange,
-  onKeyboardAuthoringEnabledChange,
-  onConfirmMeasurementDeletionChange,
-  onConfirmValueDeletionChange,
-  onConfirmDimensionDeletionChange,
-  onConfirmScaleDeletionChange,
-  onRecoveredPlanStartupWorkspaceChange,
   statusMessage,
   statusTone = "error",
   statusAutoDismiss,
@@ -109,6 +46,7 @@ export function AppShell({
   onDismissNotice,
   errorNotifications = [],
   onDismissError,
+  ...appBarProps
 }: AppShellProps) {
   const tabNavigationRootRef = useRef<HTMLDivElement>(null);
   useManagedTabNavigation(tabNavigationRootRef);
@@ -121,38 +59,7 @@ export function AppShell({
       className={styles.appShell}
       data-tab-navigation-root
     >
-      <AppBar
-        documentName={documentName}
-        canExport={canExport}
-        savedProjectCount={savedProjectCount}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        measurementDecimalPlaces={measurementDecimalPlaces}
-        viewSettings={viewSettings}
-        classificationDimensions={classificationDimensions}
-        projectHasPrices={projectHasPrices}
-        keyboardAuthoringEnabled={keyboardAuthoringEnabled}
-        confirmMeasurementDeletion={confirmMeasurementDeletion}
-        confirmValueDeletion={confirmValueDeletion}
-        confirmDimensionDeletion={confirmDimensionDeletion}
-        confirmScaleDeletion={confirmScaleDeletion}
-        recoveredPlanStartupWorkspace={recoveredPlanStartupWorkspace}
-        onExport={onExport}
-        onPrepareExport={onPrepareExport}
-        onOpenProjects={onOpenProjects}
-        onPrepareProjects={onPrepareProjects}
-        onCloseProject={onCloseProject}
-        onUndo={onUndo}
-        onRedo={onRedo}
-        onMeasurementDecimalPlacesChange={onMeasurementDecimalPlacesChange}
-        onViewSettingsChange={onViewSettingsChange}
-        onKeyboardAuthoringEnabledChange={onKeyboardAuthoringEnabledChange}
-        onConfirmMeasurementDeletionChange={onConfirmMeasurementDeletionChange}
-        onConfirmValueDeletionChange={onConfirmValueDeletionChange}
-        onConfirmDimensionDeletionChange={onConfirmDimensionDeletionChange}
-        onConfirmScaleDeletionChange={onConfirmScaleDeletionChange}
-        onRecoveredPlanStartupWorkspaceChange={onRecoveredPlanStartupWorkspaceChange}
-      />
+      <AppBar {...appBarProps} />
       <div className={styles.content}>
         {(statusMessage || noticeMessage || updateNotice || errorNotifications.length > 0) && (
           <div className={styles.statusRow}>
