@@ -6,44 +6,16 @@
 // Tab skips buttons unless the user enables "Press Tab to highlight each item") are covered by
 // src/utils/clickFocus.ts and src/components/ui/tabNavigation.ts, with unit tests for both.
 /* global document, window -- referenced only inside page.evaluate callbacks, which run in the browser. */
-import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
 import { runViewerInput } from "./viewer-input.mjs";
+import { startPreview } from "./preview.mjs";
 
-const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.KEYBOARD_PORT || 4185);
-// "localhost", not 127.0.0.1: WebKit only treats the former as a secure context, and IndexedDB needs one.
-const url = `http://localhost:${port}/planispan/`;
 const engines = { chromium, webkit };
 const requested = (process.env.KEYBOARD_ENGINES || "chromium,webkit").split(",");
-
-async function startPreview() {
-  const vite = path.join(repo, "node_modules/vite/bin/vite.js");
-  const server = spawn(
-    process.execPath,
-    [vite, "preview", "--host", "localhost", "--port", String(port), "--strictPort"],
-    { cwd: repo, stdio: "pipe" },
-  );
-  let stderr = "";
-  server.stderr.on("data", (data) => {
-    stderr += data;
-  });
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if (server.exitCode !== null) throw new Error(`vite preview exited: ${stderr}`);
-    try {
-      if ((await fetch(url)).ok) return server;
-    } catch {
-      // Still starting.
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  server.kill();
-  throw new Error("vite preview did not start");
-}
 
 /** A stable description of the focused element, or "<body>" when nothing is focused. */
 const describeFocus = () => {
@@ -362,7 +334,8 @@ async function runEngine(name) {
   return results;
 }
 
-const server = await startPreview();
+// "localhost", not 127.0.0.1: WebKit only treats the former as a secure context, and IndexedDB needs one.
+const { url, close } = await startPreview(port, "localhost");
 const problems = [];
 const all = {};
 try {
@@ -394,7 +367,7 @@ try {
     }
   }
 } finally {
-  server.kill("SIGTERM");
+  await close();
 }
 
 if (problems.length) {

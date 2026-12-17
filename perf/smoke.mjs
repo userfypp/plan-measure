@@ -2,41 +2,16 @@
 // Opens the production build in Chromium and fails on any page error: the start screen, then the
 // sample project, and a fresh two-page plan measured and exported. Run `npm run build` first.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkDrawingFlow } from "./plan-workflow.mjs";
 import { checkWorkspaceGeometry } from "./workspace-geometry.mjs";
 import { chromium } from "playwright";
+import { startPreview } from "./preview.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.SMOKE_PORT || 4184);
-const url = `http://127.0.0.1:${port}/planispan/`;
-
-async function startPreview() {
-  const vite = path.join(repo, "node_modules/vite/bin/vite.js");
-  const server = spawn(
-    process.execPath,
-    [vite, "preview", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
-    { cwd: repo, stdio: "pipe" },
-  );
-  let stderr = "";
-  server.stderr.on("data", (data) => {
-    stderr += data;
-  });
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if (server.exitCode !== null) throw new Error(`vite preview exited: ${stderr}`);
-    try {
-      if ((await fetch(url)).ok) return server;
-    } catch {
-      // Still starting.
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  server.kill();
-  throw new Error("vite preview did not start");
-}
 
 async function waitUntil(condition, timeoutMs = 60_000) {
   const deadline = Date.now() + timeoutMs;
@@ -52,7 +27,7 @@ async function check(name, action) {
   console.log("ok");
 }
 
-const server = await startPreview();
+const { url, close } = await startPreview(port);
 let browser;
 const problems = [];
 try {
@@ -237,8 +212,11 @@ try {
 } catch (error) {
   problems.push(String(error));
 } finally {
-  await browser?.close();
-  server.kill("SIGTERM");
+  try {
+    await browser?.close();
+  } finally {
+    await close();
+  }
 }
 
 if (problems.length) {

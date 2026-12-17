@@ -2,6 +2,7 @@ import { appendFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { githubApi, isMain, pages, workflowContext } from "./github-api.mjs";
 import { publishRelease } from "./publish-release.mjs";
+import { readReleaseFiles } from "./release-files.mjs";
 
 export function recoveryContext(env = process.env) {
   if (env.GITHUB_EVENT_NAME !== "workflow_dispatch")
@@ -69,35 +70,7 @@ if (isMain(import.meta.url)) {
     const context = recoveryContext();
     if (execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim() !== context.sha)
       throw new Error("Checkout does not match the recovery workflow commit.");
-    const readOptional = (sha, path) => {
-      try {
-        return execFileSync("git", ["show", `${sha}:${path}`], {
-          encoding: "utf8",
-          stdio: ["ignore", "pipe", "ignore"],
-        });
-      } catch {
-        return undefined;
-      }
-    };
-    const readMetadata = async (sha) => {
-      const files = [
-        ".release-please-manifest.json",
-        "package.json",
-        "package-lock.json",
-        "CHANGELOG.md",
-      ].map((path) => execFileSync("git", ["show", `${sha}:${path}`], { encoding: "utf8" }));
-      const tauriConfRaw = readOptional(sha, "src-tauri/tauri.conf.json");
-      const cargoToml = readOptional(sha, "src-tauri/Cargo.toml");
-      return {
-        manifest: JSON.parse(files[0]),
-        pkg: JSON.parse(files[1]),
-        lock: JSON.parse(files[2]),
-        changelog: files[3],
-        ...(tauriConfRaw === undefined ? {} : { tauriConf: JSON.parse(tauriConfRaw) }),
-        ...(cargoToml === undefined ? {} : { cargoToml }),
-      };
-    };
-    const result = await recoverRelease(githubApi(), context, readMetadata);
+    const result = await recoverRelease(githubApi(), context, readReleaseFiles);
     if (process.env.GITHUB_OUTPUT) {
       await appendFile(
         process.env.GITHUB_OUTPUT,

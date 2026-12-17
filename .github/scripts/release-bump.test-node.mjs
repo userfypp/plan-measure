@@ -120,6 +120,42 @@ test("saving a bump creates its label once and replaces any other saved bump", a
   assert.equal(created.length, 1);
 });
 
+test("a failed replacement preserves the saved bump instead of falling back to automatic", async () => {
+  for (const failure of ["rejected", "not applied"]) {
+    const { api, state } = fixture({ labels: ["autorelease: pending", bumpLabel("minor")] });
+    const interrupted = async (path, options) => {
+      if (path === `${root}/issues/7/labels` && options?.method === "POST") {
+        if (failure === "rejected") throw new Error("request rejected");
+        return state.labels.map((name) => ({ name }));
+      }
+      return api(path, options);
+    };
+    await assert.rejects(
+      () => saveChoice(interrupted, repository, "major"),
+      /rejected|reconciliation failed/,
+    );
+    assert.deepEqual(await resolveReleaseAs(api, repository, "keep"), {
+      bump: "minor",
+      releaseAs: "2.11.0",
+    });
+  }
+});
+
+test("an interrupted label removal blocks automatic updates until an explicit retry", async () => {
+  const { api, state } = fixture({ labels: ["autorelease: pending", bumpLabel("minor")] });
+  const interrupted = async (path, options) => {
+    if (options?.method === "DELETE") throw new Error("interrupted");
+    return api(path, options);
+  };
+  await assert.rejects(() => saveChoice(interrupted, repository, "major"), /interrupted/);
+  await assert.rejects(
+    () => resolveReleaseAs(api, repository, "keep"),
+    /conflicting version labels/,
+  );
+  await saveChoice(api, repository, "major");
+  assert.deepEqual(state.labels, ["autorelease: pending", bumpLabel("major")]);
+});
+
 test("saving a choice leaves other release labels alone", async () => {
   const { api, state } = fixture({
     labels: ["autorelease: pending", bumpLabel("minor"), "release: hold"],
