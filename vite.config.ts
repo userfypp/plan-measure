@@ -70,11 +70,23 @@ function serviceWorker(): Plugin {
     enforce: "post",
     writeBundle: {
       order: "post",
-      handler({ dir }) {
+      handler({ dir }, bundle) {
+        // Vite flattens guide posters into assets/. Exclude by source, not a filename guess.
+        const guidePosters = new Set(
+          Object.values(bundle)
+            .filter(
+              (entry) =>
+                entry.type === "asset" &&
+                entry.originalFileNames.some(
+                  (path) => path.startsWith("assets/guide/") && path.endsWith(".jpg"),
+                ),
+            )
+            .map((entry) => entry.fileName),
+        );
         const template = readFileSync(`${import.meta.dirname}/scripts/service-worker.js`, "utf8");
         const source = serviceWorkerSource(
           template,
-          listPrecacheFiles(dir!),
+          listPrecacheFiles(dir!, guidePosters),
           `pdfjs/${pdfjsVersion}/`,
         );
         writeFileSync(`${dir}/sw.js`, source);

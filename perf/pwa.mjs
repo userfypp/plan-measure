@@ -3,6 +3,8 @@
 // opens (start screen and sample project) with no failed same-origin request and no CSP violation.
 // Run `npm run build` first, then `npm run test:pwa`.
 /* global window, document, navigator, caches -- referenced only inside page.evaluate callbacks, which run in the browser. */
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { startPreview } from "./preview.mjs";
 
@@ -160,7 +162,9 @@ try {
 
   // Test actual byte ranges without depending on a particular CI browser codec.
   await page.getByRole("button", { name: "Help & getting started" }).click();
-  const guideClip = await page.locator("dialog video").evaluate((video) => video.src);
+  const [guideClip, guidePoster] = await page
+    .locator("dialog video")
+    .evaluate((video) => [video.src, video.poster]);
   const range = (bytes) =>
     page.evaluate(
       async ([src, requested]) => {
@@ -174,12 +178,24 @@ try {
       },
       [guideClip, bytes],
     );
-  await check("Guide video caches on demand", async () => {
+  await check("Guide media cache on demand", async () => {
     assert(!precache.some((file) => file.endsWith(".mp4")), "Guide videos should load on demand");
-    assert(
-      !precache.some((file) => file.startsWith("assets/guide/") && file.endsWith(".jpg")),
-      "Guide posters should load on demand",
+    // Vite flattens asset paths. Match actual guide bytes, not a guessed dist subdirectory.
+    const precachedHashes = new Set(Object.values(precacheFiles));
+    const guideDir = new URL("../assets/guide/", import.meta.url);
+    for (const poster of readdirSync(guideDir).filter((name) => name.endsWith(".jpg"))) {
+      const digest = createHash("sha256")
+        .update(readFileSync(new URL(poster, guideDir)))
+        .digest("base64");
+      assert(!precachedHashes.has(`sha256-${digest}`), `Precached guide poster: ${poster}`);
+    }
+    await waitUntil(() =>
+      page.evaluate(
+        async ([src, name]) => !!(await caches.match(src, { cacheName: name })),
+        [guidePoster, `planispan-runtime-${version}`],
+      ),
     );
+
     const [status, header, type, length] = await range("bytes=0-1");
     assert(
       status === 206 &&
@@ -201,7 +217,14 @@ try {
     );
   });
 
-  await check("Offline guide video seeking", async () => {
+  await check("Offline guide poster and video seeking", async () => {
+    const posterLoads = await page.evaluate(async (src) => {
+      const image = document.createElement("img");
+      image.src = src;
+      await image.decode();
+      return image.naturalWidth > 0;
+    }, guidePoster);
+    assert(posterLoads, "Guide poster did not load offline");
     const [status, header, type, length] = await range("bytes=512-1023");
     assert(
       status === 206 &&
