@@ -61,6 +61,7 @@ vi.mock("konva/lib/shapes/Text", () => ({
       this.props = props;
     }
 
+    destroy() {}
     width() {
       return (
         (this.props.text?.length ?? 0) * (this.props.fontSize ?? 12) * 0.6 +

@@ -52,6 +52,7 @@ import {
 import {
   canvasLayout,
   clampPointToPage,
+  clampViewerZoom,
   initialViewTransform,
   logicalPageBoundsFromViewport,
   normalizeRotation,
@@ -356,7 +357,12 @@ export function PdfViewer({
   const pageRenderTasksRef = useRef(new WeakMap<PDFPageProxy, Set<RenderTask>>());
   const recentRasterRef = useRef<RecentRaster | null>(null);
   const wheelZoomFrameRef = useRef<number | null>(null);
-  const pendingWheelZoomRef = useRef<{ point: Point; factor: number } | null>(null);
+  const pendingWheelZoomRef = useRef<{
+    point: Point;
+    factor: number;
+    retryRaster?: boolean;
+  } | null>(null);
+  const [rasterRetry, setRasterRetry] = useState(0);
   const wheelSettleTimerRef = useRef<number | null>(null);
   const wheelGestureActiveRef = useRef(false);
   const wheelFrameStartRef = useRef<number | null>(null);
@@ -1100,6 +1106,23 @@ export function PdfViewer({
     viewerRef.current?.focus({ preventScroll: true });
   }, []);
 
+  // PDF.js may have queued its draw ahead of our wheel frame. Stop it *at input*,
+  // before spending a whole frame resampling a large scan at an obsolete scale.
+  const preemptWheelRaster = useCallback(() => {
+    const pending = pendingWheelZoomRef.current;
+    const zoom = transformRef.current.zoom;
+    if (!pending || !pageReadyRef.current || clampViewerZoom(zoom * pending.factor) === zoom)
+      return false;
+    renderRequestRef.current += 1;
+    detailRequestRef.current += 1;
+    renderTaskRef.current?.cancel();
+    detailRenderTaskRef.current?.cancel();
+    renderTaskRef.current = null;
+    detailRenderTaskRef.current = null;
+    pending.retryRaster = true;
+    return true;
+  }, []);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     const loadedPage = pageRenderData;
@@ -1124,7 +1147,7 @@ export function PdfViewer({
     ].join(":");
 
     const render = () => {
-      if (requestId !== renderRequestRef.current) return;
+      if (requestId !== renderRequestRef.current || preemptWheelRaster()) return;
       renderTaskRef.current?.cancel();
       renderTaskRef.current = null;
       // Start the raster request before mounting and planning the target annotations.
@@ -1226,6 +1249,8 @@ export function PdfViewer({
   }, [
     devicePixelRatio,
     pageRenderData,
+    preemptWheelRaster,
+    rasterRetry,
     renderQuality,
     setError,
     trackPageRenderTask,
@@ -2129,13 +2154,21 @@ export function PdfViewer({
     pendingWheelZoomRef.current = {
       point: pointer,
       factor: (pending?.factor ?? 1) * factor,
+      retryRaster: pending?.retryRaster,
     };
+    if (renderTaskRef.current || detailRenderTaskRef.current) preemptWheelRaster();
     if (wheelZoomFrameRef.current !== null) return;
     wheelZoomFrameRef.current = window.requestAnimationFrame(() => {
       wheelZoomFrameRef.current = null;
       const nextZoom = pendingWheelZoomRef.current;
-      pendingWheelZoomRef.current = null;
       if (!nextZoom) return;
+      // Cancel the prior timer even if no PDF.js task had started at input. The
+      // next transform is scheduled now; effect cleanup is not synchronous.
+      preemptWheelRaster();
+      pendingWheelZoomRef.current = null;
+      // Opposite wheel deltas can leave the zoom unchanged. Re-arm once with the
+      // coalesced step, even if its final scale is the one just cancelled.
+      if (nextZoom.retryRaster) setRasterRetry((previous) => previous + 1);
       if (page.measurements.length >= WHEEL_ZOOM_MIN_MEASUREMENTS) {
         const settled = transformRef.current;
         // Every measurement is mounted while the whole page is visible, so a bitmap of the
@@ -2283,7 +2316,7 @@ export function PdfViewer({
     const loadedPage = canvasPageData;
     const timer = window.setTimeout(() => {
       void import("./pdfDetailRaster").then(({ startDetailRasterIfNeeded }) => {
-        if (requestId !== detailRequestRef.current) return;
+        if (requestId !== detailRequestRef.current || preemptWheelRaster()) return;
         const existing = detailRasterRef.current;
         const started = startDetailRasterIfNeeded({
           pdfPage: loadedPage.pdfPage,
@@ -2332,6 +2365,8 @@ export function PdfViewer({
     devicePixelRatio,
     isPanning,
     pageRenderData,
+    preemptWheelRaster,
+    rasterRetry,
     renderQuality,
     trackPageRenderTask,
     viewTransform,
@@ -2433,16 +2468,15 @@ export function PdfViewer({
     });
   }
 
-  useLayoutEffect(() => {
-    if (!isPresentedTarget) return;
-    // Keep the annotations and transform paired with the retained PDF raster.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPresentedState((current) =>
-      current.page === page && current.transform === viewTransform
-        ? current
-        : { page, transform: viewTransform },
-    );
-  }, [isPresentedTarget, page, viewTransform]);
+  // Keep the last visible page and transform together for pending navigation.
+  // Adjust this component before reconciling its children: a layout effect would
+  // otherwise send the same zoom or pan step to the Konva stage a second time.
+  if (
+    isPresentedTarget &&
+    (presentedState.page !== page || presentedState.transform !== viewTransform)
+  ) {
+    setPresentedState({ page, transform: viewTransform });
+  }
 
   useLayoutEffect(() => {
     if (!candidatePageData) return;

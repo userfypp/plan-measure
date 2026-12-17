@@ -445,6 +445,93 @@ describe("snap candidate geometry", () => {
     }
   });
 
+  it("preserves order and exact matches for repeated centers and an isolated outlier", () => {
+    const lines = [
+      ...Array.from({ length: 256 }, (_, i) =>
+        measurement(`repeat-${i}`, "line", [
+          { x: 4, y: 9 },
+          { x: 16, y: 9 },
+        ]),
+      ),
+      measurement("outlier", "line", [
+        { x: 488, y: 366 },
+        { x: 498, y: 397 },
+      ]),
+    ];
+    const indexed = extractSnapTargets(lines, true, bounds);
+    const linear = extractSnapTargets(lines, true, bounds, false);
+    expect(indexed).toEqual(linear);
+    expect(indexed).toHaveLength(771);
+    for (const pt of [
+      { x: 4, y: 10 },
+      { x: 240, y: 188 },
+      { x: 490, y: 380 },
+    ]) {
+      expect(resolveSnapCandidate(pt, 1, indexed, bounds)).toEqual(
+        resolveSnapCandidate(pt, 1, linear, bounds),
+      );
+      const anchor = { x: 130, y: pt.y };
+      expect(resolveSnapWithOrtho(anchor, pt, 1, indexed, bounds)).toEqual(
+        resolveSnapWithOrtho(anchor, pt, 1, linear, bounds),
+      );
+    }
+    expect(resolveSnapCandidate({ x: 4, y: 10 }, 1, indexed, bounds)?.target.measurementId).toBe(
+      "repeat-0",
+    );
+    expect(resolveSnapCandidate({ x: 490, y: 380 }, 1, indexed, bounds)?.target.measurementId).toBe(
+      "outlier",
+    );
+  });
+
+  it("uses extraction order for otherwise identical ranks, even across index branches", () => {
+    const target = (measurementId: string, x: number, measurementIndex = 0): SnapTarget => ({
+      kind: "vertex",
+      measurementId,
+      measurementIndex,
+      primitiveIndex: 0,
+      point: { x, y: 100 },
+    });
+    const far = Array.from({ length: 80 }, (_, i) => target(`far-${i}`, i % 2 ? 0 : 500));
+    for (const rank of [0, Number.NaN]) {
+      const earlier = target("first:entry", 252, rank);
+      const later = target("second:entry", 248, rank);
+      const indexed = combineSnapTargets([earlier, ...far], [later]);
+      const pt = { x: 250, y: 100 };
+      expect(resolveSnapCandidate(pt, 1, indexed, bounds)?.target).toBe(earlier);
+      expect(resolveSnapWithOrtho({ x: 20, y: 100 }, pt, 1, indexed, bounds)?.target).toBe(earlier);
+    }
+  });
+
+  it("keeps incident vertex priorities local to the same measurement and source", () => {
+    const vertex: SnapTarget = {
+      kind: "vertex",
+      measurementId: "2:3",
+      measurementIndex: 1,
+      primitiveIndex: 0,
+      point: { x: 50, y: 52 },
+    };
+    const segment: SnapTarget = {
+      kind: "segment",
+      measurementId: "3",
+      measurementIndex: 12,
+      primitiveIndex: 0,
+      endVertexIndex: 1,
+      start: { x: 40, y: 50 },
+      end: { x: 60, y: 50 },
+    };
+    const pt = { x: 50, y: 50 };
+    expect(resolveSnapCandidate(pt, 1, [vertex, segment])?.target).toBe(segment);
+    expect(
+      resolveSnapCandidate(pt, 1, [vertex, { ...segment, measurementIndex: 1 }])?.target.kind,
+    ).toBe("segment");
+    expect(
+      resolveSnapCandidate(pt, 1, [
+        vertex,
+        { ...segment, measurementIndex: 1, measurementId: "2:3" },
+      ])?.target,
+    ).toBe(vertex);
+  });
+
   it("keeps an indexed Ortho crossing whose segment endpoints are far from the pointer", () => {
     const indexed = extractSnapTargets(
       [
@@ -1922,10 +2009,12 @@ describe("Snap interaction scope", () => {
     });
 
     // Compare indexed targets from combineSnapTargets against an unindexed shallow copy and independent vertex oracle.
-    const halfA = extractSnapTargets(items.slice(0, 100), false, bounds);
-    const halfB = extractSnapTargets(items.slice(100), false, bounds);
+    const halfA = extractSnapTargets(items.slice(0, 100), true, bounds, false);
+    const halfB = extractSnapTargets(items.slice(100), true, bounds, false);
     const indexed = combineSnapTargets(halfA, halfB, true);
     const vertexTargets = indexed.filter((target) => target.kind === "vertex");
+    expect(indexed).toHaveLength(600);
+    expect(vertexTargets).toHaveLength(400);
     const indexedVertices = combineSnapTargets(
       vertexTargets.slice(0, 100),
       vertexTargets.slice(100),
@@ -1934,6 +2023,9 @@ describe("Snap interaction scope", () => {
 
     for (let q = 0; q < 50; q += 1) {
       const query = { x: nextRand() * bounds.width, y: nextRand() * bounds.height };
+      expect(resolveSnapCandidate(query, 1, indexed, bounds)).toEqual(
+        resolveSnapCandidate(query, 1, [...indexed], bounds),
+      );
       const actual = resolveSnapCandidate(query, 1, indexedVertices, bounds);
 
       let oracleBest: { point: Point; distSq: number } | null = null;

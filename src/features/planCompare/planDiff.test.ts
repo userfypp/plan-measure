@@ -83,4 +83,58 @@ describe("diffPlans", () => {
     const other: GrayImage = { data: new Uint8Array([255, 255]), width: 2, height: 1 };
     expect(colorAt(diffPlans(current, other, 0, 0, palette), 0, 0)).toEqual(opaque(palette.paper));
   });
+
+  it.each([
+    [1, 7],
+    [7, 1],
+    [4, 4],
+  ])(
+    "respects the one-pixel tolerance without wrapping at the edges of a %i × %i frame",
+    (width, height) => {
+      const positions = Array.from({ length: width * height }, (_, i): [number, number] => [
+        i % width,
+        Math.floor(i / width),
+      ]);
+      for (const [x, y] of positions) {
+        for (const [u, v] of positions) {
+          const result = diffPlans(
+            image(width, height, [[x, y]]),
+            image(width, height, [[u, v]]),
+            0,
+            0,
+            palette,
+          );
+          const near = Math.abs(x - u) <= 1 && Math.abs(y - v) <= 1;
+          expect(colorAt(result, x, y)).toEqual(opaque(near ? palette.common : palette.added));
+          expect(colorAt(result, u, v)).toEqual(opaque(near ? palette.common : palette.removed));
+        }
+      }
+    },
+  );
+
+  it("clips translated ink before testing tolerance, even on a larger comparison page", () => {
+    const current = image(4, 3, [
+      [0, 1],
+      [3, 0],
+      [1, 2],
+    ]);
+    const other = image(7, 5, [
+      [1, 2],
+      [5, 0],
+      [3, 4],
+    ]);
+    const shifted = diffPlans(current, other, -2, -1, palette);
+    expect(shifted.rgba).toEqual(diffPlans(current, image(4, 3, []), 0, 0, palette).rgba);
+    expect(diffPlans(current, other, -7, 1, palette).rgba).toEqual(shifted.rgba);
+  });
+
+  it("applies the strict ink threshold and preserves byte order and clamping", () => {
+    const current = { data: new Uint8Array([159, 160]), width: 2, height: 1 };
+    const result = diffPlans(current, image(2, 1, []), 0, 0, {
+      ...palette,
+      added: [11, 22, 33],
+      paper: [300, -1, 124.5],
+    });
+    expect(Array.from(result.rgba)).toEqual([11, 22, 33, 255, 255, 0, 124, 255]);
+  });
 });

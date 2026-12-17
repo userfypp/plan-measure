@@ -25,6 +25,11 @@ export class LruRenderCache<T> {
     return entry.value;
   }
 
+  /** Checks an entry without changing its recency. */
+  has(key: string): boolean {
+    return this.entries.has(key);
+  }
+
   /** Looks up an entry without changing its recency. */
   find(matches: (key: string) => boolean): T | undefined {
     for (const [key, entry] of this.entries) if (matches(key)) return entry.value;

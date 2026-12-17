@@ -80,70 +80,76 @@ const extractedTargetIndices = new WeakMap<readonly SnapTarget[], TargetIndex | 
 const MIN_INDEXED_TARGETS = 32;
 const MAX_INDEXED_COORDINATE = 1e12;
 
-function targetBounds(target: SnapTarget): TargetBounds {
-  if (target.kind === "vertex") {
-    return {
-      minX: target.point.x,
-      minY: target.point.y,
-      maxX: target.point.x,
-      maxY: target.point.y,
-    };
-  }
-  return {
-    minX: Math.min(target.start.x, target.end.x),
-    minY: Math.min(target.start.y, target.end.y),
-    maxX: Math.max(target.start.x, target.end.x),
-    maxY: Math.max(target.start.y, target.end.y),
-  };
-}
-
 function buildTargetIndex(targets: readonly SnapTarget[]): TargetIndex | null {
   if (targets.length < MIN_INDEXED_TARGETS) return null;
-  const boxes = targets.map(targetBounds);
+  // Scratch buffer only. Four doubles per target: [minX, minY, maxX, maxY].
+  const boxes = new Float64Array(4 * targets.length);
+  const indices = new Array<number>(targets.length);
   let maxCoordinate = 0;
-  for (const box of boxes) {
+  for (let i = 0; i < targets.length; i++) {
+    const target = targets[i]!;
+    // The indexed tie break assumes a total order; malformed ranks use the linear path.
+    if (!Number.isFinite(target.measurementIndex) || !Number.isFinite(target.primitiveIndex))
+      return null;
+    const start = target.kind === "vertex" ? target.point : target.start;
+    const end = target.kind === "vertex" ? target.point : target.end;
     maxCoordinate = Math.max(
       maxCoordinate,
-      Math.abs(box.minX),
-      Math.abs(box.minY),
-      Math.abs(box.maxX),
-      Math.abs(box.maxY),
+      Math.abs(start.x),
+      Math.abs(start.y),
+      Math.abs(end.x),
+      Math.abs(end.y),
     );
+    indices[i] = i;
+    boxes[4 * i] = Math.min(start.x, end.x);
+    boxes[4 * i + 1] = Math.min(start.y, end.y);
+    boxes[4 * i + 2] = Math.max(start.x, end.x);
+    boxes[4 * i + 3] = Math.max(start.y, end.y);
   }
   if (!Number.isFinite(maxCoordinate) || maxCoordinate > MAX_INDEXED_COORDINATE) return null;
 
-  function build(indices: number[]): TargetTreeNode {
-    const box = indices.reduce<TargetBounds>(
-      (bounds, index) => ({
-        minX: Math.min(bounds.minX, boxes[index]!.minX),
-        minY: Math.min(bounds.minY, boxes[index]!.minY),
-        maxX: Math.max(bounds.maxX, boxes[index]!.maxX),
-        maxY: Math.max(bounds.maxY, boxes[index]!.maxY),
-      }),
-      { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity },
-    );
-    if (indices.length <= 16) return { ...box, indices };
-    const axis = box.maxX - box.minX >= box.maxY - box.minY ? "x" : "y";
-    indices.sort((a, b) => {
-      const centerA =
-        axis === "x"
-          ? boxes[a]!.minX / 2 + boxes[a]!.maxX / 2
-          : boxes[a]!.minY / 2 + boxes[a]!.maxY / 2;
-      const centerB =
-        axis === "x"
-          ? boxes[b]!.minX / 2 + boxes[b]!.maxX / 2
-          : boxes[b]!.minY / 2 + boxes[b]!.maxY / 2;
-      return centerA - centerB || a - b;
-    });
-    const middle = Math.floor(indices.length / 2);
-    return {
-      ...box,
-      left: build(indices.slice(0, middle)),
-      right: build(indices.slice(middle)),
+  // Split the longer axis in one pass instead of fully sorting every subtree. Only
+  // the membership of a leaf matters: queries use the source index as their
+  // final tie-break. The source targets are never rearranged.
+  function build(start: number, end: number): TargetTreeNode {
+    const node: TargetTreeNode = {
+      minX: Infinity,
+      minY: Infinity,
+      maxX: -Infinity,
+      maxY: -Infinity,
     };
+    for (let i = start; i < end; i++) {
+      const offset = indices[i]! * 4;
+      node.minX = Math.min(node.minX, boxes[offset]!);
+      node.minY = Math.min(node.minY, boxes[offset + 1]!);
+      node.maxX = Math.max(node.maxX, boxes[offset + 2]!);
+      node.maxY = Math.max(node.maxY, boxes[offset + 3]!);
+    }
+    const size = end - start;
+    if (size <= 16) {
+      node.indices = indices.slice(start, end);
+      return node;
+    }
+    const byX = node.maxX - node.minX >= node.maxY - node.minY;
+    const split = byX ? node.minX + node.maxX : node.minY + node.maxY;
+    let middle = start;
+    for (let i = start; i < end; i++) {
+      const index = indices[i]!;
+      const offset = 4 * index + (byX ? 0 : 1);
+      if (boxes[offset]! + boxes[offset + 2]! < split) {
+        indices[i] = indices[middle]!;
+        indices[middle++] = index;
+      }
+    }
+    // Bound recursion even when many targets share a center or a single outlier
+    // dominates the span. Children compute exact bounds from their own members.
+    if (middle - start < size / 8 || end - middle < size / 8) middle = start + Math.floor(size / 2);
+    node.left = build(start, middle);
+    node.right = build(middle, end);
+    return node;
   }
 
-  return { root: build(targets.map((_, index) => index)), maxCoordinate };
+  return { root: build(0, indices.length), maxCoordinate };
 }
 
 function intersects(a: TargetBounds, b: TargetBounds): boolean {
@@ -155,14 +161,31 @@ function queryTargetIndex(
   area: TargetBounds,
   result: number[],
   candidateLimit: number,
+  targets: readonly SnapTarget[],
 ): boolean {
   if (!intersects(node, area)) return true;
   if (node.indices) {
-    result.push(...node.indices);
+    // A long diagonal can bring a whole leaf into range. Apply the same
+    // conservative box test to each member before computing projections.
+    for (const index of node.indices) {
+      const target = targets[index]!;
+      const start = target.kind === "vertex" ? target.point : target.start;
+      const end = target.kind === "vertex" ? target.point : target.end;
+      if (
+        (start.x < area.minX && end.x < area.minX) ||
+        (start.x > area.maxX && end.x > area.maxX) ||
+        (start.y < area.minY && end.y < area.minY) ||
+        (start.y > area.maxY && end.y > area.maxY)
+      )
+        continue;
+      result.push(index);
+    }
     return result.length <= candidateLimit;
   }
-  if (node.left && !queryTargetIndex(node.left, area, result, candidateLimit)) return false;
-  if (node.right && !queryTargetIndex(node.right, area, result, candidateLimit)) return false;
+  if (node.left && !queryTargetIndex(node.left, area, result, candidateLimit, targets))
+    return false;
+  if (node.right && !queryTargetIndex(node.right, area, result, candidateLimit, targets))
+    return false;
   return true;
 }
 
@@ -210,8 +233,8 @@ function candidateTargetIndices(
   const indices: number[] = [];
   // Dense or highly overlapping targets make an index query more expensive
   // than the stable linear pass. Fall back early and preserve tie ordering.
-  if (!queryTargetIndex(index.root, area, indices, Math.floor(targets.length / 2))) return null;
-  indices.sort((a, b) => a - b);
+  if (!queryTargetIndex(index.root, area, indices, Math.floor(targets.length / 2), targets))
+    return null;
   return indices;
 }
 
@@ -746,22 +769,29 @@ function targetPriority(target: SnapTarget): number {
   return target.kind === "vertex" ? 0 : 1;
 }
 
-function winsTie(candidate: SnapTarget, current: SnapTarget): boolean {
+function winsTie(candidate: SnapTarget, current: SnapTarget, sourceOrder: number): boolean {
   const kindDelta = targetPriority(candidate) - targetPriority(current);
   if (kindDelta !== 0) return kindDelta < 0;
   if (candidate.measurementIndex !== current.measurementIndex) {
     return candidate.measurementIndex < current.measurementIndex;
   }
-  return candidate.primitiveIndex < current.primitiveIndex;
+  if (candidate.primitiveIndex !== current.primitiveIndex)
+    return candidate.primitiveIndex < current.primitiveIndex;
+  // Match a linear scan even if combined targets have identical priority and
+  // the spatial query happened to visit the later source first.
+  return sourceOrder < 0;
 }
 
 function measurementTargetKey(target: SnapTarget): string {
-  return JSON.stringify([target.measurementIndex, target.measurementId]);
+  // A numeric index cannot contain a colon, so IDs (including colons) stay
+  // unambiguous. Preserve JSON's "null" key for non-finite legacy indices.
+  const index = Number.isFinite(target.measurementIndex) ? target.measurementIndex : null;
+  return `${index}:${target.measurementId}`;
 }
 
 function hasEligibleIncidentVertex(
   segment: SegmentSnapTarget,
-  eligibleVertices: ReadonlyMap<string, ReadonlyMap<number, VertexSnapTarget>>,
+  eligibleVertices: ReadonlyMap<string, ReadonlySet<number>>,
 ): boolean {
   const vertices = eligibleVertices.get(measurementTargetKey(segment));
   if (!vertices) return false;
@@ -821,8 +851,10 @@ function resolveCandidates(
     point: Point;
     target: SnapTarget;
     distanceSquaredScreen: number;
+    index: number;
   }> = [];
 
+  const tolerance = snapTolerancePx();
   const targetIndices = candidateTargetIndices(targets, rawPoint, zoom, screenDistanceContext);
   for (const index of targetIndices ?? targets.keys()) {
     const target = targets[index]!;
@@ -839,29 +871,25 @@ function resolveCandidates(
     const dxScreen = screenDelta ? screenDelta.dx : dxPage * zoom;
     const dyScreen = screenDelta ? screenDelta.dy : dyPage * zoom;
     const distanceSquaredScreen = dxScreen * dxScreen + dyScreen * dyScreen;
-    const distanceScreen = Math.hypot(dxScreen, dyScreen);
-    const alternateDistanceScreen = screenDelta
-      ? Math.hypot(screenDelta.alternateDx, screenDelta.alternateDy)
-      : distanceScreen;
-    const insideTolerance = screenDelta
-      ? distanceScreen <= snapTolerancePx() ||
-        alternateDistanceScreen <= snapTolerancePx() ||
-        withinInclusivePageTolerance(dxPage, dyPage, zoom, snapTolerancePx())
-      : withinInclusivePageTolerance(dxPage, dyPage, zoom, snapTolerancePx());
+    const insideTolerance =
+      (screenDelta &&
+        (Math.hypot(dxScreen, dyScreen) <= tolerance ||
+          Math.hypot(screenDelta.alternateDx, screenDelta.alternateDy) <= tolerance)) ||
+      withinInclusivePageTolerance(dxPage, dyPage, zoom, tolerance);
     if (!insideTolerance) continue;
-    candidates.push({ point, target, distanceSquaredScreen });
+    candidates.push({ point, target, distanceSquaredScreen, index });
   }
 
-  const eligibleVertices = new Map<string, Map<number, VertexSnapTarget>>();
+  const eligibleVertices = new Map<string, Set<number>>();
   for (const candidate of candidates) {
     if (candidate.target.kind !== "vertex") continue;
     const key = measurementTargetKey(candidate.target);
     let vertices = eligibleVertices.get(key);
     if (!vertices) {
-      vertices = new Map();
+      vertices = new Set();
       eligibleVertices.set(key, vertices);
     }
-    vertices.set(candidate.target.primitiveIndex, candidate.target);
+    vertices.add(candidate.target.primitiveIndex);
   }
 
   let best: (typeof candidates)[number] | null = null;
@@ -877,7 +905,7 @@ function resolveCandidates(
     if (
       !best ||
       distanceSquaredScreen < best.distanceSquaredScreen ||
-      (tiesBest && winsTie(target, best.target))
+      (tiesBest && winsTie(target, best.target, candidate.index - best.index))
     ) {
       best = candidate;
     }

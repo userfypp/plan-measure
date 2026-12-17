@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { shapes } from "konva/lib/Shape";
 import type { Measurement, PageCalibration, PageState, Point } from "../../types/domain";
 import {
   CALIBRATION_LABEL_MAX_WIDTH_SCREEN_PX,
@@ -84,6 +85,18 @@ const vertical = line("vertical", { x: 500, y: 100 }, { x: 500, y: 900 });
 const diagonal = line("diagonal", { x: 200, y: 200 }, { x: 800, y: 800 });
 
 describe("measureLabelText", () => {
+  it("does not leave temporary text nodes in Konva's hit registry after zoom changes", () => {
+    const before = Object.keys(shapes);
+    for (let i = 1; i <= 16; i++) {
+      const text = `Live length ${i} m`;
+      const zoom = 1 + i / 16;
+      const dimensions = measureLabelText(text, 13, zoom);
+      expect(dimensions.width).toBeGreaterThan(0);
+      expect(measureLabelText(text, 13, zoom)).toEqual(dimensions);
+    }
+    expect(Object.keys(shapes)).toEqual(before);
+  });
+
   it("caps a label at the given screen width, whatever the zoom", () => {
     const longName = "A very long scale name ".repeat(20);
     for (const zoom of [0.5, 1, 4]) {

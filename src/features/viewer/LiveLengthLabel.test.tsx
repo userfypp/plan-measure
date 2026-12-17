@@ -24,6 +24,7 @@ vi.mock("react-konva", () => {
 vi.mock("konva/lib/shapes/Text", () => ({
   Text: class {
     constructor(private config: { text: string; fontSize: number; padding: number }) {}
+    destroy() {}
     width() {
       return this.config.text.length * this.config.fontSize * 0.6 + 2 * this.config.padding;
     }

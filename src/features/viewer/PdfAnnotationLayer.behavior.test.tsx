@@ -131,6 +131,7 @@ vi.mock("konva/lib/Group", () => ({
 vi.mock("konva/lib/shapes/Text", () => ({
   Text: class MockKonvaText {
     constructor(readonly props: { text?: string; fontSize?: number; padding?: number }) {}
+    destroy() {}
     width() {
       return (
         (this.props.text?.length ?? 0) * (this.props.fontSize ?? 12) * 0.6 +
@@ -325,6 +326,7 @@ describe("PdfAnnotationLayer behavior", () => {
       position: vi.fn(),
       stopDrag: vi.fn(),
       getAbsolutePosition: () => ({ x: 0, y: 0 }),
+      getLayer: () => null,
       dragBoundFunc: vi.fn(),
       setAttr: vi.fn(),
       x: () => pointer.x,
@@ -959,6 +961,7 @@ describe("PdfAnnotationLayer behavior", () => {
         height: () => 12,
         clone: () => preview,
         visible: vi.fn(),
+        getLayer: () => null,
         dragBoundFunc: vi.fn(),
         getAbsolutePosition: () => ({ x: 0, y: 0 }),
         setAttr: vi.fn(),

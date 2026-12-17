@@ -107,6 +107,7 @@ export const PageBrowser = memo(function PageBrowser({
   }));
   const thumbnails = previews.thumbnails;
   const listRef = useRef<HTMLDivElement>(null);
+  const focusingRow = useRef(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const queueRef = useRef<ThumbnailQueue | null>(null);
@@ -242,6 +243,13 @@ export const PageBrowser = memo(function PageBrowser({
     };
   }, [onClose]);
 
+  function focusListForClick() {
+    // Mousedown normally focuses the list before click. Revealing a row then can
+    // scroll the pressed option out from under the pointer, losing the click.
+    focusingRow.current = true;
+    listRef.current?.focus({ preventScroll: true });
+    focusingRow.current = false;
+  }
   function navigate(number: number) {
     if (navigationDisabled) return;
     if (number !== currentPage) onNavigate(number);
@@ -412,7 +420,8 @@ export const PageBrowser = memo(function PageBrowser({
           tabIndex={0}
           aria-activedescendant={activeMounted ? `${id}-page-${focusedNumber}` : undefined}
           onFocus={() => {
-            if (focusedNumber !== null) reveal(pages.indexOf(focusedNumber));
+            if (!focusingRow.current && focusedNumber !== null)
+              reveal(pages.indexOf(focusedNumber));
           }}
           onKeyDown={listKey}
           onScroll={(event) =>
@@ -438,9 +447,12 @@ export const PageBrowser = memo(function PageBrowser({
                   data-active={number === focusedNumber}
                   className={styles.row}
                   style={{ height: PAGE_ROW_HEIGHT, top: (range.start + index) * PAGE_ROW_HEIGHT }}
+                  onMouseDown={(event) => {
+                    if (event.button === 0) focusListForClick();
+                  }}
                   onClick={() => {
                     setActiveNumber(number);
-                    listRef.current?.focus({ preventScroll: true });
+                    focusListForClick();
                     navigate(number);
                   }}
                 >

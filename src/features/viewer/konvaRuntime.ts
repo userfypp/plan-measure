@@ -10,6 +10,8 @@ import "konva/lib/shapes/Rect";
 import { Text } from "konva/lib/shapes/Text";
 import { Util } from "konva/lib/Util";
 
+import { hasStoppedIsolatedDrag } from "./isolatedDragScene";
+
 // The patches below wrap shared Konva prototypes, so they must run once per Konva. The dev server
 // pre-bundles react-konva with its own copy of this module next to the one the app imports, and a
 // second Label._sync wrapper saw the first one's guard and never sized any Tag: every label lost
@@ -136,14 +138,31 @@ function batchTextLayout() {
 // batchDraw requested still drew the whole layer again: a zoom drew 1,000 measurements twice.
 // The frame now draws only if a draw was requested after the last full draw. drawScene or drawHit
 // alone do not count as a full draw.
-type BatchedLayer = Layer & { _drawRequested?: boolean };
+type BatchedLayer = Layer & {
+  _drawRequested?: boolean;
+  _cleanSceneWidth?: number;
+  _cleanSceneHeight?: number;
+};
 
 function skipRedundantLayerDraws() {
   const drawLayer = Layer.prototype.draw;
 
   Layer.prototype.draw = function draw(this: BatchedLayer) {
+    const canvas = this.getCanvas();
+    if (
+      this._drawRequested === false &&
+      canvas.width === this._cleanSceneWidth &&
+      canvas.height === this._cleanSceneHeight &&
+      hasStoppedIsolatedDrag(this)
+    ) {
+      return this.drawHit();
+    }
     this._drawRequested = false;
-    return drawLayer.call(this);
+    this._cleanSceneWidth = undefined;
+    const drawn = drawLayer.call(this);
+    this._cleanSceneWidth = canvas.width;
+    this._cleanSceneHeight = canvas.height;
+    return drawn;
   };
 
   Layer.prototype.batchDraw = function batchDraw(this: BatchedLayer) {
