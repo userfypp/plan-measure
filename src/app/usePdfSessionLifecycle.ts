@@ -1002,14 +1002,23 @@ export function usePdfSessionLifecycle({
       const current = currentSessionRef.current;
       if ((!projectId || projectId === activeProjectIdRef.current) && current && pdfBlob) {
         if (direct) {
-          const file = await buildProjectBlob(current, pdfBlob);
-          const { saveDirectProjectFile } = await loadPlatformFile();
-          const handle = await saveDirectProjectFile(
-            file,
-            projectFileName(current.pdf.name),
-            linkedFileHandleRef.current,
-          );
-          if (handle) setLinkedFile(handle);
+          // Run through the project operation queue so no project switch or other open/import starts while this write is open.
+          await enqueueActiveProjectOperation(async () => {
+            const savingSession = currentSessionRef.current;
+            const savingBlob = pdfBlob;
+            if (!savingSession || !savingBlob) throw new Error("No project is open to export.");
+            // Capture the project and its linked file for this write: the save may finish after another project opens.
+            const savingProjectId = activeProjectIdRef.current;
+            const linkedHandle = linkedFileHandleRef.current;
+            const file = await buildProjectBlob(savingSession, savingBlob);
+            const { saveDirectProjectFile } = await loadPlatformFile();
+            const handle = await saveDirectProjectFile(
+              file,
+              projectFileName(savingSession.pdf.name),
+              linkedHandle,
+            );
+            if (handle && activeProjectIdRef.current === savingProjectId) setLinkedFile(handle);
+          });
         } else {
           await downloadProject(current, pdfBlob);
         }
