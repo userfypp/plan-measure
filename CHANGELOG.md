@@ -4,6 +4,63 @@ All notable changes to Plan Measure are documented in this file.
 
 This changelog starts with v2.3.0. Earlier releases are documented in GitHub Releases.
 
+## [2.17.0](https://github.com/planispan/planispan/compare/v2.16.0...v2.17.0) (2026-12-17)
+
+
+### Added
+
+* **compare:** warn about different page sizes and fit to width ([#670](https://github.com/planispan/planispan/issues/670)) ([57b8cf6](https://github.com/planispan/planispan/commit/57b8cf61f28ce440ed4db88eb92e6477ed30c0fe)), closes [#497](https://github.com/planispan/planispan/issues/497)
+* **help:** add a progressive guide with five local walkthroughs ([#672](https://github.com/planispan/planispan/issues/672)) ([438eb13](https://github.com/planispan/planispan/commit/438eb135870a1d77c6d4256911b2cf901071e04a)), closes [#617](https://github.com/planispan/planispan/issues/617)
+* offer a safe reload when a web update is ready ([#715](https://github.com/planispan/planispan/issues/715)) ([1d8fd84](https://github.com/planispan/planispan/commit/1d8fd8498d79328864773053eba35b9372415722)), closes [#509](https://github.com/planispan/planispan/issues/509)
+* open excluded measurements from export errors ([#716](https://github.com/planispan/planispan/issues/716)) ([2ae5849](https://github.com/planispan/planispan/commit/2ae58497738e6554ec1d34830329c443175191d6)), closes [#515](https://github.com/planispan/planispan/issues/515)
+* **pdf:** open and back up plans up to 256 MiB ([#668](https://github.com/planispan/planispan/issues/668)) ([c4b5add](https://github.com/planispan/planispan/commit/c4b5addc7a8a87d0bc362de443d37ffd4513f462)), closes [#656](https://github.com/planispan/planispan/issues/656)
+* **pdf:** unlock protected plans for viewing and measuring ([#671](https://github.com/planispan/planispan/issues/671)) ([6de9e27](https://github.com/planispan/planispan/commit/6de9e273ee7bb4cd1a79ea0f2d5c66f9b7629c3e)), closes [#655](https://github.com/planispan/planispan/issues/655)
+* **projects:** import current and legacy backups by dropping them ([#669](https://github.com/planispan/planispan/issues/669)) ([9500e84](https://github.com/planispan/planispan/commit/9500e8452e07a08cbfd318ee0b1f39c707ab84d8)), closes [#508](https://github.com/planispan/planispan/issues/508)
+* warn when a saved project is open in another tab ([#714](https://github.com/planispan/planispan/issues/714)) ([b46989f](https://github.com/planispan/planispan/commit/b46989f74d6621cc3f04a5afd727d054286301d0)), closes [#510](https://github.com/planispan/planispan/issues/510)
+
+
+### Fixed
+
+* **calibration:** keep non-finite references and clear errors on name edits ([#697](https://github.com/planispan/planispan/issues/697)) ([b19a353](https://github.com/planispan/planispan/commit/b19a3536e49b30f28d130f8de7063675f03891f8))
+* **csv:** validate measurements and speed up classification exports ([#685](https://github.com/planispan/planispan/issues/685)) ([cd62bc2](https://github.com/planispan/planispan/commit/cd62bc261a83ef41a894bee546f6daad5ce21deb))
+* **desktop:** clean up launch listener and stream large project writes ([#674](https://github.com/planispan/planispan/issues/674)) ([06fd9e1](https://github.com/planispan/planispan/commit/06fd9e153ca478054ab6f9bf5319ff758abb6c5e))
+* **export:** handle spreadsheet edge cases in names and text ([#687](https://github.com/planispan/planispan/issues/687)) ([8771aea](https://github.com/planispan/planispan/commit/8771aea273c6684f9f5bc835ead0407583b60b52))
+* **export:** release the annotated PDF download and tolerate pdf-lib changes ([#696](https://github.com/planispan/planispan/issues/696)) ([3ba1f7d](https://github.com/planispan/planispan/commit/3ba1f7d164d06d345b09eba0b7c038d191c8db0f))
+* **export:** validate classification rates in the JSON export ([#686](https://github.com/planispan/planispan/issues/686)) ([120ce82](https://github.com/planispan/planispan/commit/120ce8280d84918477e36db54ade0e7241bd585a))
+* guard invalid viewer scales and raster costs ([#704](https://github.com/planispan/planispan/issues/704)) ([dfaa419](https://github.com/planispan/planispan/commit/dfaa41904f5bec930b3c7c1a585ca697d072ff0a))
+* **help:** keep video seeks, replay, and fullscreen in sync ([#681](https://github.com/planispan/planispan/issues/681)) ([2253959](https://github.com/planispan/planispan/commit/2253959646000d160b074e345383c26527f6fee6))
+* **measurements:** refine count selection flow, context menu, and Move to icon ([#702](https://github.com/planispan/planispan/issues/702)) ([d0cceba](https://github.com/planispan/planispan/commit/d0ccebaed5bc8dc0dc6b3b504d2f7f1e2a39c1de))
+* **measurements:** reset item rename state when the measurement changes ([#695](https://github.com/planispan/planispan/issues/695)) ([08f1c82](https://github.com/planispan/planispan/commit/08f1c82ab9c5e89b07f012f0b01f9adbb3d7b336))
+* **pdf:** harden password prompt lifecycle and cancellation ([#680](https://github.com/planispan/planispan/issues/680)) ([d240a54](https://github.com/planispan/planispan/commit/d240a5402be20a18d0d2ead82f535c7965bbe193))
+* **perf:** record page browser references in their own calibration ([#711](https://github.com/planispan/planispan/issues/711)) ([627c365](https://github.com/planispan/planispan/commit/627c365c889be50b42348da4822b9b0f0a16c240))
+* **persistence:** adopt legacy sessions stored as plain Blobs ([#675](https://github.com/planispan/planispan/issues/675)) ([3ffd1f5](https://github.com/planispan/planispan/commit/3ffd1f5ee80da3c41162fb84f050d0a4903b13f3))
+* **persistence:** fall back to the active PDF for the current project ([#676](https://github.com/planispan/planispan/issues/676)) ([c91d862](https://github.com/planispan/planispan/commit/c91d862b3bb82a813e807bb578a6258c84d9467f))
+* **persistence:** reject legacy cutouts and validate V20 in one pass ([#684](https://github.com/planispan/planispan/issues/684)) ([7d0ad99](https://github.com/planispan/planispan/commit/7d0ad99cf43aa88b21216261c40128d11743d968))
+* **persistence:** store one PDF copy per project and save metadata without rewriting it ([#677](https://github.com/planispan/planispan/issues/677)) ([802c5ef](https://github.com/planispan/planispan/commit/802c5effead5aeac2bdf26da8d96c8c5bd673750))
+* **persistence:** track classification and geometry repairs independently ([#678](https://github.com/planispan/planispan/issues/678)) ([ef640b6](https://github.com/planispan/planispan/commit/ef640b67079e60101b49ad34ebb7eabea50458eb))
+* **persistence:** validate restored undo history and store it incrementally ([#683](https://github.com/planispan/planispan/issues/683)) ([b1d3e2f](https://github.com/planispan/planispan/commit/b1d3e2f14c261dc452556a50d0f9c67534ebcdab))
+* **plan-compare:** guard zero-width fit and release rendered pages ([#689](https://github.com/planispan/planispan/issues/689)) ([9a7bb1b](https://github.com/planispan/planispan/commit/9a7bb1b5a15c47b880da923c48b63ef9bf284a53))
+* **pwa:** register the service worker even after the load event ([#690](https://github.com/planispan/planispan/issues/690)) ([9da4106](https://github.com/planispan/planispan/commit/9da4106a85b517846b9603207f6f20c4c5e313fa))
+* **pwa:** serve suffix ranges and dedupe guide video downloads ([#682](https://github.com/planispan/planispan/issues/682)) ([1de836e](https://github.com/planispan/planispan/commit/1de836e7de19b8cea1fbb74269504773558f7d48))
+* **services:** abort project file writable when write fails ([#673](https://github.com/planispan/planispan/issues/673)) ([e86243c](https://github.com/planispan/planispan/commit/e86243c7444fcda880a8dcccdb4aeb06c5588b3e))
+* **services:** recover historical backups and report checksum errors clearly ([#679](https://github.com/planispan/planispan/issues/679)) ([30ba980](https://github.com/planispan/planispan/commit/30ba98035bd933f4c3c74a48f3cc3607f1fb36be))
+* **takeoff:** batch the bundled measurement CSV and blank absent units ([#688](https://github.com/planispan/planispan/issues/688)) ([09b12c9](https://github.com/planispan/planispan/commit/09b12c930b47ae0021451ebb65fc11777c81f64d))
+* **ui:** align reduced motion and touch geometry with the media queries ([#691](https://github.com/planispan/planispan/issues/691)) ([77af41d](https://github.com/planispan/planispan/commit/77af41df5949ccef0653e0c0370dd638e9be3780))
+* **ui:** avoid Safari Cmd+, conflict for Settings shortcut ([#699](https://github.com/planispan/planispan/issues/699)) ([7c05bfe](https://github.com/planispan/planispan/commit/7c05bfe9fc06382d49d0ad118c68422a7fd5f61c))
+* **ui:** normalize dividers between scales in Scales workspace ([#701](https://github.com/planispan/planispan/issues/701)) ([92ed3d9](https://github.com/planispan/planispan/commit/92ed3d9fe2cc6b5d9bb73ec75c4b38082980d774))
+* **ui:** serve circular Planispan favicon and fix page icon links ([#698](https://github.com/planispan/planispan/issues/698)) ([5df443d](https://github.com/planispan/planispan/commit/5df443d0d37751cd217b11730f3b80ad49be0ec0))
+* **viewer:** restore cursor visibility after pressing Cmd+. ([#700](https://github.com/planispan/planispan/issues/700)) ([d5a9fa5](https://github.com/planispan/planispan/commit/d5a9fa5b02856e49846d284703f044e30d42c7e9))
+
+
+### Improved
+
+* reuse page thumbnails and avoid list renders during zoom ([f1c6157](https://github.com/planispan/planispan/commit/f1c6157933f643cc0c2a25fc450bc105f039b25c))
+
+
+### Documentation
+
+* show how to measure a room in light and dark README demos ([#666](https://github.com/planispan/planispan/issues/666)) ([b094e54](https://github.com/planispan/planispan/commit/b094e54d7926765a78da05cafc33c4da94a05557))
+
 ## [2.16.0](https://github.com/planispan/planispan/compare/v2.15.1...v2.16.0) (2026-12-14)
 
 
