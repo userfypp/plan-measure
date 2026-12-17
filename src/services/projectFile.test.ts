@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createEmptySession } from "../app/sessionState";
 import { MAX_PDF_SIZE_BYTES } from "./pdfValidation";
 import { serializeSession } from "./persistenceCodec";
@@ -207,6 +207,19 @@ describe("malformed project files", () => {
     );
   });
 
+  it.each(["", "0".repeat(63), "g".repeat(64), "0".repeat(65)])(
+    "rejects an impossible checksum %j without reading the embedded PDF",
+    async (pdfSha256) => {
+      const metadata = metadataFor({ session: serializeSession(measuredSession()), pdfSha256 });
+      const reads = vi.spyOn(Blob.prototype, "arrayBuffer");
+
+      await expect(readProjectFile(projectBytes(metadata))).rejects.toThrow(
+        PROJECT_FILE_CHECKSUM_MESSAGE,
+      );
+      expect(reads.mock.contexts).toMatchObject([{ size: HEADER_SIZE }, { size: metadata.length }]);
+    },
+  );
+
   it("opens a historical backup that needs repair and reports both repair flags", async () => {
     const session = measuredSession();
     const raw = JSON.parse(serializeSession(session)) as Json;
@@ -327,6 +340,17 @@ describe("malformed project files", () => {
       "This project file is invalid or unsupported.",
     );
     expect(reads).toEqual([[0, HEADER_SIZE]]);
+  });
+
+  it("rejects an oversized embedded PDF after just the header, before decoding the session", async () => {
+    const size = MAX_PDF_SIZE_BYTES + 1;
+    const file = withSizedPdf(sessionPrefix(size), size);
+    const slices = vi.spyOn(file, "slice");
+
+    await expect(readProjectFile(file)).rejects.toThrow(
+      "This project file is invalid or unsupported.",
+    );
+    expect(slices.mock.calls).toEqual([[0, HEADER_SIZE]]);
   });
 
   it("rejects metadata whose only defect is an invalid UTF-8 byte inside a string", async () => {

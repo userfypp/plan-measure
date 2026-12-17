@@ -167,6 +167,12 @@ describe("PdfViewer renderLiveness", () => {
       Boolean((params as { transform?: unknown } | undefined)?.transform),
     );
     expect(wholePageRenders).toHaveLength(2);
+    // Cache hits still cost a full-size copy if a new presentation is requested.
+    expect(drawImage.mock.calls.filter(([source]) => source === firstHighZoomCanvas)).toHaveLength(
+      1,
+    );
+    expect(mainPdfBusy(runtime.document)).toBe(false);
+    expect(Number.parseFloat(canvas().style.width)).toBeCloseTo(nextLayout.cssWidth);
     expect(detailRenders.length).toBeGreaterThanOrEqual(1);
     expect(firstZoom).toBeGreaterThan(6);
     expect(nextZoom).toBeGreaterThan(firstZoom);
@@ -175,6 +181,45 @@ describe("PdfViewer renderLiveness", () => {
     expect(firstHighZoomCanvas.width * firstHighZoomCanvas.height).toBeGreaterThan(
       MAX_RENDER_CACHE_PIXELS,
     );
+  });
+
+  it("drops the detail raster when a different PDF replaces the open document", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const firstPage = createPdfPage();
+    const first = createPdfDocument({ 1: firstPage.page });
+    const second = createPdfDocument({ 1: createPdfPage().page });
+    let navigation: ViewerNavigationModel | null = null;
+    const registerNavigation: ViewerNavigationRegistration = (next) => {
+      navigation = next;
+    };
+    const zoomToDetail = async () => {
+      await act(async () => {
+        for (let index = 0; index < 10; index += 1) navigation?.onZoomIn();
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(110);
+        await vi.dynamicImportSettled();
+      });
+    };
+
+    await mountViewer(first.document, { registerNavigation });
+    await zoomToDetail();
+    expect(container.querySelector("[data-pdf-detail]")).not.toBeNull();
+    const firstDetail = firstPage.render.mock.calls.find(([options]) => options.transform)?.[0]
+      .canvas;
+    expect(firstDetail).toBeInstanceOf(HTMLCanvasElement);
+
+    await mountViewer(second.document, { registerNavigation });
+    expect(container.querySelector("[data-pdf-detail]")).toBeNull();
+    expect(mainPdfRaster(first.document, 1)).toBeUndefined();
+
+    // Returning to the very same proxy must not resurrect a discarded document cache.
+    drawImage.mockClear();
+    await mountViewer(first.document, { registerNavigation });
+    await zoomToDetail();
+    expect(container.querySelector("[data-pdf-detail]")).not.toBeNull();
+    expect(drawImage.mock.calls.some(([source]) => source === firstDetail)).toBe(false);
+    expect(firstPage.render.mock.calls.filter(([options]) => options.transform)).toHaveLength(2);
   });
 
   it.each([

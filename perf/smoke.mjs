@@ -81,6 +81,38 @@ try {
     assert.equal(download.suggestedFilename(), "orchard-house-sample.planispan");
   });
 
+  await check(
+    "Direct sample starts loading PDF.js and the editor before its download completes",
+    async () => {
+      const direct = await browser.newPage({ serviceWorkers: "block" });
+      const download = Promise.withResolvers();
+      try {
+        direct.on("pageerror", (error) => problems.push(`Direct sample: ${error.message}`));
+        // A busy page has not run any background preloads. Hold the actual sample
+        // request until the runtime starts, rather than asserting a time budget.
+        await direct.addInitScript(() => {
+          window.requestIdleCallback = () => 0;
+        });
+        await direct.route("**/*.planispan", async (route) => {
+          await download.promise;
+          await route.continue();
+        });
+        await Promise.all([
+          direct.waitForRequest("**/*.planispan"),
+          direct.waitForRequest(/\/assets\/pdf-[\w-]+\.js$/),
+          direct.waitForRequest(/\/assets\/PdfViewer-[\w-]+\.js$/),
+          direct.goto(`${url}?sample=1`),
+        ]);
+        download.resolve();
+        await direct.locator('canvas[aria-label^="PDF page"]').first().waitFor();
+        await direct.locator("[data-measurement-id]").first().waitFor({ state: "attached" });
+      } finally {
+        download.resolve();
+        await direct.close();
+      }
+    },
+  );
+
   await check("Sample project", async () => {
     await page.goto(`${url}?sample=1`);
     const canvas = page.locator('canvas[aria-label^="PDF page"]').first();

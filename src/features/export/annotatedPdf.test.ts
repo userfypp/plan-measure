@@ -11,8 +11,13 @@ import {
   PDFName,
   PDFPage,
   PDFRawStream,
+  beginText,
   decodePDFRawStream,
   degrees,
+  endText,
+  moveText,
+  setFontAndSize,
+  showText,
 } from "pdf-lib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -362,6 +367,78 @@ describe("annotated PDF export", () => {
     expect(pages[1]?.getSize()).toEqual({ width: 300, height: 180 });
     expect(pages[1]?.getRotation().angle).toBe(90);
     expect(output.byteLength).toBeGreaterThan(source.byteLength);
+  });
+
+  it.each(["empty", "hidden"])("skips %s pages when fetching PDF.js viewports", async (kind) => {
+    const session = sessionFixture(2);
+    if (kind === "hidden") {
+      session.pages[2]!.measurements = [{ ...pageFixture().measurements[1]!, id: "hidden-2" }];
+    }
+    const source = sourceDocument(await sourcePdf(2), 2);
+
+    const output = await PDFDocument.load(await createAnnotatedPdf(session, source));
+
+    expect(source.getPage).toHaveBeenCalledTimes(1);
+    expect(source.getPage).toHaveBeenCalledWith(1);
+    expect(output.getPageCount()).toBe(2);
+    expect(readDecodedPageStreams(output, output.getPage(0))).toContain("Tj");
+    expect(readDecodedPageStreams(output, output.getPage(1))).toBe("");
+    expect(output.getPage(1).getRotation().angle).toBe(90);
+  });
+
+  it("shares one font key across measurement and item labels without replacing existing text", async () => {
+    const source = await PDFDocument.create();
+    const original = source.addPage([200, 120]);
+    for (const [key, name, y] of [
+      ["F10", "Courier", 100],
+      ["F100", "Times-Roman", 80],
+    ] as const) {
+      const font = await source.embedFont(name);
+      original.node.setFontDictionary(PDFName.of(key), font.ref);
+      original.pushOperators(
+        beginText(),
+        setFontAndSize(key, 12),
+        moveText(10, y),
+        showText(font.encodeText("Source")),
+        endText(),
+      );
+    }
+    const session = sessionFixture();
+    session.pages[1]!.measurements.push({
+      id: "count",
+      name: "Count",
+      type: "count",
+      visible: true,
+      calibrationId: null,
+      classificationValueIds: [],
+      points: [
+        { x: 20, y: 60 },
+        { x: 130, y: 60 },
+      ],
+      itemNames: ["ABC", "DEF"],
+    });
+
+    const bytes = await createAnnotatedPdf(session, sourceDocument(await source.save()));
+    const output = await PDFDocument.load(bytes);
+    const page = output.getPage(0);
+    const fonts = page.node.Resources()!.lookup(PDFName.of("Font"), PDFDict);
+    const stream = readDecodedPageStreams(output, page);
+    const fontKeys = Array.from(stream.matchAll(/\/(\S+) [\d.]+ Tf/g), (match) => match[1]);
+
+    // Two original source runs, Line, Count, and two named items.
+    expect(fontKeys).toHaveLength(6);
+    expect(stream.match(/ Tj/g)).toHaveLength(6);
+    expect(stream).toContain("<536F75726365> Tj");
+    expect(stream).toContain("<414243> Tj");
+    expect(stream).toContain("<444546> Tj");
+    expect(fontKeys.slice(0, 2)).toEqual(["F10", "F100"]);
+    expect(new Set(fontKeys.slice(2)).size).toBe(1);
+    expect(fonts.keys()).toHaveLength(3);
+    const fontName = (key: string) =>
+      fonts.lookup(PDFName.of(key), PDFDict).lookup(PDFName.of("BaseFont"), PDFName).decodeText();
+    expect(fontName("F10")).toBe("Courier");
+    expect(fontName("F100")).toBe("Times-Roman");
+    expect(fontName(fontKeys[2]!)).toBe("Helvetica");
   });
 
   it("keeps labels aligned with the displayed axes on rotated source pages", async () => {

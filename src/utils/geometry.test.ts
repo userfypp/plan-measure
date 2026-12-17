@@ -29,6 +29,45 @@ const calibration: Calibration = {
 };
 
 describe("path geometry", () => {
+  it("resolves X/Y references once per path rather than per segment", () => {
+    let reads = 0;
+    const xy: PageCalibration = {
+      id: "survey",
+      mode: "xy",
+      name: "Survey",
+      xReference: {
+        start: { x: 0, y: 0 },
+        end: { x: 100, y: 0 },
+        get referenceDistanceMm() {
+          reads++;
+          return 200;
+        },
+      },
+      yReference: {
+        start: { x: 0, y: 0 },
+        end: { x: 0, y: 100 },
+        get referenceDistanceMm() {
+          reads++;
+          return 300;
+        },
+      },
+    };
+    // Each rising/falling edge is 4 mm across and 3 mm high, hence 5 mm long.
+    // A horizontal closing edge spans all 1,024 steps at 4 mm per step.
+    const points = Array.from({ length: 1025 }, (_, i) => ({
+      x: 2 * i,
+      y: i === 0 || i === 1024 ? 0 : i % 2 === 0 ? 2 : 1,
+    }));
+    expect(pathLengthMm(points.slice(0, 2), xy, false)).toBe(5);
+    const oneEdgeReads = reads;
+    reads = 0;
+    expect(pathLengthMm(points, xy, false)).toBe(5_120);
+    expect(reads).toBe(oneEdgeReads);
+    reads = 0;
+    expect(pathLengthMm(points, xy, true)).toBe(9_216);
+    expect(reads).toBe(oneEdgeReads);
+  });
+
   it("accumulates open path length without adding a closing segment", () => {
     expect(
       pathLengthMm(

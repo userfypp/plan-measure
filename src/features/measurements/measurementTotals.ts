@@ -10,6 +10,7 @@ import type {
 import { getMeasurementCalibration, isCloudMeasured } from "../../utils/calibration";
 import {
   hasValidMeasurementPoints,
+  InvalidCutoutError,
   isValidPageCalibration,
   measurementResultsMm,
   measurementPathSpecs,
@@ -269,7 +270,12 @@ function calculateMeasurement(
         area: null,
         count: null,
         excluded: true,
-        exclusionReason: isValidPageCalibration(calibration) ? "nonfinite-result" : "invalid-scale",
+        exclusionReason:
+          error instanceof InvalidCutoutError
+            ? "invalid-geometry"
+            : isValidPageCalibration(calibration)
+              ? "nonfinite-result"
+              : "invalid-scale",
       };
     }
     throw error;

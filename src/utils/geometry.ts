@@ -726,13 +726,27 @@ export function lineLengthMm(
   calibration: Calibration | PageCalibration,
 ): number {
   if (points.length !== 2) throw new RangeError("A line measurement must have exactly two points.");
-  const start = points[0]!;
-  const end = points[1]!;
-  const dxMm = scaledAxisDelta(start.x, end.x, calibrationScaleX(calibration));
-  const dyMm = scaledAxisDelta(start.y, end.y, calibrationScaleY(calibration));
-  const lengthMm = Math.hypot(dxMm, dyMm);
-  if (!Number.isFinite(lengthMm)) throw new RangeError("Measurement result must be finite.");
-  return lengthMm;
+  return pathLengthMm(points, calibration, false);
+}
+
+function pathLengthAtScale(
+  points: readonly Point[],
+  scaleX: number,
+  scaleY: number,
+  closed: boolean,
+): number {
+  const segmentCount = closed ? points.length : points.length - 1;
+  let total = 0;
+  for (let i = 0; i < segmentCount; i++) {
+    const start = points[i]!;
+    const end = points[(i + 1) % points.length]!;
+    total += Math.hypot(
+      scaledAxisDelta(start.x, end.x, scaleX),
+      scaledAxisDelta(start.y, end.y, scaleY),
+    );
+    if (!Number.isFinite(total)) throw new RangeError("Measurement result must be finite.");
+  }
+  return total;
 }
 
 export function pathLengthMm(
@@ -741,16 +755,9 @@ export function pathLengthMm(
   closed: boolean,
 ): number {
   if (points.length < 2) return 0;
-  const segmentCount = closed ? points.length : points.length - 1;
-  return Array.from({ length: segmentCount }, (_, index) => {
-    const start = points[index]!;
-    const end = points[(index + 1) % points.length]!;
-    return lineLengthMm([start, end], calibration);
-  }).reduce((total, length) => {
-    const nextTotal = total + length;
-    if (!Number.isFinite(nextTotal)) throw new RangeError("Measurement result must be finite.");
-    return nextTotal;
-  }, 0);
+  const scaleX = calibrationScaleX(calibration);
+  const scaleY = calibrationScaleY(calibration);
+  return pathLengthAtScale(points, scaleX, scaleY, closed);
 }
 
 export function polygonAreaPageUnitsSquared(points: Point[]): number {
@@ -928,15 +935,30 @@ function isAreaStrictlyInsideArea(inner: AreaCutout, outer: AreaCutout): boolean
   return isPointStrictlyInsideArea(areaRepresentativePoint(inner), outer);
 }
 
+// An ellipse is convex, so containing every vertex means it contains the entire
+// ring. Its centre can lie inside the ring in either direction of containment.
+function ellipseContainsRing(points: readonly Point[], ring: readonly Point[]): boolean {
+  const ellipse = ellipseParams(points);
+  return ring.every((point) => ellipseNormSq(point, ellipse) < 1);
+}
+
 export function isValidAreaCutout(
   outerType: AreaMeasurementType,
   outerPoints: readonly Point[],
   cutout: AreaCutout,
   existingCutouts: readonly AreaCutout[] = [],
+  mode: "strict" | "saved" = "strict",
 ): boolean {
   if (!hasValidMeasurementPoints(cutout.type, cutout.points)) return false;
   const outer: AreaCutout = { type: outerType, points: outerPoints as Point[] };
   if (!isAreaStrictlyInsideArea(cutout, outer)) return false;
+  if (
+    mode === "strict" &&
+    cutout.type === "ellipse" &&
+    outerType !== "ellipse" &&
+    ellipseContainsRing(cutout.points, outerPoints)
+  )
+    return false;
   return existingCutouts.every(
     (other) =>
       !areaBoundariesIntersect(cutout, other) &&
@@ -949,11 +971,13 @@ export function hasValidAreaCutouts(
   outerType: AreaMeasurementType,
   outerPoints: readonly Point[],
   cutouts: readonly AreaCutout[] | undefined,
+  mode: "strict" | "saved" = "strict",
 ): boolean {
   if (!cutouts) return true;
   if (cutouts.length === 0) return false;
   for (let i = 0; i < cutouts.length; i += 1) {
-    if (!isValidAreaCutout(outerType, outerPoints, cutouts[i]!, cutouts.slice(0, i))) return false;
+    if (!isValidAreaCutout(outerType, outerPoints, cutouts[i]!, cutouts.slice(0, i), mode))
+      return false;
   }
   return true;
 }
@@ -1013,6 +1037,8 @@ function applyCutoutsToAreaResults(
   return { perimeterMm, areaMm2 };
 }
 
+export class InvalidCutoutError extends RangeError {}
+
 export function polygonResultsMm(
   measurement: Pick<PolygonMeasurement, "points"> & {
     cutouts?: readonly (AreaCutout | readonly Point[])[];
@@ -1022,7 +1048,18 @@ export function polygonResultsMm(
   const scaleX = calibrationScaleX(calibration);
   const scaleY = calibrationScaleY(calibration);
   const points = measurement.points;
-  const perimeterMm = pathLengthMm(points, calibration, true);
+  // Older projects can contain an enclosing ellipse. Keep them repairable but
+  // do not turn an invalid net area into a zero or charge for its perimeter.
+  for (const cutout of measurement.cutouts ?? []) {
+    if (
+      "type" in cutout &&
+      cutout.type === "ellipse" &&
+      ellipseContainsRing(cutout.points, points)
+    ) {
+      throw new InvalidCutoutError("Cutouts must stay inside the area.");
+    }
+  }
+  const perimeterMm = pathLengthAtScale(points, scaleX, scaleY, true);
   const pageArea = polygonAreaPageUnitsSquared(points);
   let areaMm2 = pageArea * scaleX * scaleY;
   if (!Number.isFinite(areaMm2)) {

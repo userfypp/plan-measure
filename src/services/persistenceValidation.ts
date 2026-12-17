@@ -460,7 +460,8 @@ function assertValidSessionPages(
           !isAreaMeasurementType(type) ||
           !Array.isArray(cutouts) ||
           !cutouts.every(isAreaCutout) ||
-          !hasValidAreaCutouts(type, record.points as Point[], cutouts as AreaCutout[])
+          // Older sessions allowed an ellipse around the entire polygon. Preserve it for removal.
+          !hasValidAreaCutouts(type, record.points as Point[], cutouts as AreaCutout[], "saved")
         )
           throw new Error(`The saved state for page ${pageNumber} is invalid.`);
       }

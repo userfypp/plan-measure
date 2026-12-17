@@ -836,7 +836,9 @@ export function PdfViewer({
       renderCacheRef.current.clear();
       recentRasterRef.current = null;
       cachedDocumentRef.current = document;
-      // A replacement document must release the previous PDF raster as well as hide it.
+      // Release the previous document's detail and whole-page rasters, not just hide them.
+      detailRasterRef.current = null;
+      setDetailRaster(null);
       setAnnotationPreparationPage(null);
       setReadyRaster(null);
       setDisplayedRaster(null);
@@ -1139,7 +1141,13 @@ export function PdfViewer({
           canvas: reusableRaster,
         };
         pageReadyRef.current = true;
-        setReadyRaster({ page: loadedPage, canvas: reusableRaster });
+        // Above the raster cap only the transform and detail window change. Keeping the
+        // same presentation avoids copying it to the display canvas again after each zoom.
+        setReadyRaster((current) =>
+          current?.page === loadedPage && current.canvas === reusableRaster
+            ? current
+            : { page: loadedPage, canvas: reusableRaster },
+        );
         setPageReady(true);
         return;
       }

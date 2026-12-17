@@ -160,6 +160,13 @@ const ViewerContextMenuLayer = recoverableLazy(
   "context menu",
 );
 
+const editorPreloads = [
+  PdfViewer.preload,
+  ToolRail.preload,
+  MeasurementPanel.preload,
+  ContextToolbar.preload,
+];
+
 const loadExportDialog = retryableImport(() => import("../features/export/ExportDialog"));
 
 type ExportDialogComponent = typeof import("../features/export/ExportDialog").ExportDialog;
@@ -524,10 +531,7 @@ function PlanispanApp() {
     return preloadWhenIdle([
       ProjectLibraryDialog.preload,
       preloadSettingsDialog,
-      PdfViewer.preload,
-      ToolRail.preload,
-      MeasurementPanel.preload,
-      ContextToolbar.preload,
+      ...editorPreloads,
       preloadPdfRuntime,
     ]);
   }, []);
@@ -610,6 +614,14 @@ function PlanispanApp() {
     ],
   );
 
+  const openSample = useCallback(() => {
+    // An explicit sample open can beat idle preloading. Start the editor with
+    // PDF.js so a fast download does not leave the plan waiting on Suspense.
+    for (const preload of [preloadPdfRuntime, ...editorPreloads])
+      void preload().catch(() => undefined);
+    void openSampleProject();
+  }, [openSampleProject]);
+
   const sampleLinkHandledRef = useRef(false);
   useEffect(() => {
     if (sampleLinkHandledRef.current || !recoveryChecked || loading || projectOperationPending)
@@ -624,15 +636,8 @@ function PlanispanApp() {
       "",
       `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
     );
-    if (!session && !recoveryIssue) void openSampleProject();
-  }, [
-    recoveryChecked,
-    loading,
-    projectOperationPending,
-    session,
-    recoveryIssue,
-    openSampleProject,
-  ]);
+    if (!session && !recoveryIssue) openSample();
+  }, [recoveryChecked, loading, projectOperationPending, session, recoveryIssue, openSample]);
 
   useEffect(() => {
     reconcileSelection(
@@ -1730,7 +1735,7 @@ function PlanispanApp() {
             emptyState={
               <EmptyWorkspaceState
                 onOpenPdf={() => fileInputRef.current?.click()}
-                onOpenSample={() => void openSampleProject()}
+                onOpenSample={openSample}
                 disabled={!recoveryChecked || loading || projectOperationPending}
                 projects={recoveryChecked ? savedProjects : []}
                 onOpenProject={(projectId) => void openProject(projectId)}
