@@ -134,12 +134,11 @@ function batchTextLayout() {
   };
 }
 
-// A synchronous Layer.draw shows every change requested before it, but the frame an earlier
-// batchDraw requested still drew the whole layer again: a zoom drew 1,000 measurements twice.
-// The frame now draws only if a draw was requested after the last full draw. drawScene or drawHit
-// alone do not count as a full draw.
+// In Konva 10.13, both Layer.draw and the stage resize microtask consume _waitingForDraw.
+// Track the queued callback separately: if another request arrives after either path paints,
+// the existing callback can serve it without scheduling a second one.
 type BatchedLayer = Layer & {
-  _drawRequested?: boolean;
+  _frameQueued?: boolean;
   _cleanSceneWidth?: number;
   _cleanSceneHeight?: number;
 };
@@ -150,14 +149,13 @@ function skipRedundantLayerDraws() {
   Layer.prototype.draw = function draw(this: BatchedLayer) {
     const canvas = this.getCanvas();
     if (
-      this._drawRequested === false &&
+      !this._waitingForDraw &&
       canvas.width === this._cleanSceneWidth &&
       canvas.height === this._cleanSceneHeight &&
       hasStoppedIsolatedDrag(this)
     ) {
       return this.drawHit();
     }
-    this._drawRequested = false;
     this._cleanSceneWidth = undefined;
     const drawn = drawLayer.call(this);
     this._cleanSceneWidth = canvas.width;
@@ -166,13 +164,13 @@ function skipRedundantLayerDraws() {
   };
 
   Layer.prototype.batchDraw = function batchDraw(this: BatchedLayer) {
-    this._drawRequested = true;
-    if (!this._waitingForDraw) {
-      this._waitingForDraw = true;
+    this._waitingForDraw = true;
+    if (!this._frameQueued) {
+      this._frameQueued = true;
       Util.requestAnimFrame(() => {
-        // Reset before drawing, as Konva does, so a draw handler can request the next frame.
-        this._waitingForDraw = false;
-        if (this._drawRequested) this.draw();
+        // Release the callback first, so draw handlers can request the following frame.
+        this._frameQueued = false;
+        if (this._waitingForDraw) this.draw();
       }, this.getStage()?._getOwnerWindow());
     }
     return this;
@@ -192,7 +190,7 @@ if (!(Konva as PatchedKonva)[PATCHED]) {
  * nodes and is not drawn again; one this patch has not seen (a test double) is always drawn.
  */
 export function flushBatchDraw(layer: Layer) {
-  if ((layer as BatchedLayer)._drawRequested !== false) layer.draw();
+  if (layer._waitingForDraw || (layer as BatchedLayer)._cleanSceneWidth === undefined) layer.draw();
 }
 
 export default Konva;

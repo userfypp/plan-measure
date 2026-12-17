@@ -74,6 +74,62 @@ describe("layer batch draw", () => {
     expect(scene).toHaveBeenCalledTimes(2);
   });
 
+  it("lets a stage resize paint before the next frame, without drawing the layer twice", async () => {
+    const stage = new Konva.Stage({
+      width: 10,
+      height: 10,
+      container: document.createElement("div"),
+    });
+    const { layer, scene, hit } = countedLayer();
+    try {
+      stage.add(layer);
+      runFrames();
+      scene.mockClear();
+      hit.mockClear();
+
+      layer.batchDraw();
+      stage.size({ width: 20, height: 20 });
+      stage.size({ width: 30, height: 30 });
+      await Promise.resolve();
+      expect(scene).toHaveBeenCalledTimes(1);
+      expect(hit).not.toHaveBeenCalled();
+
+      runFrames();
+      expect(scene).toHaveBeenCalledTimes(1);
+      expect(hit).not.toHaveBeenCalled();
+    } finally {
+      stage.destroy();
+    }
+  });
+
+  it("reuses the queued frame for a new request after a resize has painted", async () => {
+    const stage = new Konva.Stage({
+      width: 10,
+      height: 10,
+      container: document.createElement("div"),
+    });
+    const { layer, scene, hit } = countedLayer();
+    try {
+      stage.add(layer);
+      runFrames();
+      scene.mockClear();
+      hit.mockClear();
+
+      stage.size({ width: 20, height: 20 });
+      await Promise.resolve();
+      expect(scene).toHaveBeenCalledTimes(1);
+
+      layer.batchDraw();
+      expect(frames).toHaveLength(1);
+      runFrames();
+      expect(scene).toHaveBeenCalledTimes(2);
+      expect(hit).toHaveBeenCalledTimes(1);
+      expect(frames).toHaveLength(0);
+    } finally {
+      stage.destroy();
+    }
+  });
+
   it("keeps the frame when only the scene or the hit graph was drawn", () => {
     const { layer, scene, hit } = countedLayer();
 
