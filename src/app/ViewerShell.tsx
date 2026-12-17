@@ -56,6 +56,15 @@ interface ViewerShellProps {
   ) => void;
 }
 
+// Long-lived dock callbacks read the committed document; do not capture its render.
+function useCurrentDocument(pdfDocument: ViewerShellProps["pdfDocument"]) {
+  const currentPdfDocument = useRef(pdfDocument);
+  useLayoutEffect(() => {
+    currentPdfDocument.current = pdfDocument;
+  }, [pdfDocument]);
+  return currentPdfDocument;
+}
+
 export function ViewerShell({
   children,
   toolRail,
@@ -80,10 +89,7 @@ export function ViewerShell({
   if (pageBrowserDocument && !pagesOpen) setPageBrowserDocument(null);
   // A closed page browser keeps the thumbnails of the open document only.
   useEffect(() => releaseRetainedThumbnails, [pdfDocument]);
-  const currentPdfDocument = useRef(pdfDocument);
-  useLayoutEffect(() => {
-    currentPdfDocument.current = pdfDocument;
-  }, [pdfDocument]);
+  const currentPdfDocument = useCurrentDocument(pdfDocument);
   const closePages = useCallback(() => {
     setPageBrowserDocument(null);
     window.document
@@ -275,19 +281,24 @@ export function ViewerShell({
                   pagesOpen={pagesOpen}
                   onTogglePages={
                     pdfDocument
-                      ? () => setPageBrowserDocument(pagesOpen ? null : pdfDocument)
+                      ? () =>
+                          setPageBrowserDocument(
+                            pagesOpen ? null : (currentPdfDocument.current ?? null),
+                          )
                       : undefined
                   }
                   onPreparePages={
                     pdfDocument && !pagesOpen
                       ? (fileBytes, currentPage) => {
                           // Hovering or focusing Pages renders its first previews before the click.
+                          const requested = currentPdfDocument.current;
+                          if (!requested) return;
                           const listHeight = viewerFrameSize.height || window.innerHeight;
                           void loadPageBrowser()
                             .then((module) => {
-                              if (currentPdfDocument.current !== pdfDocument) return;
+                              if (currentPdfDocument.current !== requested) return;
                               module.prefetchPageThumbnails(
-                                pdfDocument,
+                                requested,
                                 fileBytes,
                                 currentPage,
                                 listHeight,

@@ -33,6 +33,20 @@ function StatefulMeasurements() {
   );
 }
 
+function ProjectResetHarness() {
+  const { workspaceVersion, resetWorkspace } = useWorkspaceState();
+  return (
+    <>
+      <button onClick={() => resetWorkspace()}>Replace project</button>
+      <WorkspacePanel
+        measurements={<output data-version={workspaceVersion} />}
+        takeoff={null}
+        scales={null}
+      />
+    </>
+  );
+}
+
 function DetailsLifecycleHarness() {
   const {
     selectedMeasurementId,
@@ -186,6 +200,23 @@ describe("WorkspacePanel", () => {
     expect(document.querySelector('[role="menu"]')).toBeNull();
     expect(document.activeElement).toBe(workspaceTrigger);
     expect(trigger().getAttribute("aria-label")).toBe("Workspace module: Scales");
+  });
+
+  it("releases hidden module content on project replacement without remounting the header", () => {
+    act(() =>
+      root!.render(
+        <WorkspaceProvider>
+          <ProjectResetHarness />
+        </WorkspaceProvider>,
+      ),
+    );
+    const previous = container!.querySelector("output")!;
+    const workspaceTrigger = trigger();
+    expect(previous.closest("[hidden]")).not.toBeNull();
+    act(() => container!.querySelector<HTMLButtonElement>("button")!.click());
+    expect(previous.isConnected).toBe(false);
+    expect(container!.querySelector("output")?.dataset.version).toBe("1");
+    expect(trigger()).toBe(workspaceTrigger);
   });
 
   it("keeps module-local UI state mounted through explicit Details lifecycle and closes safely on selection invalidation", () => {

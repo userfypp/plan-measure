@@ -1688,7 +1688,9 @@ function PlanispanApp() {
                   </div>
                 }
               >
+                {/* Page navigation reuses the stage; replacing the project releases its handlers and caches. */}
                 <PdfViewer
+                  key={workspaceVersion}
                   keyboardAuthoringEnabled={keyboardAuthoringEnabled}
                   document={activePdf.document}
                   page={previewPage}

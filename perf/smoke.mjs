@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkPdfReplacements } from "./pdf-lifecycle.mjs";
 import { checkDrawingFlow } from "./plan-workflow.mjs";
 import { checkWorkspaceGeometry } from "./workspace-geometry.mjs";
 import { chromium } from "playwright";
@@ -266,6 +267,7 @@ try {
       await page.getByRole("button", { name: "Rename selected measurement " + name }).waitFor();
     }
   });
+  await check("Replaced PDF documents are released", () => checkPdfReplacements(browser, url));
   await check("Workspace drawer and dock geometry", () => checkWorkspaceGeometry(page));
   await check("Two-sheet X/Y takeoff and JSON readback", async () => {
     await page.getByRole("button", { name: "Close project" }).click();
