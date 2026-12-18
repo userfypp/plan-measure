@@ -1,8 +1,10 @@
 import {
-  isProjectFileName,
-  PROJECT_FILE_EXTENSION,
-  PROJECT_FILE_EXTENSIONS,
-} from "./projectFileExtensions";
+  isAbortError,
+  pickerWindow,
+  tauriInternals,
+  type TauriInternals,
+} from "./platformFileEnvironment";
+import { isProjectFileName, PROJECT_FILE_EXTENSIONS } from "./projectFileExtensions";
 
 export interface PlatformFileWritable {
   write(data: Blob): Promise<void>;
@@ -18,14 +20,6 @@ export interface PlatformProjectFileHandle {
   requestPermission?(descriptor: { mode: "read" | "readwrite" }): Promise<PermissionState>;
 }
 
-interface TauriInternals {
-  invoke<T>(
-    cmd: string,
-    args?: Record<string, unknown> | Uint8Array | ArrayBuffer,
-    options?: { headers?: Record<string, string> },
-  ): Promise<T>;
-}
-
 interface TauriPickedFile {
   path: string;
   name: string;
@@ -35,45 +29,12 @@ interface TauriPickedFile {
 const TAURI_STREAM_THRESHOLD_BYTES = 32 * 1024 * 1024;
 const TAURI_WRITE_CHUNK_BYTES = 8 * 1024 * 1024;
 
-interface FilePickerWindow extends Window {
-  showOpenFilePicker?: (options?: {
-    multiple?: boolean;
-    excludeAcceptAllOption?: boolean;
-    types?: Array<{ description?: string; accept: Record<string, string[]> }>;
-  }) => Promise<PlatformProjectFileHandle[]>;
-  showSaveFilePicker?: (options?: {
-    suggestedName?: string;
-    excludeAcceptAllOption?: boolean;
-    types?: Array<{ description?: string; accept: Record<string, string[]> }>;
-  }) => Promise<PlatformProjectFileHandle>;
-  launchQueue?: {
-    setConsumer(consumer: (params: { files?: readonly PlatformProjectFileHandle[] }) => void): void;
-  };
-  __TAURI_INTERNALS__?: TauriInternals;
-}
-
 const OPEN_PROJECT_FILE_TYPES = [
   {
     description: "Planispan project",
     accept: { "application/octet-stream": [...PROJECT_FILE_EXTENSIONS] },
   },
 ];
-
-const SAVE_PROJECT_FILE_TYPES = [
-  {
-    description: "Planispan project",
-    accept: { "application/octet-stream": [PROJECT_FILE_EXTENSION] },
-  },
-];
-
-function pickerWindow(): FilePickerWindow | null {
-  return typeof window === "undefined" ? null : (window as FilePickerWindow);
-}
-
-function tauriInternals(): TauriInternals | null {
-  const internals = pickerWindow()?.__TAURI_INTERNALS__;
-  return typeof internals?.invoke === "function" ? internals : null;
-}
 
 function createTauriFileHandle(
   internals: TauriInternals,
@@ -140,12 +101,6 @@ function createTauriFileHandle(
   };
 }
 
-function isAbortError(error: unknown): boolean {
-  return error instanceof DOMException
-    ? error.name === "AbortError"
-    : error instanceof Error && error.name === "AbortError";
-}
-
 export function supportsDirectFileOpen(): boolean {
   return tauriInternals() !== null || typeof pickerWindow()?.showOpenFilePicker === "function";
 }
@@ -182,59 +137,28 @@ export async function openDirectProjectFile(): Promise<{
   }
 }
 
-async function ensureWritePermission(handle: PlatformProjectFileHandle): Promise<void> {
-  if (typeof handle.queryPermission === "function") {
-    const state = await handle.queryPermission({ mode: "readwrite" });
-    if (state === "granted") return;
-  }
-  if (typeof handle.requestPermission === "function") {
-    const state = await handle.requestPermission({ mode: "readwrite" });
-    if (state !== "granted") {
-      throw new Error("Permission to write to this project file was denied.");
-    }
-  }
-}
+export type PreparedProjectWrite = (blob: Blob) => Promise<PlatformProjectFileHandle>;
 
-/** Writes a project blob directly to an existing handle or prompts for a destination file. */
-export async function saveDirectProjectFile(
-  blob: Blob,
+/** Called after selecting the browser handle; Tauri opens its own native save dialog here. */
+export async function prepareProjectWrite(
   suggestedName: string,
-  existingHandle: PlatformProjectFileHandle | null = null,
-): Promise<PlatformProjectFileHandle | null> {
-  let target = existingHandle;
+  target: PlatformProjectFileHandle | null,
+) {
   if (!target) {
     const tauri = tauriInternals();
-    if (tauri) {
-      const picked = await tauri.invoke<TauriPickedFile | null>("pick_save_project_path", {
-        suggestedName,
-      });
-      if (!picked) return null;
-      target = createTauriFileHandle(tauri, picked);
-    } else {
-      const showSave = pickerWindow()?.showSaveFilePicker;
-      if (typeof showSave !== "function") return null;
-      try {
-        target = await showSave({
-          suggestedName,
-          excludeAcceptAllOption: false,
-          types: SAVE_PROJECT_FILE_TYPES,
-        });
-      } catch (error) {
-        if (isAbortError(error)) return null;
-        throw error;
-      }
-    }
+    if (!tauri) return null;
+    const picked = await tauri.invoke<TauriPickedFile | null>("pick_save_project_path", {
+      suggestedName,
+    });
+    if (!picked) return null;
+    target = createTauriFileHandle(tauri, picked);
   }
-  await ensureWritePermission(target);
-  const writable = await target.createWritable();
-  try {
-    await writable.write(blob);
-    await writable.close();
-  } catch (error) {
-    await writable.abort?.().catch(() => undefined);
-    throw error;
-  }
-  return target;
+  const handle = target;
+  await ensureWritePermission(handle);
+  return async (blob: Blob) => {
+    await writeProject(handle, blob);
+    return handle;
+  };
 }
 
 /** Connects PWA `launchQueue` or Tauri desktop OS file launches (current and legacy projects, plus PDFs). */
@@ -289,4 +213,27 @@ export function installLaunchQueueConsumer(
   return () => {
     active = false;
   };
+}
+async function ensureWritePermission(handle: PlatformProjectFileHandle): Promise<void> {
+  if (typeof handle.queryPermission === "function") {
+    const state = await handle.queryPermission({ mode: "readwrite" });
+    if (state === "granted") return;
+  }
+  if (typeof handle.requestPermission === "function") {
+    const state = await handle.requestPermission({ mode: "readwrite" });
+    if (state !== "granted") {
+      throw new Error("Permission to write to this project file was denied.");
+    }
+  }
+}
+
+async function writeProject(target: PlatformProjectFileHandle, blob: Blob) {
+  const writable = await target.createWritable();
+  try {
+    await writable.write(blob);
+    await writable.close();
+  } catch (error) {
+    await writable.abort?.().catch(() => undefined);
+    throw error;
+  }
 }
