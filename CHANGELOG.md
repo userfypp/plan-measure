@@ -4,6 +4,28 @@ All notable changes to Plan Measure are documented in this file.
 
 This changelog starts with v2.3.0. Earlier releases are documented in GitHub Releases.
 
+## [2.17.1](https://github.com/planispan/planispan/compare/v2.17.0...v2.17.1) (2026-12-18)
+
+
+### Fixed
+
+* **deps:** patch transitive `semver` versions ([#734](https://github.com/planispan/planispan/issues/734)) ([0267286](https://github.com/planispan/planispan/commit/0267286df0b55c594a511876a41ad59668b3a379))
+* preserve newer saved edits when a project opens slowly ([94f23be](https://github.com/planispan/planispan/commit/94f23be218d7eedef014a12de998b78bc5129cd7))
+* **projects:** keep direct saves bound to the originating project ([#742](https://github.com/planispan/planispan/issues/742)) ([46c595d](https://github.com/planispan/planispan/commit/46c595dbf780fbb36de39e10c1b47d3a812cdb32))
+* **pwa:** load guide posters on demand ([#735](https://github.com/planispan/planispan/issues/735)) ([67d8763](https://github.com/planispan/planispan/commit/67d876341ad7a13fbd08e20f32a4d5a78cb7187c)), closes [#718](https://github.com/planispan/planispan/issues/718)
+* reject ellipse cutouts that surround the entire measurement ([94f23be](https://github.com/planispan/planispan/commit/94f23be218d7eedef014a12de998b78bc5129cd7))
+* release replaced PDFs without closing the project ([#736](https://github.com/planispan/planispan/issues/736)) ([7869020](https://github.com/planispan/planispan/commit/7869020bf36587a8fe0a502884272b41ce51df8b)), closes [#723](https://github.com/planispan/planispan/issues/723)
+* **viewer:** coalesce layer draws with Konva 10.13 ([#739](https://github.com/planispan/planispan/issues/739)) ([54d10d5](https://github.com/planispan/planispan/commit/54d10d59f01c47ca25eda590aa2192ccbf3e18f0))
+* **viewer:** keep the wheel cache until pending input renders ([#741](https://github.com/planispan/planispan/issues/741)) ([77c2a76](https://github.com/planispan/planispan/commit/77c2a76cb5efb7a922d3d6122b3d950785357dee)), closes [#738](https://github.com/planispan/planispan/issues/738)
+
+
+### Improved
+
+* open projects and lazy dialogs sooner ([#732](https://github.com/planispan/planispan/issues/732)) ([5fe84fb](https://github.com/planispan/planispan/commit/5fe84fbb609b11849da20dace8215a69b8b5f7da))
+* reduce viewer interaction and snapping work ([#733](https://github.com/planispan/planispan/issues/733)) ([a9aeb95](https://github.com/planispan/planispan/commit/a9aeb95378f198053c3715cd32f58a2f2ad3c664))
+* reduce work when opening samples and processing large plans ([94f23be](https://github.com/planispan/planispan/commit/94f23be218d7eedef014a12de998b78bc5129cd7))
+* speed up measurement exports without changing their results ([#731](https://github.com/planispan/planispan/issues/731)) ([bb59671](https://github.com/planispan/planispan/commit/bb59671f5b02630274981ec0452634be259a9b5b))
+
 ## [2.17.0](https://github.com/planispan/planispan/compare/v2.16.0...v2.17.0) (2026-12-17)
 
 
