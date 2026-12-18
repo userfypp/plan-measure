@@ -11,6 +11,7 @@ import { isSessionPersistable } from "./autosave";
 import { resetAppPreferences, setAppPreference } from "../utils/appPreferences";
 import { PdfLoadLifecycle } from "./pdfLoadLifecycle";
 import type { ReplacePdfPayload } from "./overlayState";
+import * as projectFiles from "../services/projectFile";
 import * as pdfService from "../services/pdf";
 import * as persistenceService from "../services/persistence";
 import * as storagePersistence from "../services/storagePersistence";
@@ -1523,6 +1524,267 @@ describe("workspace initialization", () => {
       "Could not save the new PDF session.",
       persistenceFailure,
     );
+  });
+
+  describe("direct project saves", () => {
+    async function linkedProject(base: string) {
+      const session = createEmptySession({ name: base + ".pdf", size: 1, lastModified: 1 }, 1);
+      const file = await createProjectFile(session, new Blob([base]));
+      const writes: Blob[] = [];
+      const close = vi.fn(async () => {});
+      const abort = vi.fn(async () => {});
+      const handle = {
+        name: base + ".planispan",
+        getFile: async () => new File([file], handle.name),
+        createWritable: async () => ({
+          async write(blob: Blob) {
+            writes.push(blob);
+          },
+          close,
+          abort,
+        }),
+      };
+      const open = () => act(async () => lifecycle!.importProject(file, handle));
+      return { writes, close, abort, open, handle };
+    }
+
+    it.each(["checksum", "close"])(
+      "keeps the original save destination when another project opens during %s",
+      async (phase) => {
+        await renderLifecycleHarness();
+        const original = await linkedProject("A");
+        const next = await linkedProject("B");
+        await original.open();
+
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        if (phase === "checksum") {
+          const create = projectFiles.createProjectFile;
+          vi.spyOn(projectFiles, "createProjectFile").mockImplementationOnce(async (...args) => {
+            await gate;
+            return create(...args);
+          });
+        } else {
+          original.close.mockReturnValueOnce(gate);
+        }
+        const saving = lifecycle!.exportProject(undefined, true);
+        if (phase === "close") await flushUntil(() => original.close.mock.calls.length > 0);
+        await next.open();
+        expect(lifecycle!.linkedFileName).toBe(next.handle.name);
+        await act(async () => {
+          release();
+          await saving;
+        });
+        expect(next.writes).toHaveLength(0);
+        expect(lifecycle!.linkedFileName).toBe(next.handle.name);
+        expect(original.writes).toHaveLength(1);
+        const originalFile = await readProjectFile(original.writes[0]!);
+        expect(originalFile.session.pdf.name).toBe("A.pdf");
+        expect(await originalFile.pdfBlob.text()).toBe("A");
+        await act(async () => lifecycle!.exportProject(undefined, true));
+        const nextFile = await readProjectFile(next.writes[0]!);
+        expect(nextFile.session.pdf.name).toBe("B.pdf");
+        expect(await nextFile.pdfBlob.text()).toBe("B");
+      },
+    );
+
+    it("picks the next project's destination before an older save closes, and shares the prompt", async () => {
+      await renderLifecycleHarness();
+      const previous = await linkedProject("A");
+      const target = await linkedProject("B");
+      await previous.open();
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      previous.close.mockReturnValueOnce(gate);
+      const first = lifecycle!.exportProject(undefined, true);
+      await flushUntil(() => previous.close.mock.calls.length > 0);
+      await act(async () => lifecycle!.importProject(await target.handle.getFile()));
+      const pick = vi.fn(async () => target.handle);
+      stubProperty(window, "showSaveFilePicker", pick);
+      const build = vi.spyOn(projectFiles, "createProjectFile");
+      const second = lifecycle!.exportProject(undefined, true);
+      const third = lifecycle!.exportProject(undefined, true);
+      // A lazy adapter may otherwise spend the entire activation window fetching its chunk.
+      const synchronousPrompts = pick.mock.calls.length;
+      await flushTimers();
+      const promptsBeforeClose = pick.mock.calls.length;
+      const buildsBeforeClose = build.mock.calls.length;
+      expect(lifecycle!.linkedFileName).toBeNull();
+      await act(async () => {
+        release();
+        await Promise.all([first, second, third]);
+      });
+      expect(synchronousPrompts).toBe(1);
+      expect(promptsBeforeClose).toBe(1);
+      expect(buildsBeforeClose).toBe(0);
+      expect(pick).toHaveBeenCalledOnce();
+      expect(target.writes).toHaveLength(2);
+      expect((await readProjectFile(target.writes[1]!)).session.pdf.name).toBe("B.pdf");
+      expect(lifecycle!.linkedFileName).toBe(target.handle.name);
+      expect(lifecycle!.canReloadForUpdate()).toBe(true);
+    });
+
+    it("keeps an older write pending for reload when the next activation cancels its picker", async () => {
+      await renderLifecycleHarness();
+      const a = await linkedProject("A");
+      const b = await linkedProject("B");
+      await a.open();
+      let release!: () => void;
+      a.close.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+      );
+      const first = lifecycle!.exportProject(undefined, true);
+      await flushUntil(() => a.close.mock.calls.length > 0);
+      await act(async () => lifecycle!.importProject(await b.handle.getFile()));
+      const pick = vi.fn().mockRejectedValue(new DOMException("Cancelled", "AbortError"));
+      stubProperty(window, "showSaveFilePicker", pick);
+      const build = vi.spyOn(projectFiles, "createProjectFile");
+      const second = lifecycle!.exportProject(undefined, true);
+      await flushUntil(() => pick.mock.calls.length > 0);
+      await flushTimers();
+      const safeWhileClosing = lifecycle!.canReloadForUpdate();
+      await act(async () => {
+        release();
+        await Promise.all([first, second]);
+      });
+      expect(safeWhileClosing).toBe(false);
+      expect(lifecycle!.canReloadForUpdate()).toBe(true);
+      expect(lifecycle!.linkedFileName).toBeNull();
+      expect(lifecycleErrors).toEqual([]);
+      expect(build).not.toHaveBeenCalled();
+      expect(b.writes).toHaveLength(0);
+    });
+
+    it("avoids hashing on absent or cancelled pickers and never opens a writer for a failed build", async () => {
+      await renderLifecycleHarness();
+      const target = await linkedProject("A");
+      await act(async () => lifecycle!.importProject(await target.handle.getFile()));
+      const build = vi.spyOn(projectFiles, "createProjectFile");
+      await act(async () => lifecycle!.exportProject(undefined, true));
+      const pick = vi
+        .fn(async () => target.handle)
+        .mockRejectedValueOnce(new DOMException("Cancelled", "AbortError"));
+      stubProperty(window, "showSaveFilePicker", pick);
+      await act(async () => lifecycle!.exportProject(undefined, true));
+      expect(build).not.toHaveBeenCalled();
+      expect(lifecycleErrors).toEqual([]);
+      expect(lifecycle!.linkedFileName).toBeNull();
+      const writer = vi.spyOn(target.handle, "createWritable");
+      build.mockRejectedValueOnce(new Error("Checksum failed"));
+      await act(async () => lifecycle!.exportProject(undefined, true));
+      expect(pick).toHaveBeenCalledTimes(2);
+      expect(writer).not.toHaveBeenCalled();
+      expect(lifecycle!.linkedFileName).toBeNull();
+      expect(latestLifecycleError).toBe("Checksum failed");
+      await act(async () => lifecycle!.exportProject(undefined, true));
+      expect(pick).toHaveBeenCalledTimes(3);
+      expect(writer).toHaveBeenCalledOnce();
+      expect(lifecycle!.linkedFileName).toBe(target.handle.name);
+    });
+
+    it("commits overlapping saves in request order and blocks update reload until close", async () => {
+      await renderLifecycleHarness();
+      const project = await linkedProject("A");
+      await project.open();
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      project.close.mockReturnValueOnce(gate);
+      const first = lifecycle!.exportProject(undefined, true);
+      await flushUntil(() => project.close.mock.calls.length > 0);
+      const blocked = !lifecycle!.canReloadForUpdate();
+      const current = harnessSession!;
+      act(() =>
+        setHarnessSession!({ ...current, settings: { ...current.settings, showLabels: false } }),
+      );
+      const second = lifecycle!.exportProject(undefined, true);
+      await flushTimers();
+      const writesBeforeClose = project.writes.length;
+      await act(async () => {
+        release();
+        await Promise.all([first, second]);
+      });
+      expect(writesBeforeClose).toBe(1);
+      expect(blocked).toBe(true);
+      expect(project.close).toHaveBeenCalledTimes(2);
+      expect((await readProjectFile(project.writes[0]!)).session.settings.showLabels).toBe(true);
+      expect((await readProjectFile(project.writes[1]!)).session.settings.showLabels).toBe(false);
+    });
+
+    it("does not restore a link after the same library project is reopened", async () => {
+      await renderLifecycleHarness();
+      const original = await linkedProject("A");
+      const next = await linkedProject("B");
+      await original.open();
+      const originalId = lifecycle!.activeProjectId!;
+      expect(originalId).toBeTruthy();
+      let release!: () => void;
+      original.close.mockReturnValueOnce(new Promise<void>((resolve) => (release = resolve)));
+      const saving = lifecycle!.exportProject(undefined, true);
+      await flushUntil(() => original.close.mock.calls.length > 0);
+      await next.open();
+      await act(async () => lifecycle!.openProject(originalId));
+      expect(lifecycle!.activeProjectId).toBe(originalId);
+      expect(lifecycle!.linkedFileName).toBeNull();
+      await act(async () => {
+        release();
+        await saving;
+      });
+      expect(lifecycle!.linkedFileName).toBeNull();
+      expect(await (await readProjectFile(original.writes[0]!)).pdfBlob.text()).toBe("A");
+    });
+
+    it("lets a project switch during abort but orders its next write after abort", async () => {
+      await renderLifecycleHarness();
+      const original = await linkedProject("A");
+      const next = await linkedProject("B");
+      await original.open();
+      let release!: () => void;
+      original.close.mockRejectedValueOnce(new Error("Disk full"));
+      original.abort.mockReturnValueOnce(new Promise<void>((resolve) => (release = resolve)));
+      const failedSave = lifecycle!.exportProject(undefined, true);
+      await flushUntil(() => original.abort.mock.calls.length > 0);
+      await next.open();
+      const nextSave = lifecycle!.exportProject(undefined, true);
+      await flushTimers();
+      const earlyWrites = next.writes.length;
+      const reloadWhileAborting = lifecycle!.canReloadForUpdate();
+      await act(async () => {
+        release();
+        await Promise.all([failedSave, nextSave]);
+      });
+      expect(earlyWrites).toBe(0);
+      expect(reloadWhileAborting).toBe(false);
+      expect(lifecycle!.linkedFileName).toBe(next.handle.name);
+      expect(lifecycleErrors).toContain("Disk full");
+      expect(next.writes).toHaveLength(1);
+      expect(await (await readProjectFile(next.writes[0]!)).pdfBlob.text()).toBe("B");
+      expect(lifecycle!.canReloadForUpdate()).toBe(true);
+    });
+
+    it("releases the update gate and keeps a queued retry after a failed close", async () => {
+      await renderLifecycleHarness();
+      const project = await linkedProject("A");
+      await project.open();
+      project.close.mockRejectedValueOnce(new Error("Disk full"));
+      await act(async () => {
+        await Promise.all([
+          lifecycle!.exportProject(undefined, true),
+          lifecycle!.exportProject(undefined, true),
+        ]);
+      });
+      expect(lifecycleErrors).toContain("Disk full");
+      expect(project.close).toHaveBeenCalledTimes(2);
+      expect((await readProjectFile(project.writes[1]!)).session).toEqual(harnessSession);
+      expect(lifecycle!.canReloadForUpdate()).toBe(true);
+    });
   });
 
   it("exports current in-memory edits and rejects projects that need repair", async () => {

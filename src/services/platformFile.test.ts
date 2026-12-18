@@ -4,11 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   installLaunchQueueConsumer,
   openDirectProjectFile,
-  saveDirectProjectFile,
   supportsDirectFileOpen,
   supportsDirectFileSave,
   type PlatformProjectFileHandle,
 } from "./platformFile";
+
+import { saveDirectProjectFile } from "./directProjectSave";
 
 type MockWindow = Window & {
   showOpenFilePicker?: ReturnType<typeof vi.fn>;
@@ -88,14 +89,16 @@ describe("platformFile adapter", () => {
   it("writes directly to an existing handle and prompts when unlinked", async () => {
     const existing = makeHandle("existing.planmeasure");
     const blob = new Blob(["content"]);
-    const savedExisting = await saveDirectProjectFile(blob, "plan.planispan", existing);
+    const savedExisting = await saveDirectProjectFile(async () => blob, "plan.planispan", {
+      handle: existing,
+    });
     expect(savedExisting).toBe(existing);
     expect(existing.write).toHaveBeenCalledWith(blob);
     expect(existing.close).toHaveBeenCalledOnce();
 
     const picked = makeHandle("picked.planispan");
     win.showSaveFilePicker = vi.fn(async () => picked);
-    const savedNew = await saveDirectProjectFile(blob, "plan.planispan", null);
+    const savedNew = await saveDirectProjectFile(async () => blob, "plan.planispan");
     expect(savedNew).toBe(picked);
     expect(win.showSaveFilePicker).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -113,13 +116,13 @@ describe("platformFile adapter", () => {
     win.showSaveFilePicker = vi.fn(async () => {
       throw new DOMException("Cancelled", "AbortError");
     });
-    expect(await saveDirectProjectFile(blob, "plan.planispan", null)).toBeNull();
+    expect(await saveDirectProjectFile(async () => blob, "plan.planispan")).toBeNull();
   });
 
   it("rejects saving when write permission is denied", async () => {
     const denied = makeHandle("locked.planmeasure", undefined, "denied");
     await expect(
-      saveDirectProjectFile(new Blob(["x"]), "locked.planmeasure", denied),
+      saveDirectProjectFile(async () => new Blob(["x"]), "locked.planmeasure", { handle: denied }),
     ).rejects.toThrow("Permission to write");
     expect(denied.createWritable).not.toHaveBeenCalled();
   });
@@ -131,7 +134,9 @@ describe("platformFile adapter", () => {
     handle.abort.mockRejectedValueOnce(new Error("abort failed"));
 
     await expect(
-      saveDirectProjectFile(new Blob(["content"]), "existing.planmeasure", handle),
+      saveDirectProjectFile(async () => new Blob(["content"]), "existing.planmeasure", {
+        handle: handle,
+      }),
     ).rejects.toBe(writeError);
     expect(handle.write).toHaveBeenCalledOnce();
     expect(handle.close).not.toHaveBeenCalled();
@@ -144,7 +149,9 @@ describe("platformFile adapter", () => {
     handle.close.mockRejectedValueOnce(closeError);
 
     await expect(
-      saveDirectProjectFile(new Blob(["content"]), "existing.planmeasure", handle),
+      saveDirectProjectFile(async () => new Blob(["content"]), "existing.planmeasure", {
+        handle: handle,
+      }),
     ).rejects.toBe(closeError);
     expect(handle.abort).toHaveBeenCalledOnce();
   });
@@ -158,7 +165,7 @@ describe("platformFile adapter", () => {
     });
     win.__TAURI_INTERNALS__ = { invoke };
 
-    const saved = await saveDirectProjectFile(new Blob(["updated"]), "site.planispan", null);
+    const saved = await saveDirectProjectFile(async () => new Blob(["updated"]), "site.planispan");
     invoke.mockClear();
     const writable = await saved!.createWritable();
     await writable.write(new Blob(["never written"]));
@@ -227,7 +234,7 @@ describe("platformFile adapter", () => {
     expect(opened?.handle.name).toBe("site.planmeasure");
     expect(await opened?.file.text()).toBe("PLANMEASURE1");
 
-    const saved = await saveDirectProjectFile(new Blob(["updated"]), "site.planispan", null);
+    const saved = await saveDirectProjectFile(async () => new Blob(["updated"]), "site.planispan");
     expect(saved?.name).toBe("saved.planispan");
     expect(invoke).toHaveBeenCalledWith("pick_save_project_path", {
       suggestedName: "site.planispan",
@@ -263,7 +270,7 @@ describe("platformFile adapter", () => {
     });
     win.__TAURI_INTERNALS__ = { invoke };
 
-    const saved = await saveDirectProjectFile(new Blob(["updated"]), "big.planispan", null);
+    const saved = await saveDirectProjectFile(async () => new Blob(["updated"]), "big.planispan");
     invoke.mockClear();
     const writable = await saved!.createWritable();
     const blob = new Blob(["x"]);
@@ -285,7 +292,10 @@ describe("platformFile adapter", () => {
       return undefined;
     });
     win.__TAURI_INTERNALS__ = { invoke: failing };
-    const savedAgain = await saveDirectProjectFile(new Blob(["updated"]), "big.planispan", null);
+    const savedAgain = await saveDirectProjectFile(
+      async () => new Blob(["updated"]),
+      "big.planispan",
+    );
     failing.mockClear();
     const failingWritable = await savedAgain!.createWritable();
     await failingWritable.write(blob);
